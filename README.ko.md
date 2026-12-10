@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE-PolyForm-Internal-Use.md">
-    <img src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-555" alt="License">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="License">
   </a>
   <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
   <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20+">
@@ -766,11 +766,12 @@ yarn build           # type-check + vite build + well-known 매니페스트 + �
 Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해 주세요.
 
 - [fairy.hada.io 에서 후원하기](https://fairy.hada.io/@simple-issue-tracker)
+- [GitHub Sponsors 에서 후원하기](https://github.com/sponsors/TypoStudio)
 
 <a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
 
 ## 라이선스
 
-이슈트래커에는 [PolyForm Internal Use License 1.0.0](./LICENSE-PolyForm-Internal-Use.md)가 적용됩니다. 개인과 조직은 이 소프트웨어를 자체 내부 운영 목적으로 사용하고 수정할 수 있습니다. 배포·서브라이선스·재판매·제3자 제공은 별도 라이선스가 필요합니다.
+이슈트래커에는 [Functional Source License 1.1, ALv2 Future License](./LICENSE)(FSL-1.1-ALv2)가 적용됩니다. 누구나 사용·복사·수정·재배포할 수 있습니다. 다만 이 소프트웨어를 대체하거나 같거나 거의 같은 기능을 제공하는 상업적 제품·서비스로 남에게 제공하는 것(경쟁 용도)은 허용되지 않습니다. 각 버전은 공개된 날부터 2년이 지나면 Apache License 2.0 으로도 쓸 수 있습니다.
 
-아리베이스에서 가져온 파일에는 [아리베이스 라이선스 1.0](./LICENSE)이 적용됩니다.
+[아리베이스](https://github.com/TypoStudio/ari-base)에서 가져온 부분(주로 이슈트래커 자체 폴더를 뺀 `app/`, `packages/`, `protocol/tracker/` 를 뺀 `protocol/`, `scripts/`)에는 [아리베이스 라이선스 1.0](./LICENSE-Ari-Base)이 대신 적용됩니다([한국어 번역](./LICENSE-Ari-Base.ko.md)).

@@ -17,6 +17,6 @@
   "engines": {
     "node": ">=20"
   },
-  "license": "PolyForm-Internal-Use-1.0.0",
+  "license": "FSL-1.1-ALv2",
   "private": true
 }

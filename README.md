@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE-PolyForm-Internal-Use.md">
-    <img src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-555" alt="License">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="License">
   </a>
   <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
   <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20+">
@@ -20,6 +20,10 @@
 </p>
 
 <p align="center">A self-hosted issue tracker for teams and their AI agents. Issues, releases, docs, and customer support in one place — with an MCP endpoint so agents work inside it, approval-first.</p>
+
+<p align="center">
+  <img src="guides/images/screenshots/01-dashboard.png" alt="The dashboard of Simple Issue Tracker" width="900">
+</p>
 
 Run it on your own machine with one command. Keep the familiar Jira-style workflow without the sprawl.
 
@@ -32,6 +36,17 @@ Run it on your own machine with one command. Keep the familiar Jira-style workfl
 - **Optional AWS deploy:** A one-shot script provisions Lambda, API Gateway, CloudFront, S3, and DynamoDB when you want managed hosting.
 
 The full feature catalog is in the [Features](#features) section below. To use it on your own with no server, or to connect the AI agents on your computer, see [Desktop app and Standalone](#desktop-app-and-standalone).
+
+## Screenshots
+
+| | |
+|:---:|:---:|
+| <img src="guides/images/screenshots/02-issues.png" alt="Issues with a side panel"><br>Read and edit an issue in a side panel, without leaving the list. | <img src="guides/images/screenshots/03-timeline.png" alt="Timeline"><br>Issues and releases on one Gantt chart. |
+| <img src="guides/images/screenshots/04-releases.png" alt="Releases"><br>Group issues into releases and see what is still open. | <img src="guides/images/screenshots/05-docs.png" alt="Documents"><br>Project documents with a page tree and version history. |
+| <img src="guides/images/screenshots/06-search.png" alt="Quick search"><br>`Cmd+K` quick search across issues, documents, releases and menus. | <img src="guides/images/screenshots/07-dark.png" alt="Dark mode"><br>Light and dark modes, plus theme and icon packs. |
+| <img src="guides/images/screenshots/08-agent.png" alt="Agent conversations in the desktop app"><br>The desktop app runs the AI agents on your computer against your issues. | <img src="guides/images/screenshots/09-agent-settings.png" alt="AI agent settings in the desktop app"><br>Use Claude Code, Codex, Ollama, an API key, or a built-in local model. |
+
+The screens show sample data.
 
 ## Getting Started
 
@@ -860,10 +875,12 @@ Contributions are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_O
 
 If Simple Issue Tracker helps you, you can support its development.
 
+- [Sponsor on GitHub](https://github.com/sponsors/TypoStudio)
+
 <a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
 
 ## License
 
-Issue Tracker uses the [PolyForm Internal Use License 1.0.0](./LICENSE-PolyForm-Internal-Use.md). Individuals and organizations may use and modify this software for their own internal operations. Distribution, sublicensing, resale, and providing it to third parties require a separate license.
+Issue Tracker uses the [Functional Source License, Version 1.1, ALv2 Future License](./LICENSE) (FSL-1.1-ALv2). You may use, copy, modify and redistribute it for any purpose other than a competing use: making it available to others in a commercial product or service that substitutes for it or offers the same or substantially similar functionality. Each version also becomes available under the Apache License 2.0 two years after it is released.
 
-Files from Ari Base are covered by the [Ari Base License 1.0](./LICENSE).
+The parts that come from [Ari Base](https://github.com/TypoStudio/ari-base) — mainly `app/` outside the tracker's own folders, `packages/`, `protocol/` outside `protocol/tracker/`, and `scripts/` — are covered by the [Ari Base License 1.0](./LICENSE-Ari-Base) instead.

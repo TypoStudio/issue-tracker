@@ -152,7 +152,10 @@ for ARCH in "${ARCHES[@]}"; do
   # ── api + web ─────────────────────────────────────────────────────────────
   cp -R "$API_STAGE" "$STAGE/api"
   cp -R "$ROOT/web/dist" "$STAGE/web"
-  cp "$ROOT/LICENSE-PolyForm-Internal-Use.md" "$STAGE/LICENSE"
+  # The package is the server and the web, with none of the Ari Base parts, so it carries the license
+  # text alone, without the root file's note on which part is under which license.
+  sed -n '/^# Functional Source License/,$p' "$ROOT/LICENSE" > "$STAGE/LICENSE"
+  [ -s "$STAGE/LICENSE" ] || { echo "LICENSE: the license text was not found" >&2; exit 1; }
   node "$HERE/scripts/bundle-fonts.mjs" "$FONTS/node_modules" "$STAGE/web"
   echo "  web/fonts $(mb "$STAGE/web/fonts")"
   # The build stops here if the package's web still needs anything from outside.
