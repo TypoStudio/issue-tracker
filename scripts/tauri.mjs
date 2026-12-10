@@ -25,7 +25,24 @@ const require = createRequire(join(root, 'app/package.json'))
 const pkg = require.resolve('@tauri-apps/cli/package.json')
 const cli = join(dirname(pkg), require(pkg).bin.tauri)
 const [command, ...rest] = process.argv.slice(2)
-const args = [command, ...(modules.length ? ['--features', modules.join(',')] : []), ...rest].filter((a) => a !== undefined)
+
+// `APP_DEV_PORT=1421 yarn dev` moves the Vite dev server off its usual port, for when another
+// app's dev server already holds it. Both halves have to move together (where Vite listens and
+// where the app loads its pages from), so they are set here in one config override. The app
+// reads the port back from this `devUrl` (`shell/pages.rs`).
+let devPort = []
+if (command === 'dev' && process.env.APP_DEV_PORT) {
+  const port = Number(process.env.APP_DEV_PORT)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    console.error(`error: APP_DEV_PORT must be a port number from 1024 to 65535, got "${process.env.APP_DEV_PORT}"`)
+    process.exit(2)
+  }
+  const { build } = require(join(root, 'app/src-tauri/tauri.conf.json'))
+  const devUrl = new URL(build.devUrl)
+  devUrl.port = String(port)
+  devPort = ['-c', JSON.stringify({ build: { devUrl: devUrl.href, beforeDevCommand: `${build.beforeDevCommand} --port ${port}` } })]
+}
+const args = [command, ...(modules.length ? ['--features', modules.join(',')] : []), ...devPort, ...rest].filter((a) => a !== undefined)
 const run = spawnSync(process.execPath, [cli, ...args], { stdio: 'inherit' })
 if (run.error) {
   console.error(`error: ${run.error.message}`)

@@ -72,7 +72,8 @@ yarn --cwd app gallery
 
 The gallery is served at `http://localhost:5187/gallery/`. Its fake, sources and
 output are excluded from the production build and the signed UI bundle. The
-Vite dev server uses port 1420, and the app starts on the feature's page (`/<appFeature>.html`);
+Vite dev server uses port 1420 (`APP_DEV_PORT=1421 yarn dev` moves it when another app's dev
+server holds that port), and the app starts on the feature's page (`/<appFeature>.html`);
 `/home.html` exists only with the `servers` module.
 Every HTML title and screen brand comes from `brand.json` at build time.
 
