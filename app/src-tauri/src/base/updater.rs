@@ -370,8 +370,24 @@ fn ask<R: Runtime>(app: &AppHandle<R>, body: String, kind: MessageDialogKind, bu
         .blocking_show()
 }
 
+/// Whether this build is a development build, which must never install an update. `tauri dev` runs
+/// the bare binary in `target/debug`, and the updater swaps "the bundle" two levels above the
+/// executable: it replaced the whole build folder with the release bundle and then restarted into a
+/// binary that was gone. Tests run with debug assertions too and exercise the install path, so they
+/// count as a release build here.
+const DEV_BUILD: bool = cfg!(all(debug_assertions, not(test)));
+
+/// Why an update may not be installed by a build, if it may not. A development build checks and
+/// reports what is published but never downloads or installs the app.
+fn install_refusal(dev_build: bool) -> Option<&'static str> {
+    dev_build.then_some("개발용(디버그) 빌드는 앱 업데이트를 설치하지 않습니다. 설치된 앱을 업데이트하세요.")
+}
+
 /// Download the update, install it and restart into it.
 async fn install<R: Runtime>(app: &AppHandle<R>, base: &str) -> Result<(), String> {
+    if let Some(refusal) = install_refusal(DEV_BUILD) {
+        return Err(refusal.to_string());
+    }
     let updater = app
         .updater_builder()
         .timeout(CHECK_TIMEOUT)
@@ -510,6 +526,9 @@ pub fn start_check(app: &AppHandle) {
 
 /// The settings window's 설치 button, for the update the last check found.
 pub fn start_install(app: &AppHandle) -> Result<(), String> {
+    if let Some(refusal) = install_refusal(DEV_BUILD) {
+        return Err(refusal.to_string());
+    }
     let Some(source) = app.state::<UpdateStatusStore>().claim_install() else {
         return Err("설치할 업데이트가 없습니다".to_string());
     };
@@ -548,7 +567,14 @@ pub fn check_now(app: &AppHandle) {
 }
 
 /// The startup check and the six-hourly one after it. Called once from `lib::run`'s setup hook.
+///
+/// A development build has none: its version trails the released one, so every automatic check
+/// would offer to "update" it. The menu's 업데이트 확인 still checks and reports.
 pub fn spawn_periodic(app: &AppHandle) {
+    if DEV_BUILD {
+        eprintln!("[relay] 개발용 빌드: 자동 업데이트 확인을 하지 않습니다");
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
@@ -719,6 +745,13 @@ mod tests {
         status.claim_install();
         status.record_app(available());
         assert_eq!(status.read().app, AppUpdate::Installing);
+    }
+
+    #[test]
+    fn a_development_build_never_installs_an_update() {
+        assert!(install_refusal(true).is_some());
+        assert_eq!(install_refusal(false), None);
+        assert!(!DEV_BUILD, "tests take the release path so the install tests below exercise it");
     }
 
     #[test]
