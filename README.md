@@ -21,6 +21,10 @@
 
 <p align="center">A self-hosted issue tracker for teams and their AI agents. Issues, releases, docs, and customer support in one place — with an MCP endpoint so agents work inside it, approval-first.</p>
 
+<p align="center">
+  <img src="guides/images/screenshots/01-dashboard.png" alt="The dashboard of Simple Issue Tracker" width="900">
+</p>
+
 Run it on your own machine with one command. Keep the familiar Jira-style workflow without the sprawl.
 
 - **Self-hosted:** One `docker compose up` brings up the whole stack. DynamoDB or PostgreSQL, S3 or MinIO. No cloud account required.
@@ -32,6 +36,17 @@ Run it on your own machine with one command. Keep the familiar Jira-style workfl
 - **Optional AWS deploy:** A one-shot script provisions Lambda, API Gateway, CloudFront, S3, and DynamoDB when you want managed hosting.
 
 The full feature catalog is in the [Features](#features) section below. To use it on your own with no server, or to connect the AI agents on your computer, see [Desktop app and Standalone](#desktop-app-and-standalone).
+
+## Screenshots
+
+| | |
+|:---:|:---:|
+| <img src="guides/images/screenshots/02-issues.png" alt="Issues with a side panel"><br>Read and edit an issue in a side panel, without leaving the list. | <img src="guides/images/screenshots/03-timeline.png" alt="Timeline"><br>Issues and releases on one Gantt chart. |
+| <img src="guides/images/screenshots/04-releases.png" alt="Releases"><br>Group issues into releases and see what is still open. | <img src="guides/images/screenshots/05-docs.png" alt="Documents"><br>Project documents with a page tree and version history. |
+| <img src="guides/images/screenshots/06-search.png" alt="Quick search"><br>`Cmd+K` quick search across issues, documents, releases and menus. | <img src="guides/images/screenshots/07-dark.png" alt="Dark mode"><br>Light and dark modes, plus theme and icon packs. |
+| <img src="guides/images/screenshots/08-agent.png" alt="Agent conversations in the desktop app"><br>The desktop app runs the AI agents on your computer against your issues. | <img src="guides/images/screenshots/09-agent-settings.png" alt="AI agent settings in the desktop app"><br>Use Claude Code, Codex, Ollama, an API key, or a built-in local model. |
+
+The screens show sample data.
 
 ## Getting Started
 
