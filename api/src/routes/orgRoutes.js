@@ -39,7 +39,8 @@ function getUser(req) {
 }
 
 // Create an org — platform_admin only.
-// body: { slug, name, ownerUserId?, emailLang?, seedSample? } — without ownerUserId the org has no members.
+// body: { slug, name, ownerUserId?, emailLang?, seedSample? } — without ownerUserId the org has no members,
+// except on the Standalone server, where the calling platform_admin becomes its owner and master.
 router.post("/", async (req, res, next) => {
   try {
     const user = getUser(req);
@@ -54,10 +55,13 @@ router.post("/", async (req, res, next) => {
     // A platform_admin creating an org is not auto-enrolled as an owner member.
     // To have an owner, ownerUserId must be given; otherwise the org is created with no members
     // (platform_admins reach every org without membership). emailLang sets the org language, which drives default labels.
+    // Standalone is the exception: the person who installed it runs every org on it, so the org
+    // they create is theirs — they join it as owner and master instead of standing in for a master.
+    const ownerId = ownerUserId || (process.env.STAGE === "standalone" ? callerId : null);
     const org = await orgService.createOrg({
       slug,
       name,
-      ownerUserId: ownerUserId || null,
+      ownerUserId: ownerId,
       emailLang,
     });
     auditSvc.recordFromReq(req, "org.created", { orgId: org && org.id, meta: { orgId: org && org.id, slug: org && org.slug, name: org && org.name } });
