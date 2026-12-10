@@ -76,6 +76,17 @@ cd web && yarn && yarn dev                                     # http://localhos
 
 `api/.env.example` 은 더미 자격증명으로 DynamoDB Local·MinIO 를 가리키므로 실제 AWS 계정에 닿지 않습니다. 관리형 DynamoDB·S3 를 쓰려면 `api/.env` 의 엔드포인트와 자격증명을 바꿉니다.
 
+### 운영 배포: Docker, Coolify, Railway
+
+위 스택은 개발용입니다. 실제 운영에는 컨테이너 세 개(web, api, PostgreSQL)를 주소 하나로 띄우고, 업로드 파일은 볼륨에 둡니다:
+
+```bash
+cp docker/env.example .env.prod      # APP_URL, POSTGRES_PASSWORD, JWT_SECRET 설정
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+```
+
+Coolify 는 저장소의 `docker-compose.coolify.yml` 을 그대로 배포하고, Railway 는 같은 이미지 두 개를 실행합니다. 절차·설정·백업은 [docs/public/deploy-docker.md](docs/public/deploy-docker.md) 에 있습니다.
+
 ### AWS Lambda (선택)
 
 ```bash
@@ -713,6 +724,7 @@ CloudFront 자동 생성은 기본 인증서(`*.cloudfront.net`)를 씁니다. �
 - `server/`: 단독버전(Standalone) 서버 패키지. `TypoStudio/issue-tracker-standalone` 에서 배포합니다.
 - `cli/`: 온보딩 CLI(OAuth 디바이스 플로). `web/dist/agent/cli.tgz` 로 빌드되며 npm 에 올리지 않습니다.
 - `docker-compose.yml`: 전체 로컬 스택(web, api, DynamoDB Local 또는 PostgreSQL, MinIO, Mailpit).
+- `docker-compose.prod.yml` / `docker-compose.coolify.yml` / `docker/`: Docker·Coolify·Railway 운영 배포([안내](docs/public/deploy-docker.md)).
 - `deploy.example.sh` / `deploy.example.env`: 선택적 AWS 배포 템플릿.
 
 ### 데스크톱 앱과 Ari Base

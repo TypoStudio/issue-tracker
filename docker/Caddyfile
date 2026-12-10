@@ -1,0 +1,79 @@
+# The web container of a Docker / Coolify / Railway deployment (docker/web.Dockerfile).
+# One origin: the SPA, /api and /_s3 (files) all come from here.
+#
+#   SITE_ADDRESS     what to listen on. ":80" (default) behind a platform's proxy, which ends TLS.
+#                    A host name ("tracker.example.com") makes Caddy get its own certificate;
+#                    publish 80 and 443 and keep /data on a volume in that case.
+#   API_UPSTREAM     where the api is, host:port. Default api:4000.
+#   TRUSTED_PROXIES  address ranges of the proxy in front of this container, if there is one.
+#                    Only from these is the client address read out of X-Real-IP / X-Forwarded-For.
+#                    "private_ranges" for a proxy on the same Docker network (Coolify);
+#                    "0.0.0.0/0 ::/0" where nothing but the platform's proxy can reach this
+#                    container (Railway). Leave unset when this container faces the internet.
+#   MAX_FILE_BODY    largest file upload passed on to /_s3. Default 64MB.
+{
+	admin off
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		# Right to left, past the trusted ranges: an address a client wrote into the header
+		# itself is never picked.
+		trusted_proxies_strict
+		client_ip_headers X-Real-IP X-Forwarded-For
+	}
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:api:4000} {
+			# One address, the client's as worked out above, so the api counts exactly one
+			# proxy hop (TRUSTED_PROXY_HOPS=1) wherever this runs.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# Files (LOCAL_STORAGE_DIR on the api). Links are signed for this host name, so Host must
+	# reach the api unchanged, which is what reverse_proxy does.
+	handle /_s3/* {
+		request_body {
+			max_size {$MAX_FILE_BODY:64MB}
+		}
+		reverse_proxy {$API_UPSTREAM:api:4000} {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	handle {
+		root * /srv
+		header X-Content-Type-Options nosniff
+
+		# Hashed file names: cache for good. Everything else is revalidated.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@unhashed not path /assets/*
+		header @unhashed Cache-Control "no-cache"
+
+		# Written without an extension; MCP clients expect JSON.
+		@discovery path /.well-known/oauth-protected-resource /.well-known/oauth-authorization-server
+		header @discovery Content-Type "application/json; charset=utf-8"
+
+		# A missing asset is a 404, not the app shell under a script's URL. In a route block so
+		# it is decided before try_files rewrites the path.
+		@missingAsset {
+			path /assets/* /agent/*
+			not file
+		}
+		route {
+			respond @missingAsset 404
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}
+
+# Liveness for the container's own health check, whatever SITE_ADDRESS is.
+:8081 {
+	respond /healthz "ok" 200
+}

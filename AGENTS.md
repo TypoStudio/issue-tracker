@@ -21,6 +21,9 @@ Packages:
   person can use the tracker without a server and without logging in. The run contract is in
   `server/README.md`.
 - `docs/public/`: public developer guides and the Standalone run contract.
+- `docker/`, `docker-compose.prod.yml`, `docker-compose.coolify.yml`: production deployment with
+  Docker, Coolify or Railway (`docs/public/deploy-docker.md`). The root `docker-compose.yml` and
+  `api/Dockerfile`, `web/Dockerfile` are the development stack.
 
 ## Build, Test, and Development Commands
 

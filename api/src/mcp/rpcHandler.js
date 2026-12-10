@@ -105,12 +105,13 @@ async function handleOne(payload, client) {
 // verification, so an invalid credential is no more informative than an absent one.
 function sendMcpUnauthorized(req, res, message) {
   // The metadata is served from the public frontend origin (CloudFront/static hosting), so
-  // IT_SELF_HOST/FRONT_URL wins over selfHost — the internal API Gateway host that Lambda sees
-  // when it sits behind CloudFront.
+  // FRONT_URL wins over selfHost — the internal API Gateway host that Lambda sees when it sits
+  // behind CloudFront. It also wins over IT_SELF_HOST: in a container that one is the loopback
+  // address the tools call (http://127.0.0.1:<port>), which no MCP client outside can reach.
   const frontUrl = process.env.FRONT_URL && /^https?:\/\//.test(process.env.FRONT_URL)
     ? process.env.FRONT_URL.replace(/\/$/, "")
     : null;
-  const publicOrigin = process.env.IT_SELF_HOST || frontUrl || selfHost();
+  const publicOrigin = frontUrl || process.env.IT_SELF_HOST || selfHost();
   const resourceMetadata = `${publicOrigin}/.well-known/oauth-protected-resource`;
   res.status(401).set({
     "WWW-Authenticate": `Bearer realm="issue-tracker-mcp", resource_metadata="${resourceMetadata}"`,

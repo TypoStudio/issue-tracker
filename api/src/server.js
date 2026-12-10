@@ -1,11 +1,18 @@
 require("dotenv").config();
 const path = require("path");
-const app = require("./app");
 const { validateEnv } = require("./config/env");
 
 validateEnv();
 
 const port = process.env.PORT || 3000;
+
+// LOCAL_STORAGE_DIR keeps files on a local volume instead of an S3 server. It has to be settled
+// before ./app is loaded: the S3 clients read their endpoint and keys when they are first required.
+const localStorage = require("./config/localStorage");
+const storage = localStorage.configure(port);
+const apiApp = require("./app");
+const app = storage ? localStorage.wrap(apiApp, storage) : apiApp;
+if (storage) console.log(`File storage: local directory ${storage.dir} (served at ${localStorage.MOUNT_PATH})`);
 
 // Idempotently initialize the selected backend's schema on the first boot — the same flow for
 // dynamo and postgres.

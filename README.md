@@ -76,6 +76,17 @@ cd web && yarn && yarn dev                                     # http://localhos
 
 `api/.env.example` points at DynamoDB Local and MinIO with dummy credentials, so nothing reaches a real AWS account. To use managed DynamoDB and S3, change the endpoints and credentials in `api/.env`.
 
+### Production: Docker, Coolify or Railway
+
+The stack above is for development. For a real deployment, three containers (web, api, PostgreSQL) run on one address, with uploaded files on a volume:
+
+```bash
+cp docker/env.example .env.prod      # set APP_URL, POSTGRES_PASSWORD, JWT_SECRET
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+```
+
+Coolify deploys `docker-compose.coolify.yml` straight from the repository, and Railway runs the same two images. Steps, settings and backups are in [docs/public/deploy-docker.md](docs/public/deploy-docker.md).
+
 ### AWS Lambda (optional)
 
 ```bash
@@ -808,6 +819,7 @@ Repository map:
 - `server/`: The Standalone server package. Released from `TypoStudio/issue-tracker-standalone`.
 - `cli/`: Onboarding CLI (OAuth device flow). Built into `web/dist/agent/cli.tgz`, not published to npm.
 - `docker-compose.yml`: Full local stack (web, api, DynamoDB Local or PostgreSQL, MinIO, Mailpit).
+- `docker-compose.prod.yml` / `docker-compose.coolify.yml` / `docker/`: Production deployment with Docker, Coolify or Railway ([guide](docs/public/deploy-docker.md)).
 - `deploy.example.sh` / `deploy.example.env`: Templates for the optional AWS deploy.
 
 ### Desktop app and Ari Base

@@ -1,0 +1,123 @@
+# Production stack: web (Caddy) + api + PostgreSQL, on one address.
+#
+#   cp docker/env.example .env.prod      # then set APP_URL, POSTGRES_PASSWORD, JWT_SECRET
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+#
+# Guide: docs/public/deploy-docker.md (Coolify and Railway are covered there too).
+# docker-compose.yml, without ".prod", is the development stack and is not meant for production.
+#
+# What is stored where:
+#   postgres-data  the database
+#   app-data       uploaded files (/data/files in the api container)
+#   caddy-data     TLS certificates, when SITE_ADDRESS is a host name
+
+name: issue-tracker-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: issuetracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: issuetracker
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U issuetracker -d issuetracker"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: ${API_IMAGE:-issue-tracker-api}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # The address people open in a browser. Links in mail and notifications, and the links
+      # files are downloaded through, are built from it.
+      FRONT_URL: ${APP_URL:?set APP_URL in .env.prod, e.g. https://tracker.example.com}
+      # Signs logins, and by default also encrypts stored integration secrets: do not change it
+      # once the instance is in use. At least 32 bytes.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.prod (openssl rand -hex 32)}
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: issuetracker
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: issuetracker
+      # Where the MCP tools call this api: itself, without leaving the container.
+      IT_SELF_HOST: http://127.0.0.1:4000
+      # Sign-up: the first account becomes the master. After that, "false" means invitation only.
+      PUBLIC_SIGNUP: ${PUBLIC_SIGNUP:-true}
+      DEFAULT_ORG_SLUG: ${DEFAULT_ORG_SLUG:-}
+      SITE_NAME: ${SITE_NAME:-Simple Issue Tracker}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+      # Mail (password reset, invitations). Without SMTP_HOST mail is only written to the log.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # The desktop app's agent connection (off by default).
+      RELAY_AGENT_ENABLED: ${RELAY_AGENT_ENABLED:-false}
+      RELAY_LONGPOLL: ${RELAY_LONGPOLL:-}
+      # Files on an S3-compatible store instead of the app-data volume: set LOCAL_STORAGE_DIR to
+      # nothing and fill in the S3_* values (docs/public/deploy-docker.md, "Files on S3").
+      LOCAL_STORAGE_DIR: ${LOCAL_STORAGE_DIR-/data/files}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
+      S3_REGION: ${S3_REGION:-}
+      UPLOAD_BUCKET: ${UPLOAD_BUCKET:-}
+      # Named S3_* in .env.prod so that AWS credentials exported in the shell that runs
+      # `docker compose` never end up in this container by accident.
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - app-data:/data
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        VITE_SITE_NAME: ${SITE_NAME:-Simple Issue Tracker}
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        VITE_SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+    image: ${WEB_IMAGE:-issue-tracker-web}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      APP_URL: ${APP_URL}
+      # ":80" serves plain HTTP for a proxy in front of this stack that ends TLS.
+      # A host name ("tracker.example.com") makes Caddy get a certificate for it itself.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      # Set when another proxy sits in front, so the client address is taken from its headers.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+      MAX_FILE_BODY: ${MAX_FILE_BODY:-64MB}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  postgres-data:
+  app-data:
+  caddy-data:
+  caddy-config:

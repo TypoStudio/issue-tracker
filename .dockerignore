@@ -1,0 +1,30 @@
+# For the production images (docker/*.Dockerfile), which build from the repository root.
+# The development images build from api/ and web/ and do not read this file.
+
+.git
+**/node_modules
+**/dist
+**/target
+**/coverage
+dist-windows
+*.log
+
+# Local settings and secrets. A web/.env.production would otherwise be baked into the bundle.
+**/.env
+**/.env.*
+!**/.env.example
+deploy.*.env
+!deploy.example.env
+.deploy-state
+.it-master-token
+/deploy.sh
+/api/deploy.sh
+/web/deploy.sh
+/web/deploy.bat
+
+.claude
+.omc
+.hallmark
+.idea
+.vscode
+**/.DS_Store

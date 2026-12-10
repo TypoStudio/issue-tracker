@@ -29,12 +29,17 @@ function validateEnv() {
     missing.push("JWT_SECRET");
   }
 
-  if (!process.env.AWS_REGION) {
-    missing.push("AWS_REGION");
-  }
+  // Only the DynamoDB backend has a region and a table to name. With DB_BACKEND=postgres nothing
+  // here talks to AWS, and a container deployment should not have to invent values for these.
+  const backend = (process.env.DB_BACKEND || "dynamo").toLowerCase();
+  if (backend !== "postgres") {
+    if (!process.env.AWS_REGION) {
+      missing.push("AWS_REGION");
+    }
 
-  if (!process.env.DYNAMODB_TABLE_NAME) {
-    missing.push("DYNAMODB_TABLE_NAME");
+    if (!process.env.DYNAMODB_TABLE_NAME) {
+      missing.push("DYNAMODB_TABLE_NAME");
+    }
   }
 
   if (missing.length > 0) {
