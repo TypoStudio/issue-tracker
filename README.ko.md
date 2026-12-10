@@ -750,6 +750,14 @@ yarn build           # type-check + vite build + well-known 매니페스트 + �
 
 기여를 환영합니다. 먼저 [CONTRIBUTING.md](./CONTRIBUTING.md) 와 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) 를 읽어 주세요.
 
+## 후원
+
+Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해 주세요.
+
+- [fairy.hada.io 에서 후원하기](https://fairy.hada.io/@simple-issue-tracker)
+
+<a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
+
 ## 라이선스
 
 이슈트래커에는 [PolyForm Internal Use License 1.0.0](./LICENSE-PolyForm-Internal-Use.md)가 적용됩니다. 개인과 조직은 이 소프트웨어를 자체 내부 운영 목적으로 사용하고 수정할 수 있습니다. 배포·서브라이선스·재판매·제3자 제공은 별도 라이선스가 필요합니다.

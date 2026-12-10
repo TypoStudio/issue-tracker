@@ -845,6 +845,12 @@ yarn build           # type-check + vite build + well-known manifest + agent tar
 
 Contributions are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) first.
 
+## Sponsor
+
+If Simple Issue Tracker helps you, you can support its development.
+
+<a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
+
 ## License
 
 Issue Tracker uses the [PolyForm Internal Use License 1.0.0](./LICENSE-PolyForm-Internal-Use.md). Individuals and organizations may use and modify this software for their own internal operations. Distribution, sublicensing, resale, and providing it to third parties require a separate license.
