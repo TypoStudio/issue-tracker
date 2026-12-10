@@ -1,0 +1,2857 @@
+{
+ "limits": {
+  "PAYLOAD_BYTES": 5242880,
+  "ISSUE_BYTES": 389120,
+  "ISSUES": 101,
+  "COMMENTS_PER_ISSUE": 500,
+  "COMMENTS_TOTAL": 2000,
+  "PEOPLE": 500,
+  "FILES": 500,
+  "FILES_PER_OWNER": 10,
+  "TAGS": 50,
+  "LINKS_PER_ISSUE": 100,
+  "LINKS_TOTAL": 500,
+  "CUSTOM_FIELDS": 64,
+  "DEPTH": 16,
+  "TITLE": 500,
+  "DESCRIPTION": 262144,
+  "COMMENT": 65536,
+  "SHORT_TEXT": 200,
+  "NOTE": 1000,
+  "URL": 2048
+ },
+ "base": {
+  "manifest": {
+   "format": "itk",
+   "formatVersion": 1,
+   "kind": "issue",
+   "exportId": "e-1",
+   "exportedAt": "2026-11-01T00:00:00.000Z",
+   "exportedBy": "p1",
+   "root": "i1",
+   "source": {
+    "orgSlug": "s",
+    "orgName": "S"
+   },
+   "files": [
+    {
+     "id": "f1",
+     "path": "files/f1/a.txt",
+     "name": "a.txt",
+     "size": 5,
+     "contentType": "text/plain",
+     "role": "attachment"
+    },
+    {
+     "id": "f2",
+     "path": "files/f2/s.png",
+     "name": "s.png",
+     "size": 9,
+     "contentType": "image/png",
+     "role": "inline",
+     "originalUrl": "https://x.example/upload/editor-images/abc/s.png"
+    }
+   ]
+  },
+  "people": [
+   {
+    "ref": "p1",
+    "name": "A",
+    "email": "a@x.example"
+   },
+   {
+    "ref": "p2",
+    "name": "B",
+    "email": ""
+   }
+  ],
+  "issues": [
+   {
+    "ref": "i1",
+    "parentRef": null,
+    "code": "S-1",
+    "title": "T",
+    "description": "d",
+    "type": "task",
+    "status": "backlog",
+    "priority": "high",
+    "tags": [
+     "x"
+    ],
+    "startDate": "2026-11-01",
+    "endDate": "",
+    "workMinutes": 60,
+    "customFields": {
+     "known": "v"
+    },
+    "reporter": "p1",
+    "assignees": [
+     "p2"
+    ],
+    "watchers": [],
+    "createdAt": "2026-10-01T00:00:00.000Z",
+    "attachments": [
+     {
+      "file": "f1"
+     }
+    ],
+    "comments": [
+     {
+      "ref": "c1",
+      "parentRef": null,
+      "author": "p2",
+      "content": "c",
+      "mentions": [
+       "p1"
+      ],
+      "attachments": []
+     },
+     {
+      "ref": "c2",
+      "parentRef": "c1",
+      "author": "p1",
+      "content": "r",
+      "attachments": []
+     }
+    ],
+    "links": [
+     {
+      "relation": "blocks",
+      "targetRef": "i2"
+     },
+     {
+      "relation": "relates-to",
+      "targetCode": "O-1"
+     }
+    ]
+   },
+   {
+    "ref": "i2",
+    "parentRef": "i1",
+    "code": "S-1-1",
+    "title": "Sub",
+    "reporter": "p1",
+    "assignees": [],
+    "watchers": [],
+    "attachments": [],
+    "comments": [],
+    "links": []
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "valid file",
+   "patch": []
+  },
+  {
+   "name": "unknown section ignored",
+   "patch": [
+    [
+     "documents",
+     [
+      {
+       "a": 1
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "wrong format",
+   "patch": [
+    [
+     "manifest.format",
+     "zip"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "format"
+  },
+  {
+   "name": "version 2",
+   "patch": [
+    [
+     "manifest.formatVersion",
+     2
+    ]
+   ],
+   "code": "ITK_VERSION_UNSUPPORTED",
+   "detail": "2"
+  },
+  {
+   "name": "version as string",
+   "patch": [
+    [
+     "manifest.formatVersion",
+     "1"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "formatVersion"
+  },
+  {
+   "name": "kind project",
+   "patch": [
+    [
+     "manifest.kind",
+     "project"
+    ]
+   ],
+   "code": "ITK_KIND_UNSUPPORTED",
+   "detail": "project"
+  },
+  {
+   "name": "no export id",
+   "patch": [
+    [
+     "manifest.exportId",
+     ""
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "exportId"
+  },
+  {
+   "name": "path ../../etc/passwd",
+   "patch": [
+    [
+     "manifest.files.0.path",
+     "../../etc/passwd"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "path"
+  },
+  {
+   "name": "path files/f1/../../x",
+   "patch": [
+    [
+     "manifest.files.0.path",
+     "files/f1/../../x"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "path"
+  },
+  {
+   "name": "path /etc/passwd",
+   "patch": [
+    [
+     "manifest.files.0.path",
+     "/etc/passwd"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "path"
+  },
+  {
+   "name": "path files/f1/sub/a.txt",
+   "patch": [
+    [
+     "manifest.files.0.path",
+     "files/f1/sub/a.txt"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "path"
+  },
+  {
+   "name": "path files/other/a.txt",
+   "patch": [
+    [
+     "manifest.files.0.path",
+     "files/other/a.txt"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "path"
+  },
+  {
+   "name": "name ../x",
+   "patch": [
+    [
+     "manifest.files.0.name",
+     "../x"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "name"
+  },
+  {
+   "name": "name a/b.txt",
+   "patch": [
+    [
+     "manifest.files.0.name",
+     "a/b.txt"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "name"
+  },
+  {
+   "name": "name a\\b.txt",
+   "patch": [
+    [
+     "manifest.files.0.name",
+     "a\\b.txt"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "name"
+  },
+  {
+   "name": "name ..",
+   "patch": [
+    [
+     "manifest.files.0.name",
+     ".."
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "name"
+  },
+  {
+   "name": "negative size",
+   "patch": [
+    [
+     "manifest.files.0.size",
+     -1
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "size"
+  },
+  {
+   "name": "bad inline url",
+   "patch": [
+    [
+     "manifest.files.1.originalUrl",
+     "javascript:alert(1)"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "originalUrl"
+  },
+  {
+   "name": "deep nesting",
+   "patch": [
+    [
+     "issues.0.customFields.known",
+     {
+      "$nest": 40000
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "nesting"
+  },
+  {
+   "name": "too many issues",
+   "patch": [
+    [
+     "issues",
+     {
+      "$repeat": 102,
+      "item": {
+       "ref": "i$i",
+       "title": "t"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "issues"
+  },
+  {
+   "name": "too many comments",
+   "patch": [
+    [
+     "issues.0.comments",
+     {
+      "$repeat": 501,
+      "item": {
+       "ref": "c$i",
+       "content": "c"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "comments"
+  },
+  {
+   "name": "long title",
+   "patch": [
+    [
+     "issues.0.title",
+     {
+      "$chars": 501
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "title"
+  },
+  {
+   "name": "long description",
+   "patch": [
+    [
+     "issues.0.description",
+     {
+      "$chars": 262145
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": ""
+  },
+  {
+   "name": "multibyte issue over bytes",
+   "patch": [
+    [
+     "issues.0.description",
+     {
+      "$chars": 200000,
+      "char": "가"
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "bytes"
+  },
+  {
+   "name": "too many people",
+   "patch": [
+    [
+     "people",
+     {
+      "$repeat": 501,
+      "item": {
+       "ref": "x$i"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "people"
+  },
+  {
+   "name": "too many files on owner",
+   "patch": [
+    [
+     "issues.0.attachments",
+     {
+      "$repeat": 11,
+      "item": {
+       "file": "f1"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "attachments"
+  },
+  {
+   "name": "oversized payload",
+   "patch": [
+    [
+     "junk",
+     {
+      "$chars": 5242881
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "payload"
+  },
+  {
+   "name": "too many links",
+   "patch": [
+    [
+     "issues.0.links",
+     {
+      "$repeat": 100,
+      "item": {
+       "relation": "relates-to"
+      }
+     }
+    ],
+    [
+     "issues.1.links",
+     {
+      "$repeat": 100,
+      "item": {
+       "relation": "relates-to"
+      }
+     }
+    ],
+    [
+     "issues.2",
+     {
+      "ref": "i3",
+      "parentRef": "i1",
+      "title": "t",
+      "links": {
+       "$repeat": 100,
+       "item": {
+        "relation": "relates-to"
+       }
+      }
+     }
+    ],
+    [
+     "issues.3",
+     {
+      "ref": "i4",
+      "parentRef": "i1",
+      "title": "t",
+      "links": {
+       "$repeat": 100,
+       "item": {
+        "relation": "relates-to"
+       }
+      }
+     }
+    ],
+    [
+     "issues.4",
+     {
+      "ref": "i5",
+      "parentRef": "i1",
+      "title": "t",
+      "links": {
+       "$repeat": 100,
+       "item": {
+        "relation": "relates-to"
+       }
+      }
+     }
+    ],
+    [
+     "issues.5",
+     {
+      "ref": "i6",
+      "parentRef": "i1",
+      "title": "t",
+      "links": {
+       "$repeat": 1,
+       "item": {
+        "relation": "relates-to"
+       }
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "links"
+  },
+  {
+   "name": "unknown root",
+   "patch": [
+    [
+     "manifest.root",
+     "nope"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "root"
+  },
+  {
+   "name": "root has parent",
+   "patch": [
+    [
+     "issues.0.parentRef",
+     "i2"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "root"
+  },
+  {
+   "name": "dangling parent",
+   "patch": [
+    [
+     "issues.1.parentRef",
+     "i9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "parentRef"
+  },
+  {
+   "name": "unknown reporter",
+   "patch": [
+    [
+     "issues.0.reporter",
+     "p9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "person"
+  },
+  {
+   "name": "unknown mention",
+   "patch": [
+    [
+     "issues.0.comments.0.mentions",
+     [
+      "p9"
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "person"
+  },
+  {
+   "name": "unknown link target",
+   "patch": [
+    [
+     "issues.0.links.0.targetRef",
+     "i9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "target"
+  },
+  {
+   "name": "unknown comment parent",
+   "patch": [
+    [
+     "issues.0.comments.1.parentRef",
+     "c9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "parentRef"
+  },
+  {
+   "name": "unknown file",
+   "patch": [
+    [
+     "issues.0.attachments",
+     [
+      {
+       "file": "f9"
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "file"
+  },
+  {
+   "name": "file used twice",
+   "patch": [
+    [
+     "issues.0.attachments",
+     [
+      {
+       "file": "f1"
+      },
+      {
+       "file": "f1"
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "twice"
+  },
+  {
+   "name": "duplicate ref",
+   "patch": [
+    [
+     "issues.1.ref",
+     "i1"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "duplicate"
+  },
+  {
+   "name": "grandchild",
+   "patch": [
+    [
+     "issues.2",
+     {
+      "ref": "i3",
+      "parentRef": "i2",
+      "title": "g"
+     }
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "root"
+  },
+  {
+   "name": "thread too deep",
+   "patch": [
+    [
+     "issues.0.comments.2",
+     {
+      "ref": "c3",
+      "parentRef": "c2",
+      "content": "x"
+     }
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "one level"
+  },
+  {
+   "name": "nested custom field",
+   "patch": [
+    [
+     "issues.0.customFields.known",
+     {
+      "a": 1
+     }
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "unsupported"
+  },
+  {
+   "name": "title not a string",
+   "patch": [
+    [
+     "issues.0.title",
+     123
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "title"
+  },
+  {
+   "name": "blank title",
+   "patch": [
+    [
+     "issues.0.title",
+     "   "
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "title"
+  },
+  {
+   "name": "bad email",
+   "patch": [
+    [
+     "people.0.email",
+     "nope"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "email"
+  },
+  {
+   "name": "date soon",
+   "patch": [
+    [
+     "issues.0.startDate",
+     "soon"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "startDate"
+  },
+  {
+   "name": "date 2026-02-31",
+   "patch": [
+    [
+     "issues.0.startDate",
+     "2026-02-31"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "startDate"
+  },
+  {
+   "name": "date 2026-13-01",
+   "patch": [
+    [
+     "issues.0.startDate",
+     "2026-13-01"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "startDate"
+  },
+  {
+   "name": "date 2026-11-09junk",
+   "patch": [
+    [
+     "issues.0.startDate",
+     "2026-11-09junk"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "startDate"
+  },
+  {
+   "name": "datetime is fine",
+   "patch": [
+    [
+     "issues.0.startDate",
+     "2026-11-09T10:00:00.000Z"
+    ]
+   ]
+  },
+  {
+   "name": "bad link relation",
+   "patch": [
+    [
+     "issues.0.links.0.relation",
+     "owns"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "relation"
+  },
+  {
+   "name": "korean status key is fine",
+   "patch": [
+    [
+     "issues.0.status",
+     "진행중"
+    ]
+   ]
+  },
+  {
+   "name": "key with a space",
+   "patch": [
+    [
+     "issues.0.status",
+     "in progress"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "status"
+  }
+ ],
+ "projectLimits": {
+  "ISSUES": 20000,
+  "COMMENTS_TOTAL": 200000,
+  "PEOPLE": 2000,
+  "FILES": 20000,
+  "LINKS_TOTAL": 50000,
+  "RELEASES": 2000,
+  "CHUNKS": 2000,
+  "CHUNK_ISSUES": 150,
+  "CHUNK_BYTES": 5242880,
+  "CHUNK_FILES": 500,
+  "LINK_BATCH": 200
+ },
+ "projectBase": {
+  "header": {
+   "manifest": {
+    "format": "itk",
+    "formatVersion": 1,
+    "kind": "project",
+    "exportId": "e-1",
+    "exportedBy": "p1",
+    "chunks": 2,
+    "source": {
+     "orgSlug": "s",
+     "orgName": "S"
+    }
+   },
+   "project": {
+    "name": "원본",
+    "prefix": "SRC",
+    "color": "#112233",
+    "maxFileSizeMb": 3
+   },
+   "releases": [
+    {
+     "ref": "r1",
+     "code": "v1.0",
+     "title": "첫 배포",
+     "status": "completed"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "name": "A",
+     "email": "a@x.example"
+    }
+   ],
+   "index": [
+    {
+     "ref": "i1",
+     "parentRef": null,
+     "code": "SRC-1",
+     "seq": 1
+    },
+    {
+     "ref": "i2",
+     "parentRef": "i1",
+     "code": "SRC-1-1",
+     "seq": 2
+    }
+   ],
+   "chunkHashes": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ]
+  },
+  "chunk": {
+   "seq": 1,
+   "body": {
+    "files": [
+     {
+      "id": "f1",
+      "path": "files/f1/a.txt",
+      "name": "a.txt",
+      "size": 5,
+      "contentType": "text/plain",
+      "role": "attachment"
+     }
+    ],
+    "issues": [
+     {
+      "ref": "i1",
+      "parentRef": null,
+      "code": "SRC-1",
+      "title": "T",
+      "reporter": "p1",
+      "assignees": [],
+      "watchers": [],
+      "releaseRef": "r1",
+      "attachments": [
+       {
+        "file": "f1"
+       }
+      ],
+      "comments": []
+     }
+    ]
+   },
+   "hash": "959958bf9327d2d45c35c282fb4f5b20c936983c37e5a8642bd907a3b8d27d16"
+  },
+  "linkSample": {
+   "links": [
+    {
+     "from": "i1",
+     "relation": "blocks",
+     "targetRef": "i2"
+    }
+   ]
+  },
+  "linkSampleHash": "4682c85a7e58cdd84d41652fb9c4f499494d7c8ce01f1a89412123bc87dae536"
+ },
+ "projectCases": [
+  {
+   "name": "valid header",
+   "on": "header",
+   "patch": []
+  },
+  {
+   "name": "issue kind refused here",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.kind",
+     "issue"
+    ]
+   ],
+   "code": "ITK_KIND_UNSUPPORTED",
+   "detail": "issue"
+  },
+  {
+   "name": "newer version",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.formatVersion",
+     2
+    ]
+   ],
+   "code": "ITK_VERSION_UNSUPPORTED",
+   "detail": "2"
+  },
+  {
+   "name": "no chunks",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.chunks",
+     0
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "chunks"
+  },
+  {
+   "name": "too many chunks",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.chunks",
+     2001
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "chunks"
+  },
+  {
+   "name": "no project",
+   "on": "header",
+   "patch": [
+    [
+     "project",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "project"
+  },
+  {
+   "name": "blank name",
+   "on": "header",
+   "patch": [
+    [
+     "project.name",
+     "  "
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "project.name"
+  },
+  {
+   "name": "bad release code",
+   "on": "header",
+   "patch": [
+    [
+     "releases.0.code",
+     "a b"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "code"
+  },
+  {
+   "name": "duplicate release code",
+   "on": "header",
+   "patch": [
+    [
+     "releases.1",
+     {
+      "ref": "r2",
+      "code": "v1.0"
+     }
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "duplicate"
+  },
+  {
+   "name": "too many people",
+   "on": "header",
+   "patch": [
+    [
+     "people",
+     {
+      "$repeat": 2001,
+      "item": {
+       "ref": "x$i"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "people"
+  },
+  {
+   "name": "unknown exporter",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.exportedBy",
+     "p9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "exportedBy"
+  },
+  {
+   "name": "empty index",
+   "on": "header",
+   "patch": [
+    [
+     "index",
+     []
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "empty"
+  },
+  {
+   "name": "duplicate index ref",
+   "on": "header",
+   "patch": [
+    [
+     "index.1.ref",
+     "i1"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "duplicate"
+  },
+  {
+   "name": "unknown parent",
+   "on": "header",
+   "patch": [
+    [
+     "index.1.parentRef",
+     "i9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "parentRef"
+  },
+  {
+   "name": "grandchild",
+   "on": "header",
+   "patch": [
+    [
+     "index.2",
+     {
+      "ref": "i3",
+      "parentRef": "i2",
+      "code": "x",
+      "seq": 2
+     }
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "one level"
+  },
+  {
+   "name": "parent later than child",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.seq",
+     2
+    ],
+    [
+     "index.1.seq",
+     1
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "later"
+  },
+  {
+   "name": "seq out of range",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.seq",
+     9
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "seq"
+  },
+  {
+   "name": "valid chunk",
+   "on": "chunk",
+   "patch": []
+  },
+  {
+   "name": "issue from another chunk",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.ref",
+     "i2"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "not in this chunk"
+  },
+  {
+   "name": "issue not in index",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.ref",
+     "zz"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "not in this chunk"
+  },
+  {
+   "name": "parent differs from index",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.parentRef",
+     "i2"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "parentRef"
+  },
+  {
+   "name": "unknown release",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.releaseRef",
+     "r9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "releaseRef"
+  },
+  {
+   "name": "unknown person",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.reporter",
+     "p9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "person"
+  },
+  {
+   "name": "unknown file",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.attachments",
+     [
+      {
+       "file": "f9"
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "file"
+  },
+  {
+   "name": "too many issues",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues",
+     {
+      "$repeat": 151,
+      "item": {
+       "ref": "z$i",
+       "title": "t"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "issues"
+  },
+  {
+   "name": "too large",
+   "on": "chunk",
+   "patch": [
+    [
+     "junk",
+     {
+      "$chars": 5242881
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "chunk"
+  },
+  {
+   "name": "traversal in file path",
+   "on": "chunk",
+   "patch": [
+    [
+     "files.0.path",
+     "../../x"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "path"
+  },
+  {
+   "name": "code number too large to count from",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.code",
+     "SRC-99999999999999999"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "number too large"
+  },
+  {
+   "name": "no chunk hashes",
+   "on": "header",
+   "patch": [
+    [
+     "chunkHashes",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "chunkHashes"
+  },
+  {
+   "name": "a hash for every chunk",
+   "on": "header",
+   "patch": [
+    [
+     "chunkHashes",
+     [
+      "aaaa"
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "chunkHashes"
+  },
+  {
+   "name": "more link batches than links allowed",
+   "on": "header",
+   "patch": [
+    [
+     "linkBatches",
+     251
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "links"
+  },
+  {
+   "name": "link batches must be a count",
+   "on": "header",
+   "patch": [
+    [
+     "linkBatches",
+     1.5
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "linkBatches"
+  },
+  {
+   "name": "a hash for every link batch",
+   "on": "header",
+   "patch": [
+    [
+     "linkBatches",
+     2
+    ],
+    [
+     "linkHashes",
+     [
+      "aaaa"
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "linkHashes"
+  }
+ ],
+ "docsLimits": {
+  "DOCS": 5000,
+  "VERSIONS_PER_DOC": 200,
+  "VERSIONS_TOTAL": 50000,
+  "COMMENTS_PER_DOC": 1000,
+  "COMMENTS_TOTAL": 100000,
+  "REACTIONS_PER_DOC": 2000,
+  "PEOPLE": 2000,
+  "FILES": 20000,
+  "CHUNKS": 2000,
+  "CHUNK_DOCS": 150,
+  "CHUNK_RECORDS": 1000,
+  "CHUNK_BYTES": 5242880,
+  "CHUNK_FILES": 500,
+  "RECORD_BYTES": 389120,
+  "SUMMARY": 300,
+  "COMMENT": 5000,
+  "TREE_DEPTH": 64,
+  "ORDER": 1000000000000000.0
+ },
+ "docsBase": {
+  "header": {
+   "manifest": {
+    "format": "itk",
+    "formatVersion": 1,
+    "kind": "docs",
+    "exportId": "d-1",
+    "exportedBy": "p1",
+    "chunks": 2,
+    "source": {
+     "orgSlug": "s",
+     "orgName": "S"
+    }
+   },
+   "space": {
+    "kind": "org",
+    "name": ""
+   },
+   "people": [
+    {
+     "ref": "p1",
+     "name": "A",
+     "email": "a@x.example"
+    }
+   ],
+   "index": [
+    {
+     "ref": "d1",
+     "parentRef": null,
+     "code": "ORG-1",
+     "seq": 1,
+     "visibility": "org"
+    },
+    {
+     "ref": "d2",
+     "parentRef": "d1",
+     "code": "ORG-2",
+     "seq": 2,
+     "visibility": "team"
+    }
+   ],
+   "chunkHashes": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  "chunk": {
+   "seq": 1,
+   "body": {
+    "files": [
+     {
+      "id": "f1",
+      "path": "files/f1/a.txt",
+      "name": "a.txt",
+      "size": 5,
+      "contentType": "text/plain",
+      "role": "attachment"
+     }
+    ],
+    "docs": [
+     {
+      "ref": "d1",
+      "parentRef": null,
+      "order": 1,
+      "visibility": "org",
+      "title": "T",
+      "bodyHtml": "<p>b</p>",
+      "bodyFormat": "html",
+      "tags": [
+       "t"
+      ],
+      "createdBy": "p1",
+      "attachments": [
+       {
+        "file": "f1"
+       }
+      ],
+      "reactions": [
+       {
+        "person": "p1",
+        "value": "like"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     {
+      "doc": "d1",
+      "ts": "2026-01-01T00:00:00.000Z",
+      "title": "v",
+      "bodyHtml": "o",
+      "updatedBy": "p1"
+     }
+    ],
+    "comments": [
+     {
+      "ref": "c1",
+      "doc": "d1",
+      "author": "p1",
+      "body": "c",
+      "ts": "2026-01-01T00:00:00.000Z",
+      "attachments": []
+     }
+    ]
+   },
+   "hash": "3bc6dc348b64a78093e00995a0ca4f8bf2ee8b48416b2ee60dab53ee81dc5ab5"
+  }
+ },
+ "docsCases": [
+  {
+   "name": "valid header",
+   "on": "header",
+   "patch": []
+  },
+  {
+   "name": "valid chunk",
+   "on": "chunk",
+   "patch": []
+  },
+  {
+   "name": "project kind refused here",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.kind",
+     "project"
+    ]
+   ],
+   "code": "ITK_KIND_UNSUPPORTED",
+   "detail": "project"
+  },
+  {
+   "name": "no chunks",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.chunks",
+     0
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "chunks"
+  },
+  {
+   "name": "no space",
+   "on": "header",
+   "patch": [
+    [
+     "space",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "space"
+  },
+  {
+   "name": "empty index",
+   "on": "header",
+   "patch": [
+    [
+     "index",
+     []
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "index"
+  },
+  {
+   "name": "unknown visibility",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.visibility",
+     "public"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "visibility"
+  },
+  {
+   "name": "parent after child",
+   "on": "header",
+   "patch": [
+    [
+     "index",
+     [
+      {
+       "ref": "d2",
+       "parentRef": "d1",
+       "seq": 1,
+       "visibility": "org"
+      },
+      {
+       "ref": "d1",
+       "parentRef": null,
+       "seq": 1,
+       "visibility": "org"
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "before its children"
+  },
+  {
+   "name": "parent in a later chunk",
+   "on": "header",
+   "patch": [
+    [
+     "index",
+     [
+      {
+       "ref": "d1",
+       "parentRef": null,
+       "seq": 2,
+       "visibility": "org"
+      },
+      {
+       "ref": "d2",
+       "parentRef": "d1",
+       "seq": 1,
+       "visibility": "org"
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "parent comes later"
+  },
+  {
+   "name": "duplicate ref",
+   "on": "header",
+   "patch": [
+    [
+     "index.1.ref",
+     "d1"
+    ],
+    [
+     "index.1.parentRef",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "duplicate"
+  },
+  {
+   "name": "code number too large",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.code",
+     "ORG-99999999999999"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "number too large"
+  },
+  {
+   "name": "wrong hash count",
+   "on": "header",
+   "patch": [
+    [
+     "chunkHashes",
+     [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "chunkHashes"
+  },
+  {
+   "name": "unknown exporter",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.exportedBy",
+     "nobody"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "exportedBy"
+  },
+  {
+   "name": "doc from another chunk",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.ref",
+     "d2"
+    ],
+    [
+     "docs.0.parentRef",
+     "d1"
+    ],
+    [
+     "docs.0.visibility",
+     "team"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "not in this chunk"
+  },
+  {
+   "name": "visibility edited after the index",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.visibility",
+     "private"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "does not match"
+  },
+  {
+   "name": "parent edited after the index",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.parentRef",
+     "d2"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "does not match"
+  },
+  {
+   "name": "order is not a usable number",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.order",
+     1e+300
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "order"
+  },
+  {
+   "name": "no title",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.title",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "title"
+  },
+  {
+   "name": "unknown body format",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.bodyFormat",
+     "rtf"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "bodyFormat"
+  },
+  {
+   "name": "unknown author",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.createdBy",
+     "nobody"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "unknown person"
+  },
+  {
+   "name": "file not listed",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.attachments.0.file",
+     "f9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "not in the file list"
+  },
+  {
+   "name": "bad reaction",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.reactions.0.value",
+     "love"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "reactions"
+  },
+  {
+   "name": "reaction from a stranger",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs.0.reactions.0.person",
+     "nobody"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "unknown person"
+  },
+  {
+   "name": "version of a later document",
+   "on": "chunk",
+   "patch": [
+    [
+     "versions.0.doc",
+     "d2"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "not a document so far"
+  },
+  {
+   "name": "version without a time",
+   "on": "chunk",
+   "patch": [
+    [
+     "versions.0.ts",
+     "soon"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "ts"
+  },
+  {
+   "name": "comment of an unknown document",
+   "on": "chunk",
+   "patch": [
+    [
+     "comments.0.doc",
+     "d9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "not a document so far"
+  },
+  {
+   "name": "comment too long",
+   "on": "chunk",
+   "patch": [
+    [
+     "comments.0.body",
+     {
+      "$chars": 5001
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "body"
+  },
+  {
+   "name": "duplicate comment",
+   "on": "chunk",
+   "patch": [
+    [
+     "comments",
+     [
+      {
+       "ref": "c1",
+       "doc": "d1",
+       "body": "a",
+       "attachments": []
+      },
+      {
+       "ref": "c1",
+       "doc": "d1",
+       "body": "b",
+       "attachments": []
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "duplicate"
+  },
+  {
+   "name": "empty chunk",
+   "on": "chunk",
+   "patch": [
+    [
+     "docs",
+     []
+    ],
+    [
+     "versions",
+     []
+    ],
+    [
+     "comments",
+     []
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "empty"
+  },
+  {
+   "name": "reference named __proto__",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.ref",
+     "__proto__"
+    ],
+    [
+     "index.1.parentRef",
+     "__proto__"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "reference"
+  },
+  {
+   "name": "reference named constructor",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.ref",
+     "constructor"
+    ],
+    [
+     "index.1.parentRef",
+     "constructor"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "reference"
+  },
+  {
+   "name": "reference named prototype",
+   "on": "header",
+   "patch": [
+    [
+     "index.0.ref",
+     "prototype"
+    ],
+    [
+     "index.1.parentRef",
+     "prototype"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "reference"
+  }
+ ],
+ "crmLimits": {
+  "ACCOUNTS": 2000,
+  "CONTACTS": 10000,
+  "CONTACTS_PER_ACCOUNT": 500,
+  "PHONES": 10,
+  "SERVICE_TYPES": 50,
+  "BATCH": 200
+ },
+ "crmBase": {
+  "header": {
+   "manifest": {
+    "format": "itk",
+    "formatVersion": 1,
+    "kind": "project",
+    "exportId": "e-crm",
+    "exportedBy": "p1",
+    "chunks": 1,
+    "source": {
+     "orgSlug": "s",
+     "orgName": "S"
+    }
+   },
+   "project": {
+    "name": "고객지원",
+    "prefix": "CS",
+    "template": "crm"
+   },
+   "crm": {
+    "accounts": [
+     {
+      "ref": "a1",
+      "name": "에이컴퍼니",
+      "memo": "",
+      "serviceTypes": [
+       "web"
+      ],
+      "contacts": [
+       {
+        "ref": "k1",
+        "name": "김담당",
+        "phones": [
+         "010-1111-2222"
+        ],
+        "email": "kim@a.example",
+        "memo": ""
+       }
+      ]
+     },
+     {
+      "ref": "a2",
+      "name": "비컴퍼니",
+      "contacts": [
+       {
+        "ref": "k2",
+        "name": "이담당",
+        "phones": [],
+        "email": ""
+       }
+      ]
+     }
+    ]
+   },
+   "releases": [],
+   "people": [
+    {
+     "ref": "p1",
+     "name": "A",
+     "email": "a@x.example"
+    }
+   ],
+   "index": [
+    {
+     "ref": "t1",
+     "parentRef": null,
+     "code": "CS-1",
+     "seq": 1
+    }
+   ],
+   "chunkHashes": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  "chunk": {
+   "seq": 1,
+   "body": {
+    "files": [],
+    "issues": [
+     {
+      "ref": "t1",
+      "parentRef": null,
+      "code": "CS-1",
+      "title": "문의",
+      "reporter": "p1",
+      "assignees": [],
+      "watchers": [],
+      "attachments": [],
+      "comments": [],
+      "accountRef": "a1",
+      "contactRef": "k1",
+      "crm": {
+       "receivedAt": "2026-10-01T00:00:00.000Z",
+       "channel": "phone",
+       "category": {
+        "major": "tech",
+        "mid": "install"
+       },
+       "resolutionNote": "n",
+       "handlerName": "h",
+       "contactPhone": "010-1111-2222",
+       "misjudgedFault": true
+      },
+      "sla": {
+       "firstRespondedAt": "2026-10-01T01:00:00.000Z",
+       "holdMinutes": 3,
+       "reopenCount": 0,
+       "resolvedAt": null
+      }
+     }
+    ]
+   }
+  }
+ },
+ "crmCases": [
+  {
+   "name": "valid header",
+   "on": "header",
+   "patch": []
+  },
+  {
+   "name": "valid chunk",
+   "on": "chunk",
+   "patch": []
+  },
+  {
+   "name": "a CRM project without its companies",
+   "on": "header",
+   "patch": [
+    [
+     "crm",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "crm: required"
+  },
+  {
+   "name": "outside CRM the section is ignored",
+   "on": "header",
+   "patch": [
+    [
+     "project.template",
+     "default"
+    ],
+    [
+     "crm",
+     "anything"
+    ]
+   ]
+  },
+  {
+   "name": "two companies of one name",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.1.name",
+     "에이컴퍼니"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "name: duplicate"
+  },
+  {
+   "name": "a company without a name",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.1.name",
+     "  "
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "crm.accounts\\[1\\].name: required"
+  },
+  {
+   "name": "a contact sharing a company's reference",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.1.contacts.0.ref",
+     "a1"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "duplicate reference"
+  },
+  {
+   "name": "a contact reference that is an object member",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.0.contacts.0.ref",
+     "__proto__"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "invalid reference"
+  },
+  {
+   "name": "a contact e-mail that is not one",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.0.contacts.0.email",
+     "nope"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "email: invalid"
+  },
+  {
+   "name": "a contact without a name",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.0.contacts.0.name",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "contacts\\[0\\].name: required"
+  },
+  {
+   "name": "too many phones",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.0.contacts.0.phones",
+     {
+      "$repeat": 11,
+      "item": "010-$i"
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "phones: more than 10"
+  },
+  {
+   "name": "too many contacts on one company",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.0.contacts",
+     {
+      "$repeat": 501,
+      "item": {
+       "ref": "c$i",
+       "name": "n"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "contacts: more than 500"
+  },
+  {
+   "name": "a service type that is not a key",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts.0.serviceTypes",
+     [
+      "a b"
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "serviceTypes\\[0\\]: invalid key"
+  },
+  {
+   "name": "companies that are not a list",
+   "on": "header",
+   "patch": [
+    [
+     "crm.accounts",
+     "x"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "crm.accounts: must be an array"
+  },
+  {
+   "name": "a ticket without a company",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.accountRef",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "accountRef: unknown"
+  },
+  {
+   "name": "a ticket naming a company not in the file",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.accountRef",
+     "zz"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "accountRef: unknown"
+  },
+  {
+   "name": "a contact from another company",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.contactRef",
+     "k2"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "contactRef: unknown"
+  },
+  {
+   "name": "a ticket with no contact",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.contactRef",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "fields that are not an object",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.crm",
+     "x"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "crm: must be an object"
+  },
+  {
+   "name": "a channel that is not a key",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.crm.channel",
+     "a b"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "crm.channel: invalid key"
+  },
+  {
+   "name": "a category that is not an object",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.crm.category",
+     "tech"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "category: must be an object"
+  },
+  {
+   "name": "a resolution note past its limit",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.crm.resolutionNote",
+     {
+      "$chars": 5001
+     }
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "resolutionNote: longer than 5000"
+  },
+  {
+   "name": "an unknown field is not read",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.crm.__proto__x",
+     1
+    ],
+    [
+     "issues.0.crm.widget",
+     {
+      "a": 1
+     }
+    ]
+   ]
+  },
+  {
+   "name": "an SLA record that is not an object",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.sla",
+     [
+      1
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "sla: must be an object"
+  },
+  {
+   "name": "odd SLA numbers are dropped, not refused",
+   "on": "chunk",
+   "patch": [
+    [
+     "issues.0.sla.holdMinutes",
+     -5
+    ],
+    [
+     "issues.0.sla.firstRespondedAt",
+     "garbage"
+    ]
+   ]
+  }
+ ],
+ "orgLimits": {
+  "USERS": 5000,
+  "TEAMS": 500,
+  "PARTS": 501,
+  "PART_BYTES": 1073741824,
+  "OPTIONS": 200,
+  "FIELD_OPTIONS": 200,
+  "TAXONOMIES": 20,
+  "TAX_NODES": 5000,
+  "TAX_DEPTH": 3
+ },
+ "orgBase": {
+  "header": {
+   "manifest": {
+    "format": "itk",
+    "formatVersion": 1,
+    "kind": "org",
+    "exportId": "e-org",
+    "exportedBy": "u1",
+    "source": {
+     "orgSlug": "s",
+     "orgName": "S"
+    },
+    "parts": [
+     {
+      "key": "p1",
+      "kind": "project",
+      "size": 10
+     },
+     {
+      "key": "d2",
+      "kind": "docs",
+      "size": 5
+     },
+     {
+      "key": "org",
+      "kind": "docs",
+      "size": 5
+     }
+    ]
+   },
+   "users": [
+    {
+     "ref": "u1",
+     "name": "A",
+     "email": "a@x.example",
+     "userRole": "master",
+     "teamRef": "t1"
+    },
+    {
+     "ref": "u2",
+     "name": "B",
+     "email": "",
+     "withdrawn": true
+    }
+   ],
+   "teams": [
+    {
+     "ref": "t1",
+     "name": "개발",
+     "color": "#336dfc"
+    }
+   ],
+   "config": {
+    "statuses": [
+     {
+      "key": "in_progress",
+      "label": "진행",
+      "category": "in_progress"
+     }
+    ],
+    "types": [
+     {
+      "key": "task",
+      "label": "작업"
+     }
+    ],
+    "resolutions": [],
+    "customFields": [
+     {
+      "key": "sev",
+      "label": "심각도",
+      "type": "select",
+      "options": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "taxonomies": [
+     {
+      "key": "category",
+      "label": "분류",
+      "levels": 2,
+      "items": [
+       {
+        "key": "a",
+        "label": "A",
+        "children": [
+         {
+          "key": "b",
+          "label": "B",
+          "slaResolveMin": 30
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "projects": [
+    {
+     "key": "k1",
+     "part": "p1",
+     "name": "웹",
+     "prefix": "WEB",
+     "teamRef": "t1"
+    },
+    {
+     "key": "k2",
+     "part": null,
+     "docsPart": "d2",
+     "name": "빈",
+     "prefix": "EMP"
+    }
+   ]
+  }
+ },
+ "orgCases": [
+  {
+   "name": "valid header",
+   "on": "header",
+   "patch": []
+  },
+  {
+   "name": "not an org file",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.kind",
+     "project"
+    ]
+   ],
+   "code": "ITK_KIND_UNSUPPORTED",
+   "detail": "project"
+  },
+  {
+   "name": "a part key that is not one",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.parts.0.key",
+     "../x"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "manifest.parts\\[0\\].key: invalid"
+  },
+  {
+   "name": "a part of an unknown kind",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.parts.0.kind",
+     "issue"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "manifest.parts\\[0\\].kind: invalid"
+  },
+  {
+   "name": "a part larger than a project file can be",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.parts.0.size",
+     1073741825
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "larger than 1073741824 bytes"
+  },
+  {
+   "name": "a negative part size",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.parts.0.size",
+     -1
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "size: invalid"
+  },
+  {
+   "name": "two parts of one key",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.parts.1.key",
+     "p1"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "manifest.parts: duplicate reference"
+  },
+  {
+   "name": "a team without a name",
+   "on": "header",
+   "patch": [
+    [
+     "teams.0.name",
+     " "
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "teams\\[0\\].name: required"
+  },
+  {
+   "name": "a person on a team the file lacks",
+   "on": "header",
+   "patch": [
+    [
+     "users.0.teamRef",
+     "t9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "users\\[0\\].teamRef: unknown team"
+  },
+  {
+   "name": "two people with one address",
+   "on": "header",
+   "patch": [
+    [
+     "users.1.email",
+     "A@x.example"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "users\\[1\\].email: duplicate"
+  },
+  {
+   "name": "a person with a bad address",
+   "on": "header",
+   "patch": [
+    [
+     "users.1.email",
+     "not an address"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "email: invalid"
+  },
+  {
+   "name": "a person reference that is a prototype key",
+   "on": "header",
+   "patch": [
+    [
+     "users.1.ref",
+     "__proto__"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "invalid reference"
+  },
+  {
+   "name": "an exporter not in the file",
+   "on": "header",
+   "patch": [
+    [
+     "manifest.exportedBy",
+     "u9"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "manifest.exportedBy: unknown person"
+  },
+  {
+   "name": "a project claiming a document part as its file",
+   "on": "header",
+   "patch": [
+    [
+     "projects.0.part",
+     "d2"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "projects\\[0\\].part: not a project part"
+  },
+  {
+   "name": "a part claimed twice",
+   "on": "header",
+   "patch": [
+    [
+     "projects.1.part",
+     "p1"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "projects\\[1\\].part: part used twice"
+  },
+  {
+   "name": "a project part without its project",
+   "on": "header",
+   "patch": [
+    [
+     "projects",
+     {
+      "$repeat": 1,
+      "item": {
+       "key": "k2",
+       "docsPart": "d2",
+       "name": "빈",
+       "prefix": "EMP"
+      }
+     }
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "manifest.parts\\[p1\\]: no project entry"
+  },
+  {
+   "name": "two document parts for the org",
+   "on": "header",
+   "patch": [
+    [
+     "projects.1.docsPart",
+     null
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "one org document part at most"
+  },
+  {
+   "name": "a project keyed org",
+   "on": "header",
+   "patch": [
+    [
+     "projects.1.key",
+     "org"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "the key org"
+  },
+  {
+   "name": "a project without a prefix",
+   "on": "header",
+   "patch": [
+    [
+     "projects.0.prefix",
+     ""
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "projects\\[0\\].prefix: required"
+  },
+  {
+   "name": "an option key that is not one",
+   "on": "header",
+   "patch": [
+    [
+     "config.types.0.key",
+     "a b"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "config.types\\[0\\].key: invalid key"
+  },
+  {
+   "name": "an option without a label",
+   "on": "header",
+   "patch": [
+    [
+     "config.types.0.label",
+     ""
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "config.types\\[0\\].label: required"
+  },
+  {
+   "name": "a custom field of an unknown type",
+   "on": "header",
+   "patch": [
+    [
+     "config.customFields.0.type",
+     "script"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "config.customFields\\[0\\].type: invalid"
+  },
+  {
+   "name": "a custom field key the target could not store",
+   "on": "header",
+   "patch": [
+    [
+     "config.customFields.0.key",
+     "Sev"
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "config.customFields\\[0\\].key: invalid key"
+  },
+  {
+   "name": "a taxonomy deeper than three levels",
+   "on": "header",
+   "patch": [
+    [
+     "config.taxonomies.0.items.0.children.0.children",
+     [
+      {
+       "key": "c",
+       "label": "C",
+       "children": [
+        {
+         "key": "d",
+         "label": "D"
+        }
+       ]
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "deeper than 3 levels"
+  },
+  {
+   "name": "an SLA target that is not a duration",
+   "on": "header",
+   "patch": [
+    [
+     "config.taxonomies.0.items.0.children.0.slaResolveMin",
+     -5
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "slaResolveMin: invalid"
+  },
+  {
+   "name": "two taxonomy items of one key",
+   "on": "header",
+   "patch": [
+    [
+     "config.taxonomies.0.items.0.children",
+     [
+      {
+       "key": "b",
+       "label": "B"
+      },
+      {
+       "key": "b",
+       "label": "B2"
+      }
+     ]
+    ]
+   ],
+   "code": "ITK_INVALID",
+   "detail": "duplicate reference"
+  },
+  {
+   "name": "more people than an org file holds",
+   "on": "header",
+   "patch": [
+    [
+     "users",
+     {
+      "$repeat": 5001,
+      "item": {
+       "ref": "x$i",
+       "name": "n"
+      }
+     }
+    ],
+    [
+     "manifest.exportedBy",
+     null
+    ]
+   ],
+   "code": "ITK_TOO_LARGE",
+   "detail": "users: more than 5000 entries"
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "targetId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "conversationId": "conv_eBDSuDrJ2V6vMAmsykyHJg",
+    "seq": 11,
+    "expiresAtMs": 1789000111000,
+    "direction": "device-to-browser",
+    "ciphertext": "dHJhY2tlci5xdWljay5wcm9wb3NhbCDigJQgYSBzY2hlbWEgZXhhbXBsZQ"
+  },
+  "inner": {
+    "type": "tracker.quick.proposal",
+    "conversationId": "conv_eBDSuDrJ2V6vMAmsykyHJg",
+    "generation": 1,
+    "seq": 111,
+    "emittedAtMs": 1789000101000,
+    "proposalId": "prp_Qa8zWx4Ya0Bc2De6Fg9HiJ",
+    "kind": "create_issue",
+    "summary": "create_issue · 로그인 만료 시 재로그인 안내",
+    "payload": {
+      "title": "로그인 만료 시 재로그인 안내",
+      "projectPrefix": "DEV",
+      "priority": "high"
+    }
+  }
+}

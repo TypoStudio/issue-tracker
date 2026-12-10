@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#336dfc",
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "handle_links": "preferred",
+
+  "theme_default": "damchae",
+  "theme_default_mode": "light",
+  "themes": [
+    { "id": "damchae", "name": "Damchae (담채)", "path": "/themes/damchae.css" },
+    { "id": "cobalt", "name": "Cobalt", "path": "/themes/cobalt.css" },
+    { "id": "midnight", "name": "Midnight (Teal)", "path": "/themes/midnight.css" },
+    { "id": "monokai", "name": "Monokai", "path": "/themes/monokai.css" }
+  ],
+
+  "icon_default": "phosphor-regular",
+  "icon_packs": [
+    { "id": "phosphor-regular", "name": "Phosphor Regular", "path": "/icons/phosphor-regular.json" },
+    { "id": "phosphor-duotone", "name": "Phosphor Duotone", "path": "/icons/phosphor-duotone.json" },
+    { "id": "lucide", "name": "Lucide", "path": "/icons/lucide.json" }
+  ],
+
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "48x48 72x72 96x96 128x128 192x192 256x256 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

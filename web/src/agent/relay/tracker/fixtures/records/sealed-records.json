@@ -1,0 +1,62 @@
+{
+  "browserKeyId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+  "commandAnswer": {
+    "aadHex": "5349544b52454c41592d4141442d763102001c68747470733a2f2f69737375652e6578616d706c652d612e7465737400000003001a6465765f3542734a5a5350736853624b42733131755a527a7551001a6272775f313943417159335f56557033722d6e7a2d52396d78410006636f6e765f310000000000000000000001a088b68c6000000001001671717171717171717171717171717171717171717167",
+    "ciphertext": "0nDaev5G7mdhDmsxZTAhHngOtSAtZLcJYh85L7955_GSiv3xJWTBG9oF420NDLqLV-lrbS-N484pwjrf3Dg9miWRfyA4qA",
+    "header": {
+      "conversationId": "conv_1",
+      "deploymentId": "https://issue.example-a.test",
+      "direction": "device-to-browser",
+      "epoch": "qqqqqqqqqqqqqqqqqqqqqg",
+      "expiresAtMs": 1789000060000,
+      "keyGeneration": 3,
+      "protocolVersion": 2,
+      "senderId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+      "seq": 0,
+      "targetId": "brw_19CAqY3_VUp3r-nz-R9mxA"
+    },
+    "plaintext": "{\"type\":\"command.completed\",\"conversationId\":\"conv_1\"}"
+  },
+  "commandEpoch": "qqqqqqqqqqqqqqqqqqqqqg",
+  "commandKeys": {
+    "browserToDevice": "mef3FkpY0nbAVXs7FJwGM9Y-qHxlbwzTV0wF0s_oxdY",
+    "deviceToBrowser": "iqoxHYmem9OjhRU3DJJnO8xHUyZaoYJ9d8Ql3B_W4gs"
+  },
+  "deploymentId": "https://issue.example-a.test",
+  "event": {
+    "aadHex": "5349544b52454c41592d5245432d763202001c68747470733a2f2f69737375652e6578616d706c652d612e746573740006636f6e765f310000000300000002000000000000000700056576656e74001669496949694969496949694969496949694969496941",
+    "ciphertext": "PuG0mxFjzZ1dIYmRvAl62umTZYpmQ9oVOkIV_y7Q8cnBquC5zdEN5DIpbbLPGj4N7TaErRSzAA",
+    "header": {
+      "conversationId": "conv_1",
+      "deploymentId": "https://issue.example-a.test",
+      "executionGeneration": 2,
+      "keyGeneration": 3,
+      "kind": "event",
+      "protocolVersion": 2,
+      "salt": "iIiIiIiIiIiIiIiIiIiIiA",
+      "seq": 7
+    },
+    "nonceHex": "000000030000000000000007",
+    "plaintext": "{\"kind\":\"turn.ended\",\"turnId\":\"turn_1\"}",
+    "subkeyHex": "6085da37d3d2cc9340c31b136c9813432b9761e91996c0d81c0e83a88b5a9f23"
+  },
+  "label": "an event and a snapshot at one seq, each sealed under its own key derived from one record key",
+  "recordKey": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY",
+  "snapshot": {
+    "aadHex": "5349544b52454c41592d5245432d763202001c68747470733a2f2f69737375652e6578616d706c652d612e746573740006636f6e765f31000000030000000200000000000000070008736e617073686f7400166d5a6d5a6d5a6d5a6d5a6d5a6d5a6d5a6d5a6d5a6d51",
+    "ciphertext": "5bHU-2NfBbaJ0uAFq5Y-HF1ObThtXAYe8d_b7YUwcFKGS-S1frVk1kd7PXf-A9OLcOQKfyhk8A-ozzw5tg",
+    "header": {
+      "conversationId": "conv_1",
+      "deploymentId": "https://issue.example-a.test",
+      "executionGeneration": 2,
+      "keyGeneration": 3,
+      "kind": "snapshot",
+      "protocolVersion": 2,
+      "salt": "mZmZmZmZmZmZmZmZmZmZmQ",
+      "seq": 7
+    },
+    "nonceHex": "000000040000000000000007",
+    "plaintext": "{\"kind\":\"conversation.snapshot\",\"revision\":4}",
+    "subkeyHex": "b6d9a91becfda3b01e69d8cd7775eab42553d391bda4559ced3edd8a6de51980"
+  }
+}

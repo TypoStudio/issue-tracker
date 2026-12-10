@@ -1,0 +1,1270 @@
+//! P2. Who gets this computer's agent: the trust decision (T1, T2) from a window's commit to a sealed
+//! command, through the pieces the three agent commands are made of — `window_login::record_commit` →
+//! `agent_document` → `agent_window::decide` → `attach_window` → `frame_allowed` →
+//! `transport::local::relay_from_window`. These stand in for the design's manual check until the
+//! chat screen exists (T1 in P6, T2 in P7).
+//!
+//! The Standalone server is a `/bin/sh` script speaking the run contract's stdout and stdin lines,
+//! started by the real `Supervisor`; its `ready` line is the one the current `Ready` parses.
+//!
+//! Commits go through the same hook the app installs (`lib.rs`: `window_login::on_document_gone` →
+//! `agent_window::end_window`), on every transport a test started. Labels are unique per test, since
+//! `window_login` is process-wide.
+
+#![cfg(unix)]
+
+mod common;
+
+#[cfg(feature = "standalone")]
+use std::os::unix::fs::PermissionsExt;
+use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(feature = "standalone")]
+use std::time::Duration;
+
+use common::{open_sealed, FrameSpec, Reply, TestBrowser};
+
+use ari_base_lib::transport::session::SESSION_HEADER;
+use ari_base_lib::crypto::keys::public_to_jwk;
+use ari_base_lib::crypto::session::SessionKeys;
+use ari_base_lib::runtime::commands::{
+    BackendFuture, BackendRequest, CommandBackend, CommandCore, RegistryScope, ScopeCheck,
+};
+use ari_base_lib::runtime::context::RuntimeContext;
+use ari_base_lib::runtime::origins::{self, BUNDLED_ORIGIN};
+use ari_base_lib::runtime::test_ctx::InMemoryRuntimeContext;
+use ari_base_lib::shell::agent_window::{
+    self, attach_window, decide, frame_allowed, Refusal, Trust, WindowPairing,
+};
+use ari_base_lib::shell::window_login::{agent_document, record_commit, on_bundled_page};
+#[cfg(feature = "standalone")]
+use ari_base_lib::standalone::server::{ServerSpec, Status, Supervisor};
+use ari_base_lib::transport::local::{relay_from_window, LocalTransport};
+use ari_base_lib::transport::{
+    ApprovedBrowsers, InMemoryHost, LocalTransportConfig, LocalTransportHandle, TransportHost,
+    WindowApproval,
+};
+use tauri::Url;
+
+const BUNDLED_PAGE: &str = "tauri://localhost/agent.html";
+/// Windows that take the agent at T1, one per test: server windows where the `servers` module is on,
+/// as these tests were written, and the app's own windows in a build without it. The agent, settings
+/// and chat windows take it, so without `servers` the tests take [`one_at_a_time`] to keep their
+/// commits apart.
+#[cfg(feature = "servers")]
+const T1_WINDOWS: [&str; 3] = ["server-701", "server-703", "server-704"];
+#[cfg(not(feature = "servers"))]
+const T1_WINDOWS: [&str; 3] = ["agent", "settings", "chat"];
+
+/// Held by each test that commits into a `T1_WINDOWS` window.
+fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// What a T1 window sent to someone else's server is refused with: not trusted in a server window,
+/// and not a window that shows servers at all without that module.
+#[cfg(feature = "servers")]
+const ON_ANOTHER_SERVER: Refusal = Refusal::NotTrusted;
+#[cfg(not(feature = "servers"))]
+const ON_ANOTHER_SERVER: Refusal = Refusal::NotServerWindow;
+const BROWSER_KEY: &str = "brw_trust0000000000000000";
+const CLIENT_REQUEST_ID: &str = "req_8Tdjvus_SJ8G80rLWleiEA";
+
+// ---------------------------------------------------------------------------
+// The app under test
+// ---------------------------------------------------------------------------
+
+/// A backend that runs nothing and remembers who asked for what.
+#[derive(Default)]
+struct RecordingBackend {
+    ran: Mutex<Vec<(String, String)>>,
+    /// The account each command's sending key acts as (`BackendRequest::principal`).
+    principals: Mutex<Vec<Option<String>>>,
+}
+
+impl RecordingBackend {
+    /// `(origin, command type)` per command that reached it. (v1 recorded the account too; protocol
+    /// v2 has one account, `LOCAL_ACCOUNT`, and no per-request field for it — plan P3 §2.6.)
+    fn ran(&self) -> Vec<(String, String)> {
+        self.ran.lock().unwrap().clone()
+    }
+}
+
+impl CommandBackend for RecordingBackend {
+    fn run<'a>(&'a self, request: BackendRequest) -> BackendFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            self.ran.lock().unwrap().push((
+                request.deployment_id.clone(),
+                request.command.type_name().to_string(),
+            ));
+            self.principals.lock().unwrap().push(request.principal.clone());
+            Ok(serde_json::json!({ "ran": request.command.type_name() }))
+        })
+    }
+}
+
+/// Every transport a test started, for the document-gone hook.
+fn transports() -> &'static Mutex<Vec<Arc<LocalTransport>>> {
+    static ALL: OnceLock<Mutex<Vec<Arc<LocalTransport>>>> = OnceLock::new();
+    ALL.get_or_init(Default::default)
+}
+
+/// What `lib.rs` wires: a document that is gone takes its window's approval and sessions with it.
+fn install_document_gone_hook() {
+    static ONCE: OnceLock<()> = OnceLock::new();
+    ONCE.get_or_init(|| {
+        ari_base_lib::shell::window_login::on_document_gone(|label| {
+            for transport in transports().lock().unwrap().iter() {
+                agent_window::end_window(transport, label);
+            }
+        });
+    });
+}
+
+struct App {
+    ctx: Arc<InMemoryRuntimeContext>,
+    browsers: Arc<ApprovedBrowsers>,
+    handle: LocalTransportHandle,
+    backend: Arc<RecordingBackend>,
+    device_public: p256::ecdsa::VerifyingKey,
+}
+
+impl App {
+    /// An empty store (no server registered), the loopback listener with this install's identity,
+    /// and the command core over the scope the app runs.
+    fn boot() -> App {
+        App::boot_on(InMemoryHost::new())
+    }
+
+    /// [`boot`](App::boot) with the guard told what `lib.rs` tells it: a session is served while its
+    /// deployment is the bundled pseudo-origin or `supervisor`'s running origin.
+    #[cfg(feature = "standalone")]
+    fn boot_live(supervisor: &Arc<Supervisor>) -> App {
+        let supervisor = Arc::clone(supervisor);
+        App::boot_on(InMemoryHost::new().with_standalone_liveness(Arc::new(move |origin: &str| {
+            supervisor.is_live_origin(origin)
+        })))
+    }
+
+    fn boot_on(host: InMemoryHost) -> App {
+        install_document_gone_hook();
+        let ctx = Arc::new(InMemoryRuntimeContext::new());
+        let browsers = Arc::new(ApprovedBrowsers::new());
+        let backend = Arc::new(RecordingBackend::default());
+        let scope = Arc::new(RegistryScope::new(
+            ctx.clone() as Arc<dyn RuntimeContext>,
+            Arc::clone(&browsers),
+        ));
+        let core = Arc::new(CommandCore::new(
+            ctx.clone() as Arc<dyn RuntimeContext>,
+            scope as Arc<dyn ScopeCheck>,
+            backend.clone() as Arc<dyn CommandBackend>,
+        ));
+        let handle = ari_base_lib::transport::start(
+            LocalTransportConfig {
+                port: 0,
+                bind_v6: false,
+                long_poll_ms: 300,
+                ..LocalTransportConfig::default()
+            },
+            Arc::new(host) as Arc<dyn TransportHost>,
+            Arc::clone(&browsers),
+        )
+        .expect("start the loopback transport");
+        let device_public = common::install_device_identity(&handle);
+        assert!(handle.attach_core(core));
+        transports().lock().unwrap().push(Arc::clone(handle.transport()));
+        App { ctx, browsers, handle, backend, device_public }
+    }
+
+    fn transport(&self) -> &LocalTransport {
+        self.handle.transport()
+    }
+
+    /// `agent_window_attach`, for the document the gate stamps now: `decide` on what the window
+    /// system says, then `attach_window`.
+    fn attach(
+        &self,
+        label: &str,
+        own_standalone: bool,
+        browser: &TestBrowser,
+    ) -> Result<((String, u64), WindowPairing), Refusal> {
+        let document = agent_document(label).ok_or(Refusal::NotServerWindow)?;
+        let trust = decide(label, &document, on_bundled_page(label), own_standalone, false)?;
+        let pairing = attach_window(
+            self.transport(),
+            self.ctx.as_ref(),
+            label,
+            &document,
+            trust,
+            None,
+            BROWSER_KEY,
+            &browser.identity_jwk(),
+        )?;
+        Ok((document, pairing))
+    }
+
+    /// `agent_loopback_frame`: `frame_allowed` for the stamped document, then the relay.
+    async fn frame(
+        &self,
+        label: &str,
+        document: &(String, u64),
+        own_standalone: bool,
+        method: &str,
+        path: &str,
+        session: &str,
+        body: Option<String>,
+    ) -> Result<Reply, Refusal> {
+        frame_allowed(self.transport(), label, document, on_bundled_page(label), own_standalone, None)?;
+        let reply = relay_from_window(
+            Arc::clone(self.handle.transport()),
+            &document.0,
+            method,
+            path,
+            &[
+                (SESSION_HEADER.to_string(), session.to_string()),
+                ("Content-Type".to_string(), "application/json".to_string()),
+            ],
+            body,
+        )
+        .await
+        .expect("relayed");
+        Ok(Reply { status: reply.status, headers: Vec::new(), body: reply.body })
+    }
+
+    /// `GET /v1/capabilities` on the loopback socket itself, as a page served from `origin` sends it.
+    #[cfg(feature = "standalone")]
+    async fn direct(&self, origin: &str, session: &str) -> u16 {
+        let port = self.handle.transport().guard.config().port;
+        common::send(port, "GET", "/v1/capabilities", &common::json_headers(origin, Some(session)), None)
+            .await
+            .status
+    }
+
+    fn deployment_row(&self, origin: &str) -> Option<origins::OriginRecord> {
+        origins::get(self.ctx.as_ref(), origin).ok()
+    }
+}
+
+fn commit(label: &str, url: &str) {
+    let url = Url::parse(url).unwrap();
+    record_commit(label, &url, ari_base_lib::shell::pages::is_picker_url(&url));
+}
+
+/// A sealed `conversation.start` for `pairing`, as the page sends it.
+fn start_frame(app: &App, pairing: &WindowPairing, browser: &TestBrowser, keys: &SessionKeys, conversation: &str) -> String {
+    let command_id = "cmd_zGXqvyeSkOnjFVYyQRmpxw";
+    let spec = FrameSpec::new(
+        &pairing.deployment_id,
+        &pairing.browser_key_id,
+        &pairing.device_id,
+        conversation,
+        command_id,
+        CLIENT_REQUEST_ID,
+        1,
+        app.handle.transport().host.now_ms(),
+    );
+    let inner = serde_json::json!({
+        "type": "conversation.start",
+        "commandId": command_id,
+        "clientRequestId": CLIENT_REQUEST_ID,
+        "conversationId": conversation,
+        "generation": 1,
+        "issuedAtMs": 1,
+        "expectedRevision": null,
+        "workspaceId": "wks_1",
+        "runnerId": "rnr_claude",
+        "model": "sonnet",
+        "mode": "default",
+        "title": "토큰 만료 재로그인",
+    });
+    serde_json::to_string(&common::seal(&spec, keys, &browser.identity, &inner)).unwrap()
+}
+
+// ---------------------------------------------------------------------------
+// The Standalone server
+// ---------------------------------------------------------------------------
+
+/// `/bin/sh` speaking the run contract: the `ready` line the current `Ready` parses, on `port`, then
+/// stdin until `stop`, which it takes a moment over so a test can see the stop under way.
+#[cfg(feature = "standalone")]
+fn fake_standalone(dir: &std::path::Path, port: u16) -> ServerSpec {
+    let ready = format!(
+        r#"{{"event":"ready","contract":1,"version":"0.1.0","origin":"http://127.0.0.1:{port}","port":{port},"portChanged":false,"pid":1,"dataDir":"/d","logFile":"/l"}}"#
+    );
+    let script = dir.join("standalone.sh");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\necho '{ready}'\nwhile read -r line; do\n  case \"$line\" in\n    *'\"cmd\":\"stop\"'*) sleep 1; echo '{{\"event\":\"stopped\"}}'; exit 0 ;;\n  esac\ndone\n"
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    ServerSpec {
+        node: "/bin/sh".into(),
+        script,
+        data_dir: dir.join("data"),
+        port: None,
+        resources: None,
+    }
+}
+
+#[cfg(feature = "standalone")]
+async fn live_standalone(dir: &std::path::Path, port: u16) -> (Arc<Supervisor>, String) {
+    let supervisor = Arc::new(Supervisor::new());
+    let ready = supervisor.start(fake_standalone(dir, port)).await.expect("the child is ready");
+    assert_eq!(ready.origin, format!("http://127.0.0.1:{port}"));
+    assert!(supervisor.is_live_origin(&ready.origin));
+    (supervisor, ready.origin)
+}
+
+// ---------------------------------------------------------------------------
+// End to end
+// ---------------------------------------------------------------------------
+
+/// T1: the app's own page in a server window attaches with no server, no registration and no
+/// question, opens a session through the window relay, and a sealed `conversation.start` reaches
+/// the backend under the pseudo-origin.
+#[tokio::test]
+async fn a_bundled_page_attaches_at_t1_and_opens_a_session_through_the_window_relay() {
+    let app = App::boot();
+    let browser = TestBrowser::new();
+    let _serial = one_at_a_time();
+    let label = T1_WINDOWS[0];
+    commit(label, BUNDLED_PAGE);
+
+    let (document, pairing) = app.attach(label, false, &browser).expect("attached at T1");
+    assert_eq!(document.0, BUNDLED_ORIGIN);
+    assert_eq!(pairing.deployment_id, BUNDLED_ORIGIN);
+    assert_eq!(pairing.loopback_port, app.handle.port());
+    assert_eq!(pairing.device_public_jwk, public_to_jwk(&p256::PublicKey::from(&app.device_public)));
+    assert_eq!(app.browsers.window_approval(label).map(|w| w.epoch), Some(document.1));
+    let row = app.deployment_row(BUNDLED_ORIGIN).expect("the pseudo-origin has its row");
+    assert_eq!(row.label, env!("BRAND_PRODUCT_NAME"));
+
+    frame_allowed(app.transport(), label, &document, on_bundled_page(label), false, None).expect("frames may go");
+    let (session, keys) = common::open_session_over_relay(
+        &app.handle,
+        &browser,
+        BUNDLED_ORIGIN,
+        BROWSER_KEY,
+        &pairing.pairing_id,
+    )
+    .await;
+
+    let conversation = "conv_t1t1t1t1t1t1t1t1t1t1t1";
+    let body = start_frame(&app, &pairing, &browser, &keys, conversation);
+    let reply = app
+        .frame(label, &document, false, "POST", &format!("/v1/conversations/{conversation}/commands"), &session, Some(body))
+        .await
+        .expect("the frame is allowed");
+    let event = open_sealed(&keys, &reply);
+    assert_eq!(event["type"], "command.completed", "{event}");
+    assert_eq!(
+        app.backend.ran(),
+        vec![(BUNDLED_ORIGIN.to_string(), "conversation.start".to_string())]
+    );
+}
+
+/// T2: a server window on the live Standalone child's `ready.origin` attaches, opens a session
+/// through the relay, and its `conversation.start` reaches the backend under that origin.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn a_window_on_the_live_standalone_origin_attaches_at_t2_and_opens_a_session_through_the_window_relay() {
+    let dir = tempfile::tempdir().unwrap();
+    let (supervisor, origin) = live_standalone(dir.path(), 23471).await;
+    let app = App::boot();
+    let browser = TestBrowser::new();
+    let label = "server-702";
+    commit(label, &format!("{origin}/acme/issues"));
+
+    let own = supervisor.is_live_origin(&origin);
+    let (document, pairing) = app.attach(label, own, &browser).expect("attached at T2");
+    assert_eq!(document.0, origin);
+    assert_eq!(pairing.deployment_id, origin);
+    let row = app.deployment_row(&origin).expect("the child's origin has its row");
+    assert_eq!(row.label, ari_base_lib::standalone::entry_label());
+
+    let (session, keys) =
+        common::open_session_over_relay(&app.handle, &browser, &origin, BROWSER_KEY, &pairing.pairing_id).await;
+    let conversation = "conv_t2t2t2t2t2t2t2t2t2t2t2";
+    let body = start_frame(&app, &pairing, &browser, &keys, conversation);
+    let own = supervisor.is_live_origin(&origin);
+    let reply = app
+        .frame(label, &document, own, "POST", &format!("/v1/conversations/{conversation}/commands"), &session, Some(body))
+        .await
+        .expect("the frame is allowed");
+    assert_eq!(open_sealed(&keys, &reply)["type"], "command.completed");
+    assert_eq!(
+        app.backend.ran(),
+        vec![(origin.clone(), "conversation.start".to_string())]
+    );
+    supervisor.stop().await;
+}
+
+// ---------------------------------------------------------------------------
+// Refusals
+// ---------------------------------------------------------------------------
+
+/// A bundled page that navigates to a server: the commit ends its approval and sessions, the old
+/// document's frames are refused, and the window on the server is not T1.
+#[tokio::test]
+async fn a_bundled_window_that_navigates_to_a_server_loses_its_approval() {
+    let app = App::boot();
+    let browser = TestBrowser::new();
+    let _serial = one_at_a_time();
+    let label = T1_WINDOWS[1];
+    commit(label, BUNDLED_PAGE);
+    let (document, pairing) = app.attach(label, false, &browser).expect("attached at T1");
+    let (session, _keys) =
+        common::open_session_over_relay(&app.handle, &browser, BUNDLED_ORIGIN, BROWSER_KEY, &pairing.pairing_id).await;
+    let reply = app.frame(label, &document, false, "GET", "/v1/capabilities", &session, None).await.unwrap();
+    assert_eq!(reply.status, 200, "{}", reply.body);
+
+    commit(label, "https://issue.example.com/acme");
+    assert!(app.browsers.window_approval(label).is_none(), "the approval went with the document");
+    assert_eq!(
+        app.frame(label, &document, false, "GET", "/v1/capabilities", &session, None).await.err(),
+        Some(Refusal::DocumentChanged)
+    );
+    // And the session itself is gone, whatever reaches the port.
+    let direct = relay_from_window(
+        Arc::clone(app.handle.transport()),
+        BUNDLED_ORIGIN,
+        "GET",
+        "/v1/capabilities",
+        &[(SESSION_HEADER.to_string(), session.clone())],
+        None,
+    )
+    .await
+    .unwrap();
+    assert_ne!(direct.status, 200);
+
+    // Attaching again from the server's page is not T1, and the old document cannot attach.
+    let now = agent_document(label).unwrap();
+    assert_eq!(now.0, "https://issue.example.com");
+    assert_eq!(decide(label, &now, on_bundled_page(label), false, false), Err(ON_ANOTHER_SERVER));
+    assert_eq!(decide(label, &document, on_bundled_page(label), false, false), Err(Refusal::NotServerWindow));
+    assert_eq!(app.attach(label, false, &TestBrowser::new()).err(), Some(ON_ANOTHER_SERVER));
+    assert_eq!(
+        attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Bundled, None, BROWSER_KEY, &browser.identity_jwk())
+            .err(),
+        Some(Refusal::DocumentChanged)
+    );
+    assert!(app.browsers.window_approval(label).is_none());
+}
+
+/// An attach that read the document before a reload is refused and leaves nothing behind.
+#[tokio::test]
+async fn an_attach_for_an_earlier_document_is_refused() {
+    let app = App::boot();
+    let browser = TestBrowser::new();
+    let _serial = one_at_a_time();
+    let label = T1_WINDOWS[2];
+    commit(label, BUNDLED_PAGE);
+    let earlier = agent_document(label).unwrap();
+    let trust = decide(label, &earlier, on_bundled_page(label), false, false).unwrap();
+    commit(label, BUNDLED_PAGE);
+    assert_ne!(agent_document(label), Some(earlier.clone()), "a reload is a new document");
+
+    assert_eq!(
+        attach_window(app.transport(), app.ctx.as_ref(), label, &earlier, trust, None, BROWSER_KEY, &browser.identity_jwk())
+            .err(),
+        Some(Refusal::DocumentChanged)
+    );
+    assert!(app.browsers.window_approval(label).is_none(), "nothing installed");
+    assert_eq!(app.browsers.window_count(), 0);
+    assert_eq!(
+        frame_allowed(app.transport(), label, &earlier, on_bundled_page(label), false, None),
+        Err(Refusal::DocumentChanged)
+    );
+}
+
+/// With the Standalone child running, any other origin is refused: an https server, and a loopback
+/// origin on another port. An approval made for one some other way still relays nothing.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn an_origin_that_is_not_the_standalone_child_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (supervisor, origin) = live_standalone(dir.path(), 23472).await;
+    let app = App::boot();
+    let browser = TestBrowser::new();
+
+    for (label, url) in [
+        ("server-705", "https://issue.example.com/acme"),
+        ("server-706", "http://127.0.0.1:23473/acme"),
+        ("server-707", "http://localhost:23472/acme"),
+    ] {
+        commit(label, url);
+        let document = agent_document(label).unwrap();
+        assert_ne!(document.0, origin);
+        let own = supervisor.is_live_origin(&document.0);
+        assert!(!own, "{url}");
+        assert_eq!(decide(label, &document, on_bundled_page(label), own, false), Err(Refusal::NotTrusted), "{url}");
+        assert_eq!(app.attach(label, own, &browser).err(), Some(Refusal::NotTrusted), "{url}");
+        assert!(app.deployment_row(&document.0).is_none(), "{url}: no row");
+
+        app.browsers
+            .approve_window(WindowApproval {
+                label: label.to_string(),
+                epoch: document.1,
+                entry: browser.approval(&document.0, BROWSER_KEY, "win_x", "dev_x"),
+            })
+            .unwrap();
+        assert_eq!(
+            frame_allowed(app.transport(), label, &document, on_bundled_page(label), own, None),
+            Err(Refusal::NotTrusted),
+            "{url}: checked on every frame"
+        );
+    }
+    supervisor.stop().await;
+}
+
+/// The child stopping — under way, then done — refuses a new attach and the next frame of a session
+/// that was open.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn when_the_standalone_child_is_gone_its_window_cannot_attach_or_relay() {
+    let dir = tempfile::tempdir().unwrap();
+    let (supervisor, origin) = live_standalone(dir.path(), 23474).await;
+    let app = App::boot_live(&supervisor);
+    let browser = TestBrowser::new();
+    let label = "server-708";
+    commit(label, &origin);
+    let (document, pairing) = app.attach(label, supervisor.is_live_origin(&origin), &browser).expect("T2");
+    let (session, _keys) =
+        common::open_session_over_relay(&app.handle, &browser, &origin, BROWSER_KEY, &pairing.pairing_id).await;
+    let own = supervisor.is_live_origin(&origin);
+    let reply = app.frame(label, &document, own, "GET", "/v1/capabilities", &session, None).await.unwrap();
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(app.direct(&origin, &session).await, 200, "a T2 page may also use the socket itself");
+
+    // The stop is under way: the child still holds its origin, and is already nobody's to attach to.
+    let mut status = supervisor.subscribe();
+    let stopping = {
+        let supervisor = Arc::clone(&supervisor);
+        tokio::spawn(async move { supervisor.stop().await })
+    };
+    tokio::time::timeout(Duration::from_secs(5), status.wait_for(|s| matches!(s, Status::Stopping)))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(supervisor.is_origin(&origin), "the process is still there");
+    let own = supervisor.is_live_origin(&origin);
+    assert!(!own);
+    assert_eq!(decide(label, &document, on_bundled_page(label), own, false), Err(Refusal::NotTrusted));
+    assert_eq!(
+        app.frame(label, &document, own, "GET", "/v1/capabilities", &session, None).await.err(),
+        Some(Refusal::NotTrusted)
+    );
+    assert_eq!(app.direct(&origin, &session).await, 403, "nor on the socket");
+
+    stopping.await.unwrap();
+    assert_eq!(supervisor.status(), Status::Stopped);
+    let own = supervisor.is_live_origin(&origin);
+    assert!(!own);
+    assert_eq!(app.attach(label, own, &TestBrowser::new()).err(), Some(Refusal::NotTrusted));
+    assert_eq!(
+        app.frame(label, &document, own, "GET", "/v1/capabilities", &session, None).await.err(),
+        Some(Refusal::NotTrusted),
+        "the open session's next frame"
+    );
+    assert_eq!(app.direct(&origin, &session).await, 403, "the open session's next request on the socket");
+}
+
+/// P2 verify T-2. A T2 page is an `http://127.0.0.1` page, so it can reach the loopback socket
+/// directly, not only through the window relay `frame_allowed` guards. The socket refuses the open
+/// session as soon as the child stops — the guard asks the same liveness `lib.rs` wires
+/// (`transport::deployment_live`), on every request — with no `end_origin` having run.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn the_socket_refuses_a_standalone_session_once_the_child_stops_without_end_origin() {
+    let dir = tempfile::tempdir().unwrap();
+    let (supervisor, origin) = live_standalone(dir.path(), 23491).await;
+    let app = App::boot_live(&supervisor);
+    let browser = TestBrowser::new();
+    let label = "server-791";
+    commit(label, &origin);
+    let (document, pairing) = app.attach(label, supervisor.is_live_origin(&origin), &browser).expect("T2");
+    let (session, _keys) =
+        common::open_session_over_relay(&app.handle, &browser, &origin, BROWSER_KEY, &pairing.pairing_id).await;
+    assert_eq!(app.direct(&origin, &session).await, 200);
+    supervisor.stop().await;
+    let own = supervisor.is_live_origin(&origin);
+    assert!(!own);
+    assert_eq!(
+        app.frame(label, &document, own, "GET", "/v1/capabilities", &session, None).await.err(),
+        Some(Refusal::NotTrusted),
+        "the relay refuses"
+    );
+    assert!(app.browsers.window_approval(label).is_some(), "nothing called end_origin");
+    assert_eq!(app.direct(&origin, &session).await, 403, "the direct socket refuses too");
+    // The app's own page is not a Standalone origin and keeps its sessions.
+    assert!(ari_base_lib::transport::deployment_live(BUNDLED_ORIGIN, &|_: &str| false, &|_: &str| false));
+}
+
+/// P2 verify T-1. `http://tauri.localhost` is where WebView2 (Windows) serves the bundle; on macOS
+/// and Linux the bundle is `tauri://localhost` and `http://tauri.localhost` is a network host.
+#[test]
+fn http_tauri_localhost_is_the_bundle_only_on_windows() {
+    let url = Url::parse("http://tauri.localhost/agent.html").unwrap();
+    let bundled = ari_base_lib::shell::pages::is_bundled_page(&url);
+    assert_eq!(bundled, cfg!(windows));
+    assert!(ari_base_lib::shell::pages::is_bundled_page(&Url::parse(BUNDLED_PAGE).unwrap()));
+}
+
+/// T1 and T2 answer the page in the shape it keeps as `PairedDevice`, from the same device.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn the_attach_answer_has_the_same_shape_at_both_levels() {
+    let dir = tempfile::tempdir().unwrap();
+    let (supervisor, origin) = live_standalone(dir.path(), 23475).await;
+    let app = App::boot();
+
+    commit("server-709", BUNDLED_PAGE);
+    let (_, bundled) = app.attach("server-709", false, &TestBrowser::new()).unwrap();
+    commit("server-710", &origin);
+    let (_, standalone) = app.attach("server-710", supervisor.is_live_origin(&origin), &TestBrowser::new()).unwrap();
+
+    let keys = |pairing: &WindowPairing| {
+        let value = serde_json::to_value(pairing).unwrap();
+        let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
+    let expected = ["browserKeyId", "deploymentId", "deviceId", "devicePublicJwk", "loopbackPort", "pairingId"];
+    assert_eq!(keys(&bundled), expected);
+    assert_eq!(keys(&standalone), expected);
+    assert_eq!(bundled.device_id, standalone.device_id, "one install, one device");
+    assert!(bundled.device_id.starts_with("dev_") && bundled.device_id.len() == 26);
+    assert!(bundled.pairing_id.starts_with("win_") && standalone.pairing_id.starts_with("win_"));
+    assert_ne!(bundled.pairing_id, standalone.pairing_id);
+    supervisor.stop().await;
+}
+
+/// The runner guide, confirmation, log and external windows take no agent, whatever page is in them — and an
+/// approval made for one some other way relays nothing.
+#[tokio::test]
+async fn a_bundled_page_in_a_window_that_takes_no_agent_is_refused() {
+    let app = App::boot();
+    let browser = TestBrowser::new();
+    for label in ["guide", "confirm", "logs", "ext-1"] {
+        commit(label, BUNDLED_PAGE);
+        assert!(on_bundled_page(label), "{label}");
+        let document = agent_document(label).unwrap();
+        assert_eq!(document.0, BUNDLED_ORIGIN);
+        assert_eq!(decide(label, &document, true, false, false), Err(Refusal::NotServerWindow), "{label}");
+        assert_eq!(app.attach(label, false, &browser).err(), Some(Refusal::NotServerWindow), "{label}");
+
+        app.browsers
+            .approve_window(WindowApproval {
+                label: label.to_string(),
+                epoch: document.1,
+                entry: browser.approval(BUNDLED_ORIGIN, &format!("brw_{label}"), "win_x", "dev_x"),
+            })
+            .unwrap();
+        assert_eq!(
+            frame_allowed(app.transport(), label, &document, true, false, None),
+            Err(Refusal::NotServerWindow),
+            "{label}: checked on every frame"
+        );
+    }
+    assert!(app.deployment_row(BUNDLED_ORIGIN).is_none(), "nothing was attached");
+}
+
+/// The small chat window the app's feature opens takes the agent at T1 as the feature's window does —
+/// on a bundled page, committed in its own window and no other.
+#[test]
+fn the_chat_window_takes_the_agent_on_a_bundled_page_only() {
+    let _one = one_at_a_time();
+    let label = "chat";
+    commit(label, "tauri://localhost/chat.html");
+    let document = agent_document(label).unwrap();
+    assert_eq!(document.0, BUNDLED_ORIGIN);
+    assert_eq!(decide(label, &document, true, false, false), Ok(Trust::Bundled));
+    assert_eq!(decide(label, &document, false, false, false), Err(Refusal::NotServerWindow));
+    assert_eq!(decide("chat-2", &document, true, false, false), Err(Refusal::NotServerWindow));
+    ari_base_lib::shell::window_login::forget_window(label);
+}
+
+// ---------------------------------------------------------------------------
+// T3: a tracker server's window (IST-122)
+// ---------------------------------------------------------------------------
+
+/// A tracker server over loopback http, as far as the app talks to it: the relay manifest, who a
+/// window's login is (`/api/auth/me`), a pairing the page started and its result, the device's
+/// heartbeat and its revocation. One request per connection, `Connection: close`.
+#[cfg(feature = "servers")]
+mod tracker_double {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    pub const PAIRING: &str = "pair_t3t3t3t3t3t3t3t3t3t3t3";
+
+    #[derive(Default)]
+    pub struct State {
+        pub origin: String,
+        /// `Bearer <token>` → `(userId, name, email)`.
+        pub logins: HashMap<String, (String, String, String)>,
+        /// The page's key, as the enrol call registered it.
+        pub browser_key_id: String,
+        pub browser_public_key: serde_json::Value,
+        /// Whom the result names: the account the page finalised as.
+        pub result_user: String,
+        pub relay_enabled: bool,
+        pub protocol_versions: Vec<u32>,
+        /// What the heartbeat answers: 200 with a lease, or this status.
+        pub heartbeat_status: u16,
+        pub proposals: Vec<serde_json::Value>,
+        pub heartbeats: Vec<(String, String)>,
+        pub revoked: Vec<(String, String)>,
+        pub issued: u32,
+        /// Answers every request with a 302 to this origin and the same path, when set.
+        pub redirect_to: Option<String>,
+        /// `METHOD path` of every request that reached it.
+        pub hits: Vec<String>,
+    }
+
+    pub struct Double {
+        pub state: Arc<Mutex<State>>,
+    }
+
+    impl Double {
+        pub async fn start() -> Double {
+            let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let state = Arc::new(Mutex::new(State {
+                origin: format!("http://127.0.0.1:{port}"),
+                relay_enabled: true,
+                protocol_versions: vec![1, 2],
+                heartbeat_status: 200,
+                ..State::default()
+            }));
+            let shared = Arc::clone(&state);
+            tokio::spawn(async move {
+                loop {
+                    let Ok((socket, _)) = listener.accept().await else { return };
+                    let state = Arc::clone(&shared);
+                    tokio::spawn(async move { serve(socket, state).await });
+                }
+            });
+            Double { state }
+        }
+
+        pub fn origin(&self) -> String {
+            self.state.lock().unwrap().origin.clone()
+        }
+    }
+
+    fn now_ms() -> i64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
+    }
+
+    async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>) {
+        let mut raw = Vec::new();
+        let mut buf = [0u8; 4096];
+        let head_end = loop {
+            let n = socket.read(&mut buf).await.unwrap_or(0);
+            if n == 0 {
+                return;
+            }
+            raw.extend_from_slice(&buf[..n]);
+            if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                break at + 4;
+            }
+        };
+        let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
+        let mut lines = head.lines();
+        let request_line = lines.next().unwrap_or_default().to_string();
+        let mut headers = HashMap::new();
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':') {
+                headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            }
+        }
+        let length: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+        while raw.len() < head_end + length {
+            let n = socket.read(&mut buf).await.unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            raw.extend_from_slice(&buf[..n]);
+        }
+        let body = String::from_utf8_lossy(&raw[head_end..]).to_string();
+        let mut parts = request_line.split(' ');
+        let (method, path) = (parts.next().unwrap_or_default().to_string(), parts.next().unwrap_or_default().to_string());
+        let redirect = {
+            let mut s = state.lock().unwrap();
+            s.hits.push(format!("{method} {path}"));
+            s.redirect_to.clone()
+        };
+        if let Some(target) = redirect {
+            let response = format!("HTTP/1.1 302 Found\r\nlocation: {target}{path}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            let _ = socket.write_all(response.as_bytes()).await;
+            let _ = socket.shutdown().await;
+            return;
+        }
+        let (status, reply) = route(&state, &method, &path, &headers, &body);
+        let text = reply.to_string();
+        let response = format!(
+            "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
+            text.len()
+        );
+        let _ = socket.write_all(response.as_bytes()).await;
+        let _ = socket.shutdown().await;
+    }
+
+    fn data(value: serde_json::Value) -> (u16, serde_json::Value) {
+        (200, serde_json::json!({ "success": true, "data": value }))
+    }
+
+    fn route(state: &Mutex<State>, method: &str, path: &str, headers: &HashMap<String, String>, body: &str) -> (u16, serde_json::Value) {
+        let mut s = state.lock().unwrap();
+        let auth = headers.get("authorization").cloned().unwrap_or_default();
+        let pairing = format!("/api/agent/devices/pairings/{PAIRING}");
+        match (method, path) {
+            ("GET", "/api/agent/relay/manifest") => data(serde_json::json!({
+                "relay": { "enabled": s.relay_enabled, "deploymentOrigin": s.origin, "protocolVersions": s.protocol_versions }
+            })),
+            ("GET", "/api/auth/me") => match s.logins.get(auth.trim_start_matches("Bearer ")) {
+                Some((id, name, email)) => data(serde_json::json!({ "user": { "userId": id, "name": name, "email": email } })),
+                None => (401, serde_json::json!({ "success": false })),
+            },
+            ("GET", p) if p == pairing => data(serde_json::json!({
+                "pairingId": PAIRING,
+                "browserKeyId": s.browser_key_id,
+                "browserPublicKey": s.browser_public_key,
+                "expiresAt": chrono::DateTime::from_timestamp_millis(now_ms() + 300_000).unwrap().to_rfc3339(),
+                "deploymentOrigin": s.origin,
+                "orgId": "org_t3",
+            })),
+            ("POST", p) if p == format!("{pairing}/proposals") => {
+                s.proposals.push(serde_json::from_str(body).unwrap_or_default());
+                data(serde_json::json!({ "deviceKeyId": "dk_from_the_server" }))
+            }
+            ("GET", p) if p == format!("{pairing}/result") => {
+                if !auth.starts_with("Relay-Pairing dk_from_the_server.") {
+                    return (401, serde_json::json!({ "success": false }));
+                }
+                s.issued += 1;
+                data(serde_json::json!({
+                    "status": "approved",
+                    "deviceId": format!("dev_server_issued_{}", s.issued),
+                    "orgId": "org_t3",
+                    "userId": s.result_user,
+                    "browserKeyId": s.browser_key_id,
+                    "agentToken": format!("itk_agent_{}", s.result_user),
+                }))
+            }
+            ("POST", p) if p.starts_with("/api/agent/devices/") && p.ends_with("/heartbeat") => {
+                let device = p.trim_start_matches("/api/agent/devices/").trim_end_matches("/heartbeat").to_string();
+                s.heartbeats.push((device, auth));
+                if s.heartbeat_status != 200 {
+                    return (s.heartbeat_status, serde_json::json!({ "success": false }));
+                }
+                let now = now_ms();
+                data(serde_json::json!({ "leaseUntil": now + 60_000, "renewEveryMs": 15_000, "serverNowMs": now }))
+            }
+            ("DELETE", p) if p.starts_with("/api/agent/devices/") => {
+                s.revoked.push((p.trim_start_matches("/api/agent/devices/").to_string(), auth));
+                data(serde_json::json!({ "revoked": true }))
+            }
+            _ => (404, serde_json::json!({ "success": false })),
+        }
+    }
+}
+
+/// T3, end to end against a tracker server double: the manifest and the window's login are checked
+/// (O5, O6), the person's "yes" is the one question, the page's pairing is proposed with this
+/// computer's signature and collected for the window's own account, the account's token lands in its
+/// own slot, the lease starts, the window attaches as that account with the server's device id, a
+/// sealed `conversation.start` reaches the backend recorded as that account — and a revocation on the
+/// server (404) ends it: frames are refused and the page reads 다시 인증 필요.
+#[cfg(feature = "servers")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tracker_servers_window_connects_its_account_at_t3_and_loses_it_when_the_server_revokes() {
+    use ari_base_lib::shell::server_trust::{ServerGrant, ServerStep, ServerTrust};
+    use ari_base_lib::tracker::server::{self as tracker, checks, codes, enroll, lease, signing, store};
+    use ecdsa::signature::Verifier;
+
+    let double = tracker_double::Double::start().await;
+    let origin = double.origin();
+    let app = App::boot();
+    let browser = TestBrowser::new();
+    {
+        let mut s = double.state.lock().unwrap();
+        s.logins.insert("tok_alice".into(), ("alice@t3.test".into(), "Alice".into(), "alice@t3.test".into()));
+        s.browser_key_id = BROWSER_KEY.into();
+        s.browser_public_key = serde_json::to_value(browser.identity_jwk()).unwrap();
+        s.result_user = "alice@t3.test".into();
+    }
+
+    // O5 and O6.
+    assert_eq!(checks::manifest_ok(&origin).await, Ok(()));
+    let alice = checks::account_of(&origin, "tok_alice").await.expect("the window's login");
+    assert_eq!(alice.user_id, "alice@t3.test");
+    assert_eq!(alice.shown_as(), "Alice · alice@t3.test");
+    assert_eq!(checks::account_of(&origin, "tok_nobody").await, Err(codes::NOT_SIGNED_IN));
+    assert_eq!(tracker::next_step(app.ctx.as_ref(), &origin, &alice.user_id), Ok(ServerStep::Enroll));
+
+    // The person says yes, once.
+    app.ctx.ui_script().push_decision(ari_base_lib::runtime::NativeDecision::Approved);
+    assert_eq!(tracker::ask_to_enroll(app.ctx.as_ref(), &origin, &alice.user_id, &alice.shown_as()), Ok(()));
+
+    // Propose: this computer's key, signed over the pairing and the page's key.
+    origins::ensure_origin(app.ctx.as_ref(), &origin, origins::TrustKind::Server, "").expect("the server's row");
+    let proposal = enroll::propose(app.ctx.as_ref(), &origin, tracker_double::PAIRING, BROWSER_KEY, &browser.identity_jwk(), Some(app.handle.port()))
+        .await
+        .expect("proposed");
+    assert_eq!(proposal.device_key_id, "dk_from_the_server");
+    let sent = double.state.lock().unwrap().proposals[0].clone();
+    assert_eq!(sent["protocolVersions"], serde_json::json!([2]));
+    assert_eq!(sent["loopbackPort"], serde_json::json!(app.handle.port()));
+    {
+        use base64::Engine;
+        let device: ari_base_lib::crypto::keys::PublicJwk = serde_json::from_value(sent["devicePublicKey"].clone()).unwrap();
+        let device = ari_base_lib::crypto::keys::jwk_to_public(&device).unwrap();
+        let page = ari_base_lib::crypto::keys::jwk_to_public(&browser.identity_jwk()).unwrap();
+        let code = signing::sas_code(&origin, tracker_double::PAIRING, &page, &device).unwrap();
+        let payload = signing::enrollment_payload(&origin, tracker_double::PAIRING, &code, BROWSER_KEY, &page).unwrap();
+        let raw = base64::engine::general_purpose::STANDARD.decode(sent["deviceSignature"].as_str().unwrap()).unwrap();
+        let signature = p256::ecdsa::Signature::from_slice(&raw).unwrap();
+        assert!(p256::ecdsa::VerifyingKey::from(&device).verify(&payload, &signature).is_ok(), "the server can check the proposal");
+    }
+
+    // A result for another account is revoked at once with this computer's signature, and kept nowhere.
+    double.state.lock().unwrap().result_user = "mallory@t3.test".into();
+    assert_eq!(enroll::collect(app.ctx.as_ref(), &proposal, Some(&alice.user_id), || true).await, Err(enroll::EnrollError::AccountMismatch));
+    let revoked = double.state.lock().unwrap().revoked.clone();
+    assert_eq!(revoked.len(), 1);
+    assert!(revoked[0].1.starts_with(&format!("Relay-Device {}.", revoked[0].0)), "{revoked:?}");
+    assert!(!store::holds(&origin, "mallory@t3.test"));
+
+    // The window's own account is kept: its row, and its token in its own slot.
+    double.state.lock().unwrap().result_user = alice.user_id.clone();
+    let row = enroll::collect(app.ctx.as_ref(), &proposal, Some(&alice.user_id), || true).await.expect("collected");
+    assert_eq!(row.org_id, "org_t3");
+    assert!(row.device_id.starts_with("dev_server_issued_"));
+    assert_eq!(app.ctx.account_token(&origin, &alice.user_id).as_deref(), Some("itk_agent_alice@t3.test"));
+    assert!(tracker::PROVIDER.holds(&origin, &alice.user_id) && tracker::PROVIDER.live(&origin));
+    assert_eq!(tracker::next_step(app.ctx.as_ref(), &origin, &alice.user_id), Ok(ServerStep::Attach));
+
+    // The lease: the first heartbeat is signed as the server's device, and makes new work possible.
+    let identity = Arc::new(ari_base_lib::crypto::device_identity::DeviceIdentity::load_or_create(app.ctx.secrets()).unwrap());
+    let leases = lease::LeaseManager::new(app.ctx.clone(), Arc::new(lease::HttpLeaseApi), Arc::clone(&identity));
+    leases.register(row.clone());
+    leases.renew(&origin, &alice.user_id).await;
+    assert_eq!(leases.state(&origin), Some(lease::LeaseState::Active));
+    let (device, header) = double.state.lock().unwrap().heartbeats[0].clone();
+    assert_eq!(device, row.device_id);
+    assert!(header.starts_with(&format!("Relay-Device {}.", row.device_id)));
+
+    // The window attaches as alice, with the server's device id, and its frames go through.
+    let label = "server-731";
+    commit(label, &format!("{origin}/acme/issues"));
+    let document = agent_document(label).expect("a server document");
+    let trust = decide(label, &document, false, false, false);
+    assert_eq!(trust, Err(Refusal::NotTrusted), "nothing attached yet: the feature is asked");
+    let grant = ServerGrant { device_id: row.device_id.clone(), principal: alice.user_id.clone() };
+    let pairing = attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, Some(&grant), BROWSER_KEY, &browser.identity_jwk())
+        .expect("attached at T3");
+    assert_eq!(pairing.device_id, row.device_id);
+    assert_eq!(app.browsers.window_approval(label).map(|w| w.entry.principal), Some(alice.user_id.clone()));
+    assert_eq!(app.deployment_row(&origin).map(|r| r.trust_kind), Some(origins::TrustKind::Server));
+    // T3 without a grant, or a grant for T1, is not an attach.
+    assert!(attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, None, BROWSER_KEY, &browser.identity_jwk()).is_err());
+
+    let server: &dyn ServerTrust = &tracker::PROVIDER;
+    frame_allowed(app.transport(), label, &document, false, false, Some(server)).expect("frames may go");
+    assert_eq!(frame_allowed(app.transport(), label, &document, false, false, None), Err(Refusal::NotTrusted), "not without the feature");
+    let (session, keys) = common::open_session_over_relay(&app.handle, &browser, &origin, BROWSER_KEY, &pairing.pairing_id).await;
+    let conversation = "conv_t3t3t3t3t3t3t3t3t3t3t3";
+    let body = start_frame(&app, &pairing, &browser, &keys, conversation);
+    frame_allowed(app.transport(), label, &document, false, false, Some(server)).expect("frames may go");
+    let reply = relay_from_window(
+        Arc::clone(app.handle.transport()),
+        &document.0,
+        "POST",
+        &format!("/v1/conversations/{conversation}/commands"),
+        &[
+            (SESSION_HEADER.to_string(), session.clone()),
+            ("Content-Type".to_string(), "application/json".to_string()),
+        ],
+        Some(body),
+    )
+    .await
+    .expect("relayed");
+    let event = open_sealed(&keys, &Reply { status: reply.status, headers: Vec::new(), body: reply.body });
+    assert_eq!(event["type"], "command.completed", "{event}");
+    assert_eq!(app.backend.ran(), vec![(origin.clone(), "conversation.start".to_string())]);
+    assert_eq!(*app.backend.principals.lock().unwrap(), vec![Some(alice.user_id.clone())], "recorded as the window's account");
+
+    // The server revokes the device: the next heartbeat hears 404, the connection ends here, the
+    // window's frames are refused, and the page is told 다시 인증 필요.
+    double.state.lock().unwrap().heartbeat_status = 404;
+    leases.renew(&origin, &alice.user_id).await;
+    assert_eq!(leases.state(&origin), Some(lease::LeaseState::Revoked));
+    tracker::disconnect::forget(app.ctx.as_ref(), &origin, Some(&alice.user_id), store::OptOut::Revoked).expect("forgotten");
+    assert!(!tracker::PROVIDER.holds(&origin, &alice.user_id));
+    assert_eq!(app.ctx.account_token(&origin, &alice.user_id), None, "the token went with it");
+    assert_eq!(frame_allowed(app.transport(), label, &document, false, false, Some(server)), Err(Refusal::NotTrusted));
+    assert_eq!(tracker::next_step(app.ctx.as_ref(), &origin, &alice.user_id), Err(codes::REAUTH_REQUIRED));
+    store::set_opt_out(app.ctx.as_ref(), &origin, None).unwrap();
+}
+
+/// O5 refusals, each with its own reason the page shows: the relay off, another declared origin, and
+/// a server that speaks only protocol v1.
+#[cfg(feature = "servers")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tracker_server_whose_manifest_refuses_is_refused_with_its_reason() {
+    use ari_base_lib::tracker::server::{checks, codes};
+    let double = tracker_double::Double::start().await;
+    let origin = double.origin();
+    double.state.lock().unwrap().relay_enabled = false;
+    assert_eq!(checks::manifest_ok(&origin).await, Err(codes::RELAY_DISABLED));
+
+    for (configure, expected) in [
+        (Box::new(|s: &mut tracker_double::State| s.origin = "https://elsewhere.example.com".into()) as Box<dyn Fn(&mut tracker_double::State)>, codes::ORIGIN_MISMATCH),
+        (Box::new(|s: &mut tracker_double::State| s.protocol_versions = vec![1]), codes::PROTOCOL_MISMATCH),
+    ] {
+        let double = tracker_double::Double::start().await;
+        let origin = double.origin();
+        configure(&mut double.state.lock().unwrap());
+        assert_eq!(checks::manifest_ok(&origin).await, Err(expected), "{expected}");
+    }
+    // Nothing there at all.
+    let gone = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = gone.local_addr().unwrap().port();
+    drop(gone);
+    assert_eq!(checks::manifest_ok(&format!("http://127.0.0.1:{port}")).await, Err(codes::UNREACHABLE));
+}
+
+/// IST-75 on T3: two accounts on one server share the conversation partition, and a conversation runs
+/// as the account whose window started it. Bob's window cannot list, read, follow, prompt, interrupt
+/// or answer a prompt of alice's conversation, cannot read her command's outcome by its id or by
+/// resending it — and each refusal is the one a conversation that does not exist gets. Alice can.
+#[cfg(feature = "servers")]
+#[tokio::test(flavor = "multi_thread")]
+async fn one_servers_accounts_do_not_see_each_others_conversations() {
+    use ari_base_lib::shell::server_trust::ServerGrant;
+
+    const ORIGIN: &str = "https://two-accounts.example.com";
+    const ALICE_KEY: &str = "brw_alice000000000000000";
+    const BOB_KEY: &str = "brw_bob00000000000000000";
+    const CONVERSATION: &str = "conv_alicealicealicealice";
+    const MISSING: &str = "conv_nonenonenonenonenone";
+    const START: &str = "cmd_alicestartalicestart";
+    let app = App::boot();
+
+    struct Page {
+        browser: TestBrowser,
+        pairing: WindowPairing,
+        session: String,
+        keys: SessionKeys,
+        seq: std::cell::Cell<u64>,
+    }
+    let mut pages = Vec::new();
+    for (label, key, account) in [("server-741", ALICE_KEY, "alice@two.test"), ("server-742", BOB_KEY, "bob@two.test")] {
+        let browser = TestBrowser::new();
+        commit(label, &format!("{ORIGIN}/acme/issues"));
+        let document = agent_document(label).expect("a server document");
+        let grant = ServerGrant { device_id: "dev_server_two".into(), principal: account.into() };
+        let pairing = attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, Some(&grant), key, &browser.identity_jwk())
+            .expect("attached at T3");
+        let (session, keys) = common::open_session_over_relay(&app.handle, &browser, ORIGIN, key, &pairing.pairing_id).await;
+        pages.push(Page { browser, pairing, session, keys, seq: std::cell::Cell::new(0) });
+    }
+    let (alice, bob) = (&pages[0], &pages[1]);
+
+    let send = |page: &Page, method: &str, path: String, body: Option<String>| {
+        let transport = Arc::clone(app.handle.transport());
+        let session = page.session.clone();
+        let method = method.to_string();
+        async move {
+            let reply = relay_from_window(
+                transport,
+                ORIGIN,
+                &method,
+                &path,
+                &[
+                    (SESSION_HEADER.to_string(), session),
+                    ("Content-Type".to_string(), "application/json".to_string()),
+                ],
+                body,
+            )
+            .await
+            .expect("relayed");
+            Reply { status: reply.status, headers: Vec::new(), body: reply.body }
+        }
+    };
+    let frame = |page: &Page, conversation: &str, command_id: &str, inner: serde_json::Value| {
+        page.seq.set(page.seq.get() + 1);
+        let spec = FrameSpec::new(
+            ORIGIN,
+            &page.pairing.browser_key_id,
+            &page.pairing.device_id,
+            conversation,
+            command_id,
+            CLIENT_REQUEST_ID,
+            page.seq.get(),
+            app.handle.transport().host.now_ms(),
+        );
+        serde_json::to_string(&common::seal(&spec, &page.keys, &page.browser.identity, &inner)).unwrap()
+    };
+    let command = |kind: &str, conversation: &str, command_id: &str, revision: Option<u32>, extra: serde_json::Value| {
+        let mut inner = serde_json::json!({
+            "type": kind,
+            "commandId": command_id,
+            "clientRequestId": CLIENT_REQUEST_ID,
+            "conversationId": conversation,
+            "generation": 1,
+            "issuedAtMs": 1,
+            "expectedRevision": revision,
+        });
+        inner.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        inner
+    };
+    let start = command("conversation.start", CONVERSATION, START, None, serde_json::json!({
+        "workspaceId": "wks_1", "runnerId": "rnr_claude", "model": "sonnet", "mode": "default",
+    }));
+
+    // Alice starts a conversation; it is recorded as hers.
+    let reply = send(alice, "POST", format!("/v1/conversations/{CONVERSATION}/commands"), Some(frame(alice, CONVERSATION, START, start.clone()))).await;
+    assert_eq!(open_sealed(&alice.keys, &reply)["type"], "command.completed");
+    assert_eq!(*app.backend.principals.lock().unwrap(), vec![Some("alice@two.test".to_string())]);
+    // What `RuntimeBackend`'s start arm writes with that principal; this backend runs nothing.
+    ari_base_lib::runtime::conversations::save_start(
+        app.ctx.as_ref(),
+        ORIGIN,
+        CONVERSATION,
+        &ari_base_lib::runtime::conversations::StartMeta { principal: Some("alice@two.test".into()), ..Default::default() },
+    )
+    .unwrap();
+
+    // The list: alice's has it, bob's does not.
+    let mut listed = Vec::new();
+    for page in [alice, bob] {
+        let reply = send(page, "GET", "/v1/conversations".into(), None).await;
+        let ids: Vec<String> = open_sealed(&page.keys, &reply)["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["conversationId"].as_str().unwrap().to_string())
+            .collect();
+        listed.push(ids);
+    }
+    assert_eq!(listed, vec![vec![CONVERSATION.to_string()], Vec::new()]);
+    let revision = {
+        let reply = send(alice, "GET", "/v1/conversations".into(), None).await;
+        open_sealed(&alice.keys, &reply)["conversations"][0]["revision"].as_u64().unwrap() as u32
+    };
+
+    // The reads: alice gets them, bob gets exactly what a missing conversation gets.
+    for path in ["", "/events?after=-1&wait=0", "/history"] {
+        let mine = send(alice, "GET", format!("/v1/conversations/{CONVERSATION}{path}"), None).await;
+        assert_eq!(mine.status, 200, "alice {path}: {}", mine.body);
+        let theirs = send(bob, "GET", format!("/v1/conversations/{CONVERSATION}{path}"), None).await;
+        let missing = send(bob, "GET", format!("/v1/conversations/{MISSING}{path}"), None).await;
+        assert_eq!(theirs.status, 404, "bob {path}: {}", theirs.body);
+        assert_eq!((theirs.status, theirs.body), (missing.status, missing.body), "bob {path}");
+    }
+
+    // A permission answer: 404 before anything opens, as for a missing conversation.
+    let respond = |page: &Page, conversation: &str, command_id: &str| {
+        let inner = command("permission.respond", conversation, command_id, None, serde_json::json!({
+            "permissionId": "perm_Rb_W3ph7AOl5nbYwDWh1XA", "turnId": "turn_mdsi2P_sA4ZrpT79sGWunw",
+            "requestHash": "bc3S22jn4Nypm8VqsFezXORdq1bfTR2ZR3o2lNazSRI", "decision": "allow", "optionId": "allow-once",
+        }));
+        (format!("/v1/conversations/{conversation}/permissions/perm_Rb_W3ph7AOl5nbYwDWh1XA/respond"), frame(page, conversation, command_id, inner))
+    };
+    let (path, body) = respond(bob, CONVERSATION, "cmd_bobrespondbobrespond");
+    let theirs = send(bob, "POST", path, Some(body)).await;
+    let (path, body) = respond(bob, MISSING, "cmd_bobrespondmissing000");
+    let missing = send(bob, "POST", path, Some(body)).await;
+    assert_eq!(theirs.status, 404, "{}", theirs.body);
+    assert_eq!((theirs.status, theirs.body), (missing.status, missing.body));
+
+    // Commands: bob's prompt and interrupt on alice's conversation are refused with `scope`, like a
+    // prompt on a missing one, and nothing reaches the backend.
+    let prompt = |conversation: &str, command_id: &str| {
+        command("conversation.prompt", conversation, command_id, Some(revision), serde_json::json!({ "text": "hi" }))
+    };
+    let interrupt = command("conversation.interrupt", CONVERSATION, "cmd_bobinterruptbobinter", Some(revision), serde_json::json!({
+        "turnId": "turn_mdsi2P_sA4ZrpT79sGWunw", "reason": "user_requested",
+    }));
+    for (conversation, command_id, inner) in [
+        (CONVERSATION, "cmd_bobpromptbobpromptbo", prompt(CONVERSATION, "cmd_bobpromptbobpromptbo")),
+        (CONVERSATION, "cmd_bobinterruptbobinter", interrupt),
+        (MISSING, "cmd_bobpromptmissing0000", prompt(MISSING, "cmd_bobpromptmissing0000")),
+        // Alice's own command id, resent by bob: the step-9 refusal, not her record.
+        (CONVERSATION, START, start.clone()),
+    ] {
+        let reply = send(bob, "POST", format!("/v1/conversations/{conversation}/commands"), Some(frame(bob, conversation, command_id, inner))).await;
+        let event = open_sealed(&bob.keys, &reply);
+        assert_eq!(event["type"], "command.rejected", "{command_id}: {event}");
+        assert_eq!(event["code"], "scope", "{command_id}: {event}");
+    }
+    assert_eq!(app.backend.ran().len(), 1, "only alice's start ran");
+
+    // A command's outcome by its id: alice's reads `done` to her and `unknown` to bob.
+    let mut states = Vec::new();
+    for page in [alice, bob] {
+        let reply = send(page, "GET", format!("/v1/commands/{START}"), None).await;
+        states.push(open_sealed(&page.keys, &reply)["state"].as_str().unwrap().to_string());
+    }
+    assert_eq!(states, ["done", "unknown"]);
+
+    // Alice drives her own conversation.
+    let reply = send(alice, "POST", format!("/v1/conversations/{CONVERSATION}/commands"), Some(frame(alice, CONVERSATION, "cmd_alicepromptaliceprom", prompt(CONVERSATION, "cmd_alicepromptaliceprom")))).await;
+    assert_eq!(open_sealed(&alice.keys, &reply)["type"], "command.completed");
+    assert_eq!(app.backend.ran().len(), 2);
+}
+
+/// A tracker server's 3xx is not followed by any request the app makes to it — the manifest, the
+/// window's account, the enrolment proposal, the heartbeat, the revocation — so a device signature or a
+/// login never reaches an address the checks did not cover. Each is a failure instead.
+#[cfg(feature = "servers")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tracker_servers_redirect_is_never_followed() {
+    use ari_base_lib::tracker::server::{checks, codes, disconnect, enroll, lease};
+    use lease::LeaseApi;
+
+    let target = tracker_double::Double::start().await;
+    let browser = TestBrowser::new();
+    {
+        let mut s = target.state.lock().unwrap();
+        s.logins.insert("tok_alice".into(), ("alice@t3.test".into(), "Alice".into(), "alice@t3.test".into()));
+        s.browser_key_id = BROWSER_KEY.into();
+        s.browser_public_key = serde_json::to_value(browser.identity_jwk()).unwrap();
+        s.result_user = "alice@t3.test".into();
+    }
+    let redirecting = tracker_double::Double::start().await;
+    redirecting.state.lock().unwrap().redirect_to = Some(target.origin());
+    let origin = redirecting.origin();
+    let app = App::boot();
+    origins::ensure_origin(app.ctx.as_ref(), &origin, origins::TrustKind::Server, "").expect("the server's row");
+    let identity = ari_base_lib::crypto::device_identity::DeviceIdentity::load_or_create(app.ctx.secrets()).unwrap();
+
+    assert_eq!(checks::manifest_ok(&origin).await, Err(codes::UNREACHABLE));
+    assert!(checks::account_of(&origin, "tok_alice").await.is_err());
+    assert!(enroll::propose(app.ctx.as_ref(), &origin, tracker_double::PAIRING, BROWSER_KEY, &browser.identity_jwk(), Some(app.handle.port()))
+        .await
+        .is_err());
+    let beat = lease::HttpLeaseApi
+        .heartbeat(lease::HeartbeatRequest {
+            origin: origin.clone(),
+            device_id: "dev_redirected".into(),
+            org_id: "org_t3".into(),
+            authorization: "Relay-Device dev_redirected.x".into(),
+            body: b"{}".to_vec(),
+        })
+        .await;
+    assert!(matches!(beat, Err(lease::LeaseError::Unreachable(ref why)) if why == "HTTP 302"), "{beat:?}");
+    assert_eq!(disconnect::revoke_device(app.ctx.as_ref(), &identity, &origin, "dev_redirected", "org_t3").await, Ok(false));
+
+    let asked = redirecting.state.lock().unwrap().hits.clone();
+    assert!(asked.len() >= 5, "every call reached the server it was meant for: {asked:?}");
+    assert_eq!(target.state.lock().unwrap().hits, Vec::<String>::new(), "and none followed it elsewhere");
+}

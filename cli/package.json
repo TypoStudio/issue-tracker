@@ -1,0 +1,22 @@
+{
+  "name": "@simple-tracker/agent",
+  "version": "0.1.0",
+  "description": "Onboarding CLI — Issue Tracker host에 OAuth Device Flow로 연결하고 MCP 서버 등록 안내까지 한 번에 처리.",
+  "type": "module",
+  "bin": {
+    "issue-tracker-agent": "./bin/issue-tracker-agent.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "PolyForm-Internal-Use-1.0.0",
+  "private": true
+}

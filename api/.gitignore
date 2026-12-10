@@ -1,0 +1,9 @@
+node_modules
+.env
+npm-debug.log*
+.serverless
+.omc
+yarn.lock
+ruvector.db
+agentdb.rvf
+agentdb.rvf.lock

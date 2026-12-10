@@ -1,0 +1,94 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/
+build/
+.next/
+.vite/
+.serverless/
+*.tsbuildinfo
+# Rust / Tauri (desktop)
+target/
+
+# Environment / secrets — never commit
+.env
+.env.*
+.env.production
+.env.local
+deploy.*.env
+desktop/scripts/publish.*.env
+# …but DO publish the placeholder templates
+!.env.example
+!deploy.example.env
+!desktop/scripts/publish.example.env
+.deploy-state/
+.it-master-token
+
+# 배포 스크립트는 설치본마다 다르므로 트래킹하지 않는다. *.example.* 샘플만 커밋.
+# (설치 시 deploy.example.sh 등을 복사해 환경에 맞게 수정)
+/deploy.sh
+/api/deploy.sh
+/web/deploy.sh
+/web/deploy.bat
+
+# Logs
+*.log
+logs/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.claude/
+
+# Runtime sockets
+*.sock
+
+# OMC / Ruflo agent state (local-only)
+.omc/
+.hallmark/
+ruvector.db
+agentdb.rvf
+agentdb.rvf.lock
+
+# Misc
+coverage/
+*.tgz
+
+# Internal docs — not for public OSS release
+plan.md
+deploy_plan_*.md
+deploy_plan.md
+ONBOARDING.md
+api/docs/postgresql-backend-design.md
+test.md
+*.code-workspace
+/docs/
+
+**/AGENTS.md
+
+# Claude agent context — internal workflow notes (Jenkins/release branch, etc.)
+**/CLAUDE.md
+.codeboarding/
+Jenkinsfile
+# Windows installers copied from the Parallels VM build (app/README-release.md §2.5) — build output, not source.
+dist-windows/
+
+# Ari Base publishing credentials and signing keys
+app/scripts/publish.*.env
+app/scripts/publish.env
+*.key
+*.p8
+*.p12
+*.pem
+
+# Ari Base internal docs and local server state
+docs/internal/
+*.db
+*.sqlite*
+*-wal
+*-shm
+server.json
+server.lock

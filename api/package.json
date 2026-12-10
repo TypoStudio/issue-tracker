@@ -1,0 +1,44 @@
+{
+  "name": "dynamodb-auth-api",
+  "license": "PolyForm-Internal-Use-1.0.0",
+  "version": "1.13.56",
+  "description": "Node.js signup/login API using AWS DynamoDB",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "deploy": "serverless deploy --verbose",
+    "deploy:prod": "serverless deploy --verbose --stage prod"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.117.1",
+    "@aws-sdk/client-dynamodb": "^3.758.0",
+    "@aws-sdk/client-s3": "^3.1029.0",
+    "@aws-sdk/client-ses": "^3.1062.0",
+    "@aws-sdk/lib-dynamodb": "^3.758.0",
+    "@aws-sdk/s3-request-presigner": "^3.1029.0",
+    "bcryptjs": "^2.4.3",
+    "compression": "^1.8.1",
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.7",
+    "es-hangul": "^2.3.8",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "google-auth-library": "^10.6.2",
+    "jose": "^5.9.6",
+    "jsonwebtoken": "^9.0.2",
+    "knex": "^3.1.0",
+    "multer": "^1.4.5-lts.1",
+    "nodemailer": "^6.10.1",
+    "pg": "^8.13.1",
+    "serverless-http": "^4.0.0",
+    "swagger-ui-express": "^5.0.1",
+    "undici": "^8.7.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9",
+    "serverless": "^4.0.0"
+  }
+}

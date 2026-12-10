@@ -1,0 +1,5 @@
+# cmd.exe requires CRLF: a .bat with LF endings is mis-parsed line by line
+# (`setlocal` shows up as `ocal`, `rem` lines execute as commands).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

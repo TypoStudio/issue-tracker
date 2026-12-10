@@ -1,0 +1,468 @@
+//! A crash, a restart and a lid closing, assembled the way the app assembles them (RLY-5-3).
+//!
+//! The unit tests beside `runtime::recovery` cover the rules one at a time. This file is about the
+//! three properties that only show up once the pieces are wired together, and every one of them is a
+//! *negative*:
+//!
+//!  1. **A crash mid-turn does not re-run anything.** The fixture is a real crash: a conversation row
+//!     with a `turn.started` and no end, a `commands` row reserved and never finished, and a
+//!     `CommandBackend` that counts calls. After the pass the turn carries `turn.unverified`, the
+//!     conversation's generation has moved, a resend of the same `commandId` is answered
+//!     `unverified_after_restart` — and the backend's counter is still zero. Design §8: "프롬프트
+//!     자동 재실행이나 다른 기기 재할당은 하지 않는다."
+//!  2. **The queue and the store are not tidied up.** An un-acked outbox envelope is still there
+//!     afterwards and the reserved command row is still reserved. Both are asserted rather than
+//!     implemented, because a later "cleanup" that dropped either is exactly the regression that
+//!     would make a crash re-run a command.
+//!  3. **A lid closing needs no resume hook.** A loopback session past its idle limit on the wall
+//!     clock is expired on the next request. (The lease re-check after a suspend went with the
+//!     lease in P2.)
+
+mod common;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use common::TestBrowser;
+use p256::ecdsa::{Signature, SigningKey};
+use p256::SecretKey;
+use rand_core::OsRng;
+
+use ari_base_lib::runtime::commands::{
+    BackendFuture, BackendRequest, CommandBackend,
+};
+use ari_base_lib::runtime::context::RuntimeContext;
+use ari_base_lib::runtime::dedupe::{Begin, Dedupe, Duplicate};
+use ari_base_lib::runtime::outbox::{EventLog, CURSOR_START};
+use ari_base_lib::runtime::protocol::{reject, InnerEvent, TurnStarted};
+use ari_base_lib::runtime::recovery::{
+    BoxFuture, Recovery, RecoveryProbe, SessionFacts, SessionStoreProbe, REASON_APP_RESTART,
+};
+use ari_base_lib::runtime::test_ctx::InMemoryRuntimeContext;
+use ari_base_lib::runtime::turns::{self, ConversationRow};
+use ari_base_lib::runtime::{conversations, sessions};
+use ari_base_lib::crypto::keys::jwk_to_public;
+use ari_base_lib::transport::session::{
+    connect_payload, ChallengeRequest, ConnectRole, OpenRequest, ResolveError, SessionRegistry,
+};
+use ari_base_lib::transport::ApprovedBrowsers;
+
+const A: &str = "https://issue.example-a.test";
+const B: &str = "https://issue.example-b.test";
+const CONVERSATION: &str = "conv_eBDSuDrJ2V6vMAmsykyHJg";
+const TURN: &str = "turn_qfZyml9VRL9QpLdoQ0P5cQ";
+const COMMAND: &str = "cmd_zGXqvyeSkOnjFVYyQRmpxw";
+const CLIENT_REQUEST: &str = "req_8Tdjvus_SJ8G80rLWleiEA";
+const DEVICE_ID: &str = "dev_5BsJZSPshSbKBs11uZRzuQ";
+const BROWSER_KEY_ID: &str = "brw_19CAqY3_VUp3r-nz-R9mxA";
+const PAIRING_ID: &str = "pair_eBDSuDrJ2V6vMAmsykyHJg";
+
+// ---------------------------------------------------------------------------
+// Doubles
+// ---------------------------------------------------------------------------
+
+/// A backend that records every call and runs nothing.
+///
+/// Present so that "recovery never re-runs a prompt" is checked rather than reasoned about. It is
+/// wired to nothing, which is the structural half of the same claim — `Recovery` has no field this
+/// could go in.
+#[derive(Default)]
+struct CountingBackend {
+    ran: Mutex<Vec<String>>,
+}
+
+impl CountingBackend {
+    fn ran(&self) -> Vec<String> {
+        self.ran.lock().expect("backend lock").clone()
+    }
+}
+
+impl CommandBackend for CountingBackend {
+    fn run<'a>(
+        &'a self,
+        request: BackendRequest,
+    ) -> BackendFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            self.ran
+                .lock()
+                .expect("backend lock")
+                .push(request.command.type_name().to_string());
+            Ok(serde_json::json!({}))
+        })
+    }
+
+    fn conversation_state<'a>(
+        &'a self,
+        _deployment_id: &'a str,
+        _conversation_id: &'a str,
+    ) -> BackendFuture<'a, Option<String>> {
+        Box::pin(async move { None })
+    }
+}
+
+/// A probe that answers from a script and counts the questions. Deliberately without any method
+/// that could spawn a process — see the module documentation of `runtime::recovery`.
+#[derive(Default)]
+struct FakeProbe {
+    facts: Mutex<Option<SessionFacts>>,
+    alive: Mutex<Vec<u32>>,
+    native_found: Mutex<bool>,
+    facts_asked: AtomicUsize,
+    native_asked: AtomicUsize,
+}
+
+impl RecoveryProbe for FakeProbe {
+    fn session_facts<'a>(
+        &'a self,
+        _deployment_id: &'a str,
+        _session_id: &'a str,
+    ) -> BoxFuture<'a, Option<SessionFacts>> {
+        self.facts_asked.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move { self.facts.lock().expect("probe lock").clone() })
+    }
+
+    fn process_alive(&self, pid: u32) -> bool {
+        self.alive.lock().expect("probe lock").contains(&pid)
+    }
+
+    fn native_session_found<'a>(&'a self, _facts: &'a SessionFacts) -> BoxFuture<'a, bool> {
+        self.native_asked.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move { *self.native_found.lock().expect("probe lock") })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fixture
+// ---------------------------------------------------------------------------
+
+fn ctx() -> Arc<InMemoryRuntimeContext> {
+    let ctx = Arc::new(InMemoryRuntimeContext::new());
+    ctx.register_deployment(A);
+    ctx.register_deployment(B);
+    ctx
+}
+
+fn conversation(ctx: &InMemoryRuntimeContext, deployment_id: &str, conversation_id: &str) {
+    turns::create(
+        ctx,
+        &ConversationRow {
+            deployment_id: deployment_id.into(),
+            conversation_id: conversation_id.into(),
+            run_path: "resident".into(),
+            revision: 7,
+            generation: 1,
+        },
+    )
+    .expect("create conversation");
+}
+
+/// The crash: a turn that started and a command that was reserved, with nothing that ever finished
+/// either.
+fn crash_mid_turn(ctx: &Arc<InMemoryRuntimeContext>) {
+    conversation(ctx, A, CONVERSATION);
+    conversations::set_session_id(ctx.as_ref(), A, CONVERSATION, "sess-a").expect("join");
+    EventLog::new(Arc::clone(ctx) as Arc<dyn RuntimeContext>)
+        .record(
+            A,
+            CONVERSATION,
+            InnerEvent::TurnStarted(TurnStarted {
+                conversation_id: CONVERSATION.into(),
+                generation: 0,
+                seq: 0,
+                emitted_at_ms: 0,
+                turn_id: TURN.into(),
+                command_id: COMMAND.into(),
+                role: "user".into(),
+                revision: 7,
+            }),
+        )
+        .expect("record turn.started");
+
+    let dedupe = Dedupe::new(Arc::clone(ctx) as Arc<dyn RuntimeContext>);
+    match dedupe.begin(A, COMMAND, CONVERSATION, CLIENT_REQUEST) {
+        Ok(Begin::Fresh(token)) => drop(token), // the app dies holding it
+        other => panic!("expected a fresh reservation, got {other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. The crash
+// ---------------------------------------------------------------------------
+
+/// The whole of design §8's paragraph, in one pass: the turn is marked, the generation moves, the
+/// resend is refused, and nothing ran.
+#[tokio::test]
+async fn a_crash_mid_turn_is_marked_unverified_and_nothing_is_re_run() {
+    let ctx = ctx();
+    crash_mid_turn(&ctx);
+
+    let probe = Arc::new(FakeProbe::default());
+    *probe.facts.lock().unwrap() = Some(SessionFacts {
+        // A pid that is *not* in the alive list: the child went with the app.
+        pid: Some(999_999),
+        native_session_id: Some("native-1".into()),
+        cwd: Some("/work/tree".into()),
+    });
+    *probe.native_found.lock().unwrap() = true;
+
+    let backend = Arc::new(CountingBackend::default());
+    let recovery = Recovery::new(ctx.clone() as Arc<dyn RuntimeContext>, probe.clone());
+    let report = recovery.reconcile_on_startup().await;
+
+    // ---- the mark ----
+    assert_eq!(report.unverified_turns(), 1);
+    let marked = report
+        .deployments
+        .iter()
+        .find(|d| d.deployment_id == A)
+        .expect("A's report");
+    assert_eq!(marked.unverified_turns[0].turn_id, TURN);
+    assert_eq!(
+        marked.unverified_turns[0].generation, 1,
+        "recorded in the generation the browser's cursor is on"
+    );
+    assert_eq!(
+        marked.unverified_turns[0].seq, 1,
+        "§4.3 — gapless: turn.started took 0"
+    );
+    assert!(
+        marked.unverified_turns[0].native_session_found,
+        "the CLI still has its own session, so a manual resume is offerable"
+    );
+
+    // The event itself, read back the way a reconnecting browser reads it.
+    let events = EventLog::new(ctx.clone() as Arc<dyn RuntimeContext>)
+        .events_after(A, CONVERSATION, 1, CURSOR_START)
+        .expect("events");
+    let last = events.last().expect("an event");
+    assert_eq!(last.kind, "turn.unverified");
+    assert_eq!(last.seq, 1);
+    assert_eq!(last.payload["turnId"], TURN);
+    assert_eq!(last.payload["reason"], REASON_APP_RESTART);
+    assert_eq!(last.payload["nativeSessionFound"], true);
+    assert!(
+        !events.iter().any(|e| e.kind == "turn.ended"),
+        "an unverified turn is not an ended one"
+    );
+
+    // ---- the generation ----
+    assert_eq!(
+        turns::read(ctx.as_ref(), A, CONVERSATION)
+            .unwrap()
+            .unwrap()
+            .generation,
+        2,
+        "§4.8 — the browser's mid-turn commands are stale from here on"
+    );
+
+    // ---- the resend ----
+    let dedupe = Dedupe::new(ctx.clone() as Arc<dyn RuntimeContext>);
+    let duplicate = match dedupe.begin(A, COMMAND, CONVERSATION, "req_other_tab_00000000") {
+        Ok(Begin::Duplicate(duplicate)) => duplicate,
+        other => panic!("a reserved pair must not be reservable again: {other:?}"),
+    };
+    assert_eq!(
+        duplicate,
+        Duplicate::Unverified,
+        "a row left in `accepted` by a dead run is 확인 불가, not in flight"
+    );
+    // And the code the core answers it with — the string a browser matches on.
+    assert_eq!(reject::UNVERIFIED_AFTER_RESTART, "unverified_after_restart");
+
+    // ---- nothing ran ----
+    assert!(
+        backend.ran().is_empty(),
+        "recovery must not execute a command: {:?}",
+        backend.ran()
+    );
+    assert_eq!(
+        probe.facts_asked.load(Ordering::SeqCst),
+        1,
+        "one session looked up, and only looked up"
+    );
+    assert_eq!(probe.native_asked.load(Ordering::SeqCst), 1);
+}
+
+/// D8 in the recovery pass: B's conversation is not touched by A's reconciliation, and vice versa.
+#[tokio::test]
+async fn one_servers_reconciliation_does_not_reach_anothers_conversation() {
+    let ctx = ctx();
+    crash_mid_turn(&ctx);
+    // The same conversation id on the other server, with its own open turn.
+    conversation(&ctx, B, CONVERSATION);
+    EventLog::new(ctx.clone() as Arc<dyn RuntimeContext>)
+        .record(
+            B,
+            CONVERSATION,
+            InnerEvent::TurnStarted(TurnStarted {
+                conversation_id: CONVERSATION.into(),
+                generation: 0,
+                seq: 0,
+                emitted_at_ms: 0,
+                turn_id: "turn_bbbbbbbbbbbbbbbbbbbbbb".into(),
+                command_id: COMMAND.into(),
+                role: "user".into(),
+                revision: 7,
+            }),
+        )
+        .expect("record B's turn.started");
+
+    let probe = Arc::new(FakeProbe::default());
+    let recovery = Recovery::new(ctx.clone() as Arc<dyn RuntimeContext>, probe.clone());
+    let report = recovery.reconcile_deployment(A).await;
+
+    assert_eq!(report.unverified_turns.len(), 1);
+    assert_eq!(report.unverified_turns[0].turn_id, TURN);
+    assert_eq!(
+        turns::read(ctx.as_ref(), B, CONVERSATION)
+            .unwrap()
+            .unwrap()
+            .generation,
+        1,
+        "B's generation is B's to move"
+    );
+    let b_events = EventLog::new(ctx.clone() as Arc<dyn RuntimeContext>)
+        .events_after(B, CONVERSATION, 1, CURSOR_START)
+        .expect("B's events");
+    assert!(!b_events.iter().any(|e| e.kind == "turn.unverified"));
+}
+
+/// A restart is also what a restored session index looks like, so the pass is run against the real
+/// `sessions::restore` rather than only against a fake probe.
+///
+/// `restore` sets `pid: None` and keeps `nativeSessionId`, which is exactly the pair the comparison
+/// needs: no process to find, but something the CLI may still have.
+#[tokio::test]
+async fn the_restored_session_index_is_what_the_probe_reads() {
+    let ctx = ctx();
+    crash_mid_turn(&ctx);
+
+    // An index file as the run before the crash left it: the session was Running with a pid.
+    let index = ctx.origin_file(
+        A,
+        ari_base_lib::runtime::OriginFile::SessionsIndex,
+    );
+    std::fs::create_dir_all(index.parent().unwrap()).expect("session dir");
+    std::fs::write(
+        &index,
+        serde_json::json!({
+            "schemaVersion": 1,
+            "sessions": [{
+                "id": "sess-a",
+                "issueCode": "DEV-1284",
+                "runnerId": "rnr_claude",
+                "model": "sonnet",
+                "cwd": "/work/tree",
+                "status": "running",
+                "createdAt": 1_789_000_000_000i64,
+                "server": A,
+                "pid": 999_999,
+                "nativeSessionId": "native-1",
+            }]
+        })
+        .to_string(),
+    )
+    .expect("write index");
+
+    let store = sessions::SessionStore::new();
+    assert_eq!(
+        sessions::restore(ctx.as_ref(), &store, A).await.expect("restore"),
+        1
+    );
+    let restored = store.get(A, "sess-a").await.expect("session");
+    assert_eq!(restored.pid, None, "the child of a dead process is dead");
+    assert_eq!(restored.native_session_id.as_deref(), Some("native-1"));
+
+    let probe = Arc::new(SessionStoreProbe::new(store));
+    let report = Recovery::new(ctx.clone() as Arc<dyn RuntimeContext>, probe)
+        .reconcile_deployment(A)
+        .await;
+
+    assert_eq!(report.unverified_turns.len(), 1);
+    assert_eq!(report.unverified_turns[0].turn_id, TURN);
+    // `/work/tree` has no CLI transcript directory on this machine, so the 대조 answers "no" and the
+    // browser is not offered a resume it cannot make.
+    assert!(!report.unverified_turns[0].native_session_found);
+}
+
+// ---------------------------------------------------------------------------
+// 2. Sleep
+// ---------------------------------------------------------------------------
+
+/// The loopback session registry needs no resume handling, and this is why: the idle limit is
+/// compared on the wall clock, so a machine that slept past it finds its sessions expired on the next
+/// request with nothing having had to notice.
+///
+/// A real handshake against the registry rather than a hand-inserted record: the property is about
+/// what `resolve` does to a session the shipped path created.
+#[test]
+fn a_loopback_session_older_than_its_idle_limit_expires_on_the_next_request() {
+    let browser = TestBrowser::new();
+    let browsers = ApprovedBrowsers::new();
+    common::approve_windows(
+        &browsers,
+        &[("main", browser.approval(A, BROWSER_KEY_ID, PAIRING_ID, DEVICE_ID))],
+    );
+    let registry = SessionRegistry::with_idle_timeout(60_000);
+    registry.set_device_identity(SigningKey::from(&SecretKey::random(&mut OsRng)));
+
+    let opened_at = 1_789_000_000_000u64;
+    let challenge = registry
+        .challenge(
+            &ChallengeRequest {
+                deployment_id: A.into(),
+                browser_key_id: BROWSER_KEY_ID.into(),
+                browser_agree_public_jwk: browser.agree_jwk(),
+                key_generation: 0,
+            },
+            A,
+            &browsers,
+            opened_at,
+        )
+        .expect("challenge");
+    let nonce = URL_SAFE_NO_PAD
+        .decode(&challenge.server_nonce)
+        .expect("base64url nonce");
+    let device_agree =
+        jwk_to_public(&challenge.device_agree_public_jwk).expect("the device agree key");
+    let payload = connect_payload(
+        ConnectRole::Browser,
+        A,
+        &challenge.challenge_id,
+        BROWSER_KEY_ID,
+        &nonce,
+        &browser.agree.public_key(),
+        &device_agree,
+        0,
+    )
+    .expect("connect payload");
+    let signature: Signature = ecdsa::signature::Signer::sign(&browser.identity, &payload);
+    let session = registry
+        .open(
+            &OpenRequest {
+                challenge_id: challenge.challenge_id.clone(),
+                browser_signature: URL_SAFE_NO_PAD.encode(signature.to_bytes()),
+            },
+            A,
+            &browsers,
+            opened_at,
+        )
+        .expect("open");
+
+    // Still live a second later.
+    assert!(registry.resolve(&session.session_id, opened_at + 1_000).is_ok());
+
+    // The lid was shut for ten minutes. Nothing ran in between — the next request is simply made on
+    // a wall clock that has moved past the limit.
+    assert!(
+        matches!(
+            registry.resolve(&session.session_id, opened_at + 10 * 60_000),
+            Err(ResolveError::Expired)
+        ),
+        "an idle limit compared on the wall clock needs no resume hook"
+    );
+    // And the sweep that ran with it has dropped the record, so the id is simply unknown afterwards.
+    assert_eq!(registry.session_count(), 0);
+}

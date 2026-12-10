@@ -1,0 +1,26 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "targetId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "conversationId": "-",
+    "seq": 17,
+    "expiresAtMs": 1789000137000,
+    "direction": "browser-to-device",
+    "ciphertext": "dHJhY2tlci5naXQucnVuLXRhc2sg4oCUIGEgc2NoZW1hIGV4YW1wbGU",
+    "signature": "UkgxrkRN0MwyVO-P_r9g___5QhkeHeRr4heVyD4oS0sFdPyrLFb6r49LDvMvRGrYGcQQDZgLe-HbO_JNJzDFVQ"
+  },
+  "inner": {
+    "type": "tracker.git.run-task",
+    "commandId": "cmd_QD_1qcNY0GDyCyKAMu_xIw",
+    "clientRequestId": "req_QD_1qcNY0GDyCyKAMu_xIw",
+    "conversationId": "-",
+    "generation": 0,
+    "issuedAtMs": 1789000107000,
+    "expectedRevision": null,
+    "workspaceId": "wks_OLe8tU4HoS9xjMAJuz16yA",
+    "command": "yarn test"
+  }
+}

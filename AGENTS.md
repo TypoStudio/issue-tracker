@@ -1,0 +1,96 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+Packages:
+
+- `app/`, `packages/`, `protocol/`, and `scripts/`: the Ari Base app and shared tools from upstream.
+- `ops/scripts/`: tracker scripts for local services and CloudFront.
+- `api/`: Express/Lambda backend; routes, controllers, services, and repositories.
+- `web/`: Vue 3 + Vite frontend. Use `src/views/` for screens, `src/components/` for reusable UI, and `src/stores/` for state.
+- `cli/`: OAuth Device Flow onboarding command (`bin/issue-tracker-agent.js`).
+- `app/`: the **Simple Issue Tracker** app (Tauri v2 + Rust, a fork of Ari Base). It opens each
+  server's web UI in tabs and stays in the tray to run agents and access local resources; one app
+  per computer connects to several deployment servers at once. The upstream base is in
+  `src-tauri/src/base/` and `src/base/`, the issue tracker feature in `src-tauri/src/tracker/` and
+  `src/tracker/` (keep the two apart — `yarn check:base`). Crypto vectors are in `spike/`.
+- `protocol/`: agent protocol v2 contract (`README.md`, `fixtures/`, `check-fixtures.mjs`);
+  `protocol/tracker/` holds the tracker feature's `tracker.*` commands.
+- `server/`: the **Standalone** add-on server package (API + embedded Postgres + web in
+  one Node process on `127.0.0.1`). The app downloads it and runs it as a child process so a
+  person can use the tracker without a server and without logging in. The run contract is in
+  `server/README.md`.
+- `docs/public/`: public developer guides and the Standalone run contract.
+
+## Build, Test, and Development Commands
+
+Run the full local stack from the repository root:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+This starts web (`5173`), API (`4000`), DynamoDB Local, MinIO, and Mailpit. Run `cd web && npm run dev`, `cd web && npm run build`, or `cd api && npm run dev`. For the desktop app, run from the root:
+
+```bash
+yarn install                                       # workspaces app, web, packages/*
+yarn verify                                        # app screens, fixtures, test:relay, server/web tests,
+                                                   # check:brand/check:base, cargo check (zero warnings) + cargo test
+node protocol/tracker/check-fixtures.mjs           # tracker contract linter (base: yarn check-fixtures)
+node web/scripts/check-vendored-agent-client.mjs   # web's vendored relay files match the originals
+```
+
+App releases follow `app/README-release.md`; Standalone package releases follow
+`server/README.md`.
+
+## Desktop App (Simple Issue Tracker)
+
+In November 2026 (IST-86) the retired desktop app and the relay tray app were merged into this one
+app. It keeps the old desktop app's identifiers, so installed copies of the old desktop app update
+into it:
+
+| Item | Value |
+|---|---|
+| Product name | `Simple Issue Tracker` |
+| Bundle ID | `kr.typostudio.issue-tracker` (a customer build overrides it with its own overlay config) |
+| Deep link | `sitk://` (`pair`, `open`, `draft`) |
+| Keychain service | `issue-tracker-desktop` |
+| Org setting field | `desktopApp` |
+| Update manifest | `latest-{{target}}.json` (falls back to `latest.json`); screen bundles use `ui-latest.json`. Default source: releases of the public repository `TypoStudio/issue-tracker-desktop` |
+
+- **App windows connect to the agent without pairing.** A server tab hands its own key to the app
+  over IPC and reaches the loopback through IPC; the app asks once per new (server, account).
+  **Standalone windows have no login** — the app signs the token itself. **External browsers pair**
+  as before: there is no login button in the app; pairing started from an authenticated browser is
+  the login.
+- The server flag `RELAY_AGENT_ENABLED` (off by default) gates `/api/agent/devices/*`
+  and `/api/agent/relay/*`; when off they return 404. ("relay" remains the internal name of the
+  agent connection feature on the server and in code.)
+- Protocol fixtures (`protocol/fixtures/`), `app/src-tauri/src/base/runtime/protocol.rs`,
+  `packages/agent-client/src/relay/protocol.ts` (vendored into web), and
+  `protocol/check-fixtures.mjs` change together in the same commit; for `tracker.*` the same goes
+  for `protocol/tracker/`, `app/src-tauri/src/tracker/protocol/` and `trackerProtocol.ts`.
+- Commands must reach the app in `seq` order: the app rejects a lower `seq` with
+  `403 frame-seq-replay`, which the web client reads as a blocked origin. Send concurrent commands
+  through `RelayClient.postCommand`'s sealing queue.
+- Release: bump with `bash app/scripts/bump-version.sh` so `app/package.json`,
+  `app/src-tauri/Cargo.toml`, and `app/src-tauri/tauri.conf.json` stay equal; upload
+  with `app/scripts/publish-github.sh` (it does not update the org `desktopApp` setting); build
+  Windows in a Parallels VM (`app/README-release.md`, "Windows (Parallels VM)"). The app's screen
+  bundle is versioned separately in `app/ui-version.json` (`build-ui-bundle.sh`); raise its `api`
+  when the screens need a new native command.
+
+## Coding Style & Naming Conventions
+
+Match surrounding code and use 2-space indentation. Backend code is CommonJS JavaScript; keep controllers thin and put business logic in `api/src/services/`. Preserve `{ success, message?, data?, error?: { code } }`.
+
+Frontend code uses Vue SFCs with `<script setup lang="ts">`, Pinia, and TypeScript. Use PascalCase component/view filenames (for example, `IssueDetailView.vue`) and camelCase elsewhere. Add theme tokens instead of raw component hex colors. No formatter or linter is configured.
+
+## Testing Guidelines
+
+No automated suite is implemented; `TESTING.md` proposes Playwright. Verify changed flows against Docker Compose and use `api/postman/` for API checks. For regression-prone changes, add a focused script under `api/scripts/` or a Postman request and record validation in the pull request.
+
+## Commit & Pull Request Guidelines
+
+Follow the existing scoped Conventional Commit style: `feat(web): add release filter` or `fix(api): validate org context`. Keep commits narrow. Pull requests target `main` and state behavior, linked issues, schema/deployment impact, and verification. Include UI screenshots. Do not commit `.env`, deployment scripts, credentials, or other secrets; discuss large features first.

@@ -1,0 +1,228 @@
+# Local-development stack for issue-tracker.
+#
+#   cp .env.example .env
+#   docker compose up --build
+#
+# After `init` finishes, the web app is at http://localhost:5173.
+# The MinIO console is at http://localhost:9001 (login with MINIO_ROOT_USER /
+# MINIO_ROOT_PASSWORD from .env).
+#
+# This stack is intentionally separate from the AWS deploy path (deploy.sh /
+# serverless). Nothing in here is meant to run in production.
+
+name: issue-tracker
+
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:2.5.2
+    container_name: it-dynamodb
+    # Run as root so the named volume (root-owned by default) is writable.
+    # The default `dynamodblocal` user (uid 1000) cannot create the SQLite file
+    # otherwise, and DynamoDB Local will accept TCP connections but silently
+    # fail every request — which manifests as init hanging forever.
+    user: root
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/data"]
+    working_dir: /home/dynamodblocal
+    ports:
+      - "${DYNAMODB_PORT:-8000}:8000"
+    volumes:
+      - dynamodb-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8000'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  minio:
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    container_name: it-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-dev-password}
+      # MinIO does not implement S3 PutBucketCors. CORS is configured per-server
+      # via this env var instead; "*" is fine for local dev.
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: it-mailpit
+    # SMTP on 1025 (api → mailpit), web UI on 8025 to read captured mail.
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+  # PostgreSQL 백엔드(DB_BACKEND=postgres) — 선택적 서비스.
+  # 기본 스택(dynamo)에서는 뜨지 않는다. 켜려면 프로파일을 지정한다:
+  #   docker compose --profile postgres up -d postgres
+  # api 를 postgres 로 붙이려면 DB_BACKEND=postgres 로 함께 띄운다:
+  #   DB_BACKEND=postgres docker compose --profile postgres up --build
+  postgres:
+    image: postgres:16-alpine
+    container_name: it-postgres
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ${PGUSER:-issuetracker}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-issuetracker}
+      POSTGRES_DB: ${PGDATABASE:-issuetracker}
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-issuetracker} -d ${PGDATABASE:-issuetracker}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  init:
+    image: amazon/aws-cli:2.18.17
+    container_name: it-init
+    depends_on:
+      dynamodb-local:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minio-dev-password}
+      AWS_REGION: us-east-1
+      UPLOAD_BUCKET: ${UPLOAD_BUCKET:-issue-tracker-upload}
+      # Generated into the shared volume on first run; the api reads it via JWT_SECRET_FILE.
+      JWT_SECRET_FILE: /secret/jwt_secret
+    entrypoint: ["/bin/sh", "/init/init-local.sh"]
+    volumes:
+      - ./ops/scripts:/init:ro
+      - jwt-secret:/secret
+    restart: "no"
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: it-api
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      # 백엔드 선택. 기본 dynamo. postgres 로 띄우려면 호스트 env 로
+      #   DB_BACKEND=postgres docker compose --profile postgres up --build
+      DB_BACKEND: ${DB_BACKEND:-dynamo}
+      # PostgreSQL 접속 정보(DB_BACKEND=postgres 일 때만 사용). postgres 서비스명으로 연결.
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${PGUSER:-issuetracker}
+      PGPASSWORD: ${PGPASSWORD:-issuetracker}
+      PGDATABASE: ${PGDATABASE:-issuetracker}
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minio-dev-password}
+      DYNAMODB_ENDPOINT: http://dynamodb-local:8000
+      S3_ENDPOINT: http://minio:9000
+      # presigned URL 은 브라우저(호스트)가 접근하므로 컨테이너 내부명(minio)이 아닌 호스트 주소로 서명.
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:${MINIO_PORT:-9000}}
+      S3_FORCE_PATH_STYLE: "true"
+      UPLOAD_BUCKET: ${UPLOAD_BUCKET:-issue-tracker-upload}
+      DYNAMODB_TABLE_NAME: issue-tracker-users
+      DYNAMODB_MANAGER_TABLE: issue-tracker-manager
+      DYNAMODB_ORG_TABLE: issue-tracker-org
+      DYNAMODB_VIEWS_TABLE: issue-tracker-views
+      DYNAMODB_ISSUES_TABLE: issue-tracker-issues
+      DYNAMODB_RELEASES_TABLE: issue-tracker-releases
+      DYNAMODB_CONFIG_TABLE: issue-tracker-config
+      DYNAMODB_NOTIFICATIONS_TABLE: issue-tracker-notifications
+      DYNAMODB_ACTIVITY_TABLE: issue-tracker-activity
+      DYNAMODB_DOCUMENTS_TABLE: issue-tracker-documents
+      # No hard-coded default: when JWT_SECRET is unset the api reads the random
+      # secret the init container generated into JWT_SECRET_FILE. Setting JWT_SECRET
+      # in the host env (or root .env) still overrides the generated one.
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_SECRET_FILE: /secret/jwt_secret
+      JWT_EXPIRES_IN: 1d
+      FRONT_URL: ${FRONT_URL:-http://localhost:${WEB_PORT:-5173}}
+      # false = invite-only signup (IST-121).
+      PUBLIC_SIGNUP: ${PUBLIC_SIGNUP:-true}
+      # MCP 툴이 자기 자신(API)을 호출할 때 쓰는 주소. 미설정이면 FRONT_URL(5173)로 나가는데
+      # 컨테이너 안에는 그 포트가 없어 모든 MCP 호출이 fetch failed 로 끝난다.
+      IT_SELF_HOST: ${IT_SELF_HOST:-http://localhost:4000}
+      # Relay app endpoints (/api/agent/devices/*, /api/agent/relay/*) and the manifest's relay
+      # block. Off unless the host env or root .env says otherwise — see docs/relay-rollout.md.
+      RELAY_AGENT_ENABLED: ${RELAY_AGENT_ENABLED:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Required for the desktop app sign-in (authorization code exchange). Same OAuth client.
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Local email via Mailpit (SMTP capture). emailService picks SMTP when SMTP_HOST is set.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_FROM: ${MAIL_FROM:-Issue Tracker <no-reply@issue-tracker.local>}
+    ports:
+      - "${API_PORT:-4000}:4000"
+    volumes:
+      - ./api:/app
+      - api-node-modules:/app/node_modules
+      - jwt-secret:/secret:ro
+    # DB_BACKEND=postgres 면 부팅 전 knex 마이그레이션으로 스키마 자동 생성(최대 ~20s 재시도로
+    # postgres ready 대기). dynamo 모드면 건너뛴다. 이후 nodemon 시작.
+    # --legacy-watch: colima 마운트가 inotify 를 전파하지 않아 폴링으로 파일 변경 감지.
+    command:
+      - sh
+      - -lc
+      - |
+        if [ "$$DB_BACKEND" = "postgres" ]; then
+          # node_modules 볼륨이 knex/pg 추가 이전 생성돼 stale 일 수 있어 미존재 시 설치.
+          [ -d node_modules/knex ] && [ -d node_modules/pg ] || npm install --no-audit --no-fund
+          for i in $$(seq 1 15); do
+            npx knex migrate:latest && break || { echo "postgres 준비 대기/재시도 ($$i)"; sleep 2; }
+          done
+        fi
+        exec npx nodemon --legacy-watch src/server.js
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: it-web
+    depends_on:
+      - api
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-/api}
+      # vite dev 프록시가 /api 를 전달할 백엔드(도커 내부망 서비스명). 루트 .env 로 오버라이드 가능.
+      VITE_PROXY_TARGET: ${VITE_PROXY_TARGET:-http://api:4000}
+      VITE_SITE_NAME: ${SITE_NAME:-Simple Issue Tracker}
+      VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # colima 마운트는 inotify 를 전파하지 않으므로 vite 를 폴링 감시로 (vite.config.ts 참조)
+      VITE_USE_POLLING: "true"
+      # Vite dev holds the whole module graph in memory; node's default cap (~2GB) is
+      # reached on long-running sessions and the process dies with "heap out of memory",
+      # after which every page load is slow again until the graph re-warms.
+      NODE_OPTIONS: ${WEB_NODE_OPTIONS:---max-old-space-size=4096}
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    volumes:
+      - ./web:/app
+      - web-node-modules:/app/node_modules
+    command: ["yarn", "dev", "--host", "0.0.0.0"]
+
+volumes:
+  dynamodb-data:
+  minio-data:
+  postgres-data:
+  api-node-modules:
+  web-node-modules:
+  jwt-secret:

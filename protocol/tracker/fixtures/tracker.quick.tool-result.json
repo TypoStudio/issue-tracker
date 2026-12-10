@@ -1,0 +1,24 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "targetId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "conversationId": "conv_eBDSuDrJ2V6vMAmsykyHJg",
+    "seq": 13,
+    "expiresAtMs": 1789000113000,
+    "direction": "device-to-browser",
+    "ciphertext": "dHJhY2tlci5xdWljay50b29sLXJlc3VsdCDigJQgYSBzY2hlbWEgZXhhbXBsZQ"
+  },
+  "inner": {
+    "type": "tracker.quick.tool-result",
+    "conversationId": "conv_eBDSuDrJ2V6vMAmsykyHJg",
+    "generation": 1,
+    "seq": 113,
+    "emittedAtMs": 1789000103000,
+    "toolCallId": "tcl_Tl1cZa7Bd3Ef5Gh9Ij2KlM",
+    "ok": true,
+    "summary": "search_issues · 3건"
+  }
+}

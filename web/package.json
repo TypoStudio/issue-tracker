@@ -1,0 +1,58 @@
+{
+  "name": "issue-manager",
+  "license": "PolyForm-Internal-Use-1.0.0",
+  "version": "0.21.150",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "run-p type-check \"build-only {@}\" -- && node scripts/build-wellknown.mjs && node scripts/build-agent-tarballs.mjs",
+    "preview": "vite preview",
+    "build-only": "vite build && vite build --config vite.widget.config.ts",
+    "type-check": "vue-tsc --build",
+    "icon-pack:phosphor": "node scripts/build-phosphor-pack.mjs",
+    "icon-pack:lucide": "node scripts/build-lucide-pack.mjs",
+    "test": "node scripts/check-vendored-agent-client.mjs && vitest run",
+    "test:relay": "node scripts/check-vendored-agent-client.mjs && vitest run",
+    "check-vendored": "node scripts/check-vendored-agent-client.mjs",
+    "check-uno-collisions": "node scripts/check-uno-collisions.mjs",
+    "check-uno-border-sides": "node scripts/check-uno-border-sides.mjs"
+  },
+  "dependencies": {
+    "@tiptap/extension-image": "^3.22.4",
+    "@tiptap/extension-placeholder": "^3.22.3",
+    "@tiptap/extension-table": "3.22.4",
+    "@tiptap/starter-kit": "^3.22.3",
+    "@tiptap/vue-3": "^3.22.3",
+    "@vuepic/vue-datepicker": "^12.1.0",
+    "dompurify": "^3.4.8",
+    "highlight.js": "^11.12.0",
+    "marked": "^18.0.3",
+    "modern-screenshot": "^4.7.0",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.31",
+    "vue-i18n": "^9",
+    "vue-router": "^5.0.4"
+  },
+  "devDependencies": {
+    "@tsconfig/node24": "^24.0.4",
+    "@types/node": "^24.12.0",
+    "@vitejs/plugin-vue": "^6.0.5",
+    "@vitejs/plugin-vue-jsx": "^5.1.5",
+    "@vue/test-utils": "^2.5.0",
+    "@vue/tsconfig": "^0.9.1",
+    "fake-indexeddb": "^6.2.5",
+    "happy-dom": "^20.14.3",
+    "npm-run-all2": "^8.0.4",
+    "sass": "^1.99.0",
+    "typescript": "~6.0.0",
+    "unocss": "^66.7.4",
+    "vite": "^8.0.3",
+    "vite-plugin-vue-devtools": "^8.1.1",
+    "vitest": "^5.0.0",
+    "vue-tsc": "^3.2.6"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

@@ -1,0 +1,72 @@
+# Builds and tests on macOS only, run by hand (Actions → ci → Run workflow): pushes and pull requests do not
+# start it — the owner builds and tests locally. It covers every build configuration: the
+# template's default (no optional module; the built-in model `localmodel` is in every build), `servers` alone, and every optional module on
+# (`ARI_MODULES=all`). Each job is `scripts/verify.sh`, the same command a developer runs (`yarn verify`,
+# `yarn verify:all-modules`).
+#
+# Windows: not built. The code has never been compiled for Windows since it was carved out of the
+# product it came from. Whoever takes Windows up starts with the `windows` crate's feature list in
+# app/src-tauri/Cargo.toml (it was cut down without a Windows build); the Windows-conditional code
+# paths are still there but unverified.
+#
+# Third-party actions are pinned to full commit SHAs; the tag each one was resolved from is beside it.
+name: ci
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  YARN_VERSION: 1.22.22
+
+jobs:
+  verify:
+    name: verify — modules ${{ matrix.modules || 'default' }} (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # '' is brand.json's own list; `servers` is the valid partial set (standalone needs servers);
+        # `all` turns every optional module on (scripts/modules.mjs).
+        modules: ['', 'servers', 'all']
+    env:
+      ARI_MODULES: ${{ matrix.modules }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The standalone module's tests run server/ with the `node` on PATH (22.13 or later).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+          key: modules-${{ matrix.modules || 'default' }}
+
+      - name: Install yarn classic
+        run: npm install --global --ignore-scripts "yarn@$YARN_VERSION"
+
+      - name: Install dependencies
+        run: yarn --mutex network install --frozen-lockfile
+
+      - name: Install server/ test dependency (standalone module)
+        if: matrix.modules == 'all'
+        working-directory: server
+        run: npm ci --ignore-scripts
+
+      - name: Every check of this configuration
+        run: bash scripts/verify.sh

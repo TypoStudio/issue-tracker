@@ -1,0 +1,247 @@
+[
+  {
+    "lang": "ko",
+    "input": "내가 맡은 미완료 업무 보여줘",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "assigneeId": "@me",
+        "status": "backlog,planned,in_progress,review"
+      }
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "긴급한 버그만 모아줘",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "priority": "urgent"
+      }
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "트리아지 큐에 뭐가 쌓여 있어?",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "status": "triage"
+      }
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "결제 관련 중복 이슈를 찾아줘",
+    "expect": {
+      "tool": "find_related_issues",
+      "params": {
+        "title": "결제"
+      }
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "FON-123 요약해줘",
+    "expect": {
+      "tool": "summarize_issue",
+      "params": {
+        "issueCode": "FON-123"
+      }
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "지금 전체 상황 어때?",
+    "expect": {
+      "tool": "get_work_overview",
+      "params": {}
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "이슈관리 화면 열어줘",
+    "expect": {
+      "tool": "navigate_to",
+      "params": {
+        "target": "issues",
+        "reason": "이슈관리 화면으로 이동"
+      },
+      "fuzzy": [
+        "reason"
+      ]
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "리뷰 중인 이슈 중에 이번 달 마감인 것",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "status": "review"
+      }
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "DEV 프로젝트 이번 주 정리해줘",
+    "expect": {
+      "tool": "summarize_project",
+      "params": {
+        "projectPrefix": "DEV"
+      }
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "오래 방치된 문서 정리해야 할 것 같은데",
+    "expect": {
+      "tool": "summarize_space",
+      "params": {}
+    }
+  },
+  {
+    "lang": "en",
+    "input": "show me my open work",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "assigneeId": "@me",
+        "status": "backlog,planned,in_progress,review"
+      }
+    }
+  },
+  {
+    "lang": "en",
+    "input": "what critical issues are open right now",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "priority": "critical"
+      }
+    }
+  },
+  {
+    "lang": "en",
+    "input": "find duplicates of the payment failure bug",
+    "expect": {
+      "tool": "find_related_issues",
+      "params": {
+        "title": "payment failure"
+      },
+      "fuzzy": [
+        "title"
+      ]
+    }
+  },
+  {
+    "lang": "en",
+    "input": "summarize FON-42 for me",
+    "expect": {
+      "tool": "summarize_issue",
+      "params": {
+        "issueCode": "FON-42"
+      }
+    }
+  },
+  {
+    "lang": "en",
+    "input": "how are we doing overall",
+    "expect": {
+      "tool": "get_work_overview",
+      "params": {}
+    }
+  },
+  {
+    "lang": "en",
+    "input": "open the timeline",
+    "expect": {
+      "tool": "navigate_to",
+      "params": {
+        "target": "timeline",
+        "reason": "타임라인 화면으로 이동"
+      },
+      "fuzzy": [
+        "reason"
+      ]
+    }
+  },
+  {
+    "lang": "en",
+    "input": "anything blocked?",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "status": "blocked"
+      }
+    }
+  },
+  {
+    "lang": "en",
+    "input": "what is in the triage inbox",
+    "expect": {
+      "tool": "search_issues",
+      "params": {
+        "status": "triage"
+      }
+    }
+  },
+  {
+    "lang": "en",
+    "input": "weekly summary for the DEV project",
+    "expect": {
+      "tool": "summarize_project",
+      "params": {
+        "projectPrefix": "DEV"
+      }
+    }
+  },
+  {
+    "lang": "en",
+    "input": "which docs are stale",
+    "expect": {
+      "tool": "summarize_space",
+      "params": {}
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "FON-1 에 조사 결과 정리해서 댓글 남겨줘",
+    "expect": {
+      "tool": "add_comment",
+      "params": {
+        "issueCode": "FON-1",
+        "content": "조사 결과"
+      },
+      "fuzzy": [
+        "content"
+      ]
+    }
+  },
+  {
+    "lang": "ko",
+    "input": "FON-1 이 FON-2 때문에 막혀 있어",
+    "expect": {
+      "tool": "link_issues",
+      "params": {
+        "issueCode": "FON-1",
+        "relation": "blocked-by",
+        "targetCode": "FON-2"
+      }
+    }
+  },
+  {
+    "lang": "en",
+    "input": "comment on DEV-3 that the fix is deployed",
+    "expect": {
+      "tool": "add_comment",
+      "params": {
+        "issueCode": "DEV-3",
+        "content": "deployed"
+      },
+      "fuzzy": [
+        "content"
+      ]
+    }
+  }
+]

@@ -1,0 +1,29 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "targetId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "conversationId": "-",
+    "seq": 11,
+    "expiresAtMs": 1789000131000,
+    "direction": "browser-to-device",
+    "ciphertext": "dHJhY2tlci5naXQuZGlmZiDigJQgYSBzY2hlbWEgZXhhbXBsZQ",
+    "signature": "LcUDgNrq9ZiKhsTDdE5hz0ks4cm8QljNDpLqEYraeytQbjWIS1malMU8qOgGYGtqIrqaXjfvkss-tCN0Zz5-Ig"
+  },
+  "inner": {
+    "type": "tracker.git.diff",
+    "commandId": "cmd_ytv_KjJTxhmkT5TUcjcspA",
+    "clientRequestId": "req_ytv_KjJTxhmkT5TUcjcspA",
+    "conversationId": "-",
+    "generation": 0,
+    "issuedAtMs": 1789000101000,
+    "expectedRevision": null,
+    "workspaceId": "wks_OLe8tU4HoS9xjMAJuz16yA",
+    "path": "api/src/services/authService.js",
+    "staged": false,
+    "ref": "HEAD~1",
+    "maxBytes": 262144
+  }
+}

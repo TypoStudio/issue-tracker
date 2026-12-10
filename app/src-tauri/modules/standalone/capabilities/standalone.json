@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../gen/schemas/desktop-schema.json",
+  "identifier": "standalone",
+  "description": "Standalone management in the local home/server windows. The committed page must be bundled, and the caller local. Settings, confirm, logs and remote pages receive none of these commands. STANDALONE_PAGE is checked against this permission list. The standalone module's: not in tauri.conf.json, granted at startup by shell::module_capabilities only in a build with that module.",
+  "windows": [
+    "main",
+    "server-*"
+  ],
+  "permissions": [
+    "allow-standalone-status",
+    "allow-standalone-install",
+    "allow-standalone-delete-data",
+    "allow-standalone-delete-package",
+    "allow-standalone-start",
+    "allow-standalone-stop",
+    "allow-standalone-install-latest",
+    "allow-standalone-check-update",
+    "allow-standalone-cancel-install",
+    "allow-standalone-open-server",
+    "allow-standalone-reveal-data",
+    "allow-standalone-set-resources"
+  ]
+}

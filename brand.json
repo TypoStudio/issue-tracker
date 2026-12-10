@@ -1,0 +1,21 @@
+{
+  "productName": "Simple Issue Tracker",
+  "slug": "issue-tracker",
+  "identifier": "kr.typostudio.issue-tracker",
+  "keychainService": "issue-tracker-desktop",
+  "deepLinkScheme": "sitk",
+  "tray": true,
+  "copyright": "© 2026 TypoStudio",
+  "repoUrl": "https://github.com/TypoStudio/issue-tracker-desktop",
+  "tabbingId": "issue-tracker-tab",
+  "updateRepo": "TypoStudio/issue-tracker-desktop",
+  "standaloneRepo": "TypoStudio/issue-tracker-standalone",
+  "msiUpgradeCode": "63e84c7d-614f-55bd-93dc-f159e56a0171",
+  "updaterPubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE4MzBDQjE1Nzc5RDRGRDAKUldUUVQ1MTNGY3N3cUlNUkgra0FvZWVIbjdkdVNhUHM5RGIzS2VEcmVycytTK0orcUdKaHYrZUEK",
+  "standaloneLabel": { "ko": "내 컴퓨터", "en": "My Computer" },
+  "accounts": { "managedLogin": [] },
+  "appFeature": "tracker",
+  "launch": "servers",
+  "pickerAgent": false,
+  "modules": ["servers", "standalone"]
+}

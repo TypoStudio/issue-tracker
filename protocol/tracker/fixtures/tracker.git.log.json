@@ -1,0 +1,28 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "targetId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "conversationId": "-",
+    "seq": 16,
+    "expiresAtMs": 1789000136000,
+    "direction": "browser-to-device",
+    "ciphertext": "dHJhY2tlci5naXQubG9nIOKAlCBhIHNjaGVtYSBleGFtcGxl",
+    "signature": "gTIsV1gtxri8sOy6uGsUBKOQcESmtmBO9RoDK7GcUt6RNhKEjKfRHtv9uqFPflib7Y1dGIH6TZB_M8QwMtWs3w"
+  },
+  "inner": {
+    "type": "tracker.git.log",
+    "commandId": "cmd_wpe6mCdYMqTmi9WoffzM7A",
+    "clientRequestId": "req_wpe6mCdYMqTmi9WoffzM7A",
+    "conversationId": "-",
+    "generation": 0,
+    "issuedAtMs": 1789000106000,
+    "expectedRevision": null,
+    "workspaceId": "wks_OLe8tU4HoS9xjMAJuz16yA",
+    "repo": "api",
+    "limit": 300,
+    "skip": 0
+  }
+}

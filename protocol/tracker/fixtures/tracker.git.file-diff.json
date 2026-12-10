@@ -1,0 +1,31 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "targetId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "conversationId": "-",
+    "seq": 14,
+    "expiresAtMs": 1789000134000,
+    "direction": "browser-to-device",
+    "ciphertext": "dHJhY2tlci5naXQuZmlsZS1kaWZmIOKAlCBhIHNjaGVtYSBleGFtcGxl",
+    "signature": "ScdD2OhrynKozITeSeG0GSqJ0lxLLlCzO3ZdJfmWpSTuuNi7JpCDS_idDcpmNwQMCoawzrtMX7sJCll5ABsfwQ"
+  },
+  "inner": {
+    "type": "tracker.git.file-diff",
+    "commandId": "cmd_MZf3tQOt5JcvTmWGvMPMDw",
+    "clientRequestId": "req_MZf3tQOt5JcvTmWGvMPMDw",
+    "conversationId": "-",
+    "generation": 0,
+    "issuedAtMs": 1789000104000,
+    "expectedRevision": null,
+    "workspaceId": "wks_OLe8tU4HoS9xjMAJuz16yA",
+    "issueCode": "DEV-412",
+    "path": "api/src/services/authService.js",
+    "side": "commit",
+    "repo": "api",
+    "branch": "feature/DEV-412",
+    "commit": "9f1c2ab4d5e6f70819a2b3c4d5e6f7081920a3b4"
+  }
+}

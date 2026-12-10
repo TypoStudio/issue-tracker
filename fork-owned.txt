@@ -1,0 +1,21 @@
+server/
+web/
+README.md
+CLAUDE.md
+AGENTS.md
+# The app's own feature (a window nothing opens: the app launches into its servers), which replaced the template's sample.
+app/src/tracker/
+app/test/tracker/
+app/src-tauri/src/tracker/
+# The app's own protocol messages (`tracker.*`) beside the base protocol: contract, fixtures and checker.
+protocol/tracker/
+app/src-tauri/capabilities/tracker.json
+app/src-tauri/tests/app_schema.rs
+# The tracker's local git, task and template commands over the loopback (IST-122 L).
+app/src-tauri/tests/tracker_git.rs
+app/src-tauri/icons/
+# The sample's paths: not in HEAD, so a merge that brings them back has them removed.
+app/src/notes/
+app/test/notes/
+app/src-tauri/src/notes/
+app/src-tauri/capabilities/notes.json

@@ -1,0 +1,26 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "targetId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "conversationId": "-",
+    "seq": 13,
+    "expiresAtMs": 1789000133000,
+    "direction": "browser-to-device",
+    "ciphertext": "dHJhY2tlci5naXQuY2hhbmdlcyDigJQgYSBzY2hlbWEgZXhhbXBsZQ",
+    "signature": "LdipOwVpiQyHGKR6T84wSW6bL8V3OFwGzbUfDt-JDxAwK18E3A8uT0qDBsnGnaT3TyNxLnWBHaZaMY5BHnlrzQ"
+  },
+  "inner": {
+    "type": "tracker.git.changes",
+    "commandId": "cmd_gUOpg-RM7AGMRObn951RBg",
+    "clientRequestId": "req_gUOpg-RM7AGMRObn951RBg",
+    "conversationId": "-",
+    "generation": 0,
+    "issuedAtMs": 1789000103000,
+    "expectedRevision": null,
+    "workspaceId": "wks_OLe8tU4HoS9xjMAJuz16yA",
+    "issueCode": "DEV-412"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Settings window only. Local pages; APP_WINDOWS is checked against this command list.",
+  "windows": [
+    "settings"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://*"
+        },
+        {
+          "url": "http://*"
+        }
+      ]
+    },
+    "allow-settings-get",
+    "allow-settings-capabilities",
+    "allow-settings-metrics",
+    "allow-settings-set-device-name",
+    "allow-settings-set-autostart",
+    "allow-settings-set-keep-window-logins",
+    "allow-settings-set-start-in-tray",
+    "allow-settings-set-update-address",
+    "allow-settings-update-status",
+    "allow-settings-check-updates",
+    "allow-settings-install-app-update",
+    "allow-settings-restart-for-ui-update",
+    "allow-deployments-remove",
+    "allow-deployments-clear-history",
+    "allow-deployments-set-label",
+    "allow-deployments-pause",
+    "allow-accounts-add",
+    "allow-accounts-sign-in",
+    "allow-accounts-cancel-sign-in",
+    "allow-accounts-status",
+    "allow-accounts-remove",
+    "allow-accounts-set-name",
+    "allow-accounts-set-credential",
+    "allow-accounts-set-tools",
+    "allow-accounts-set-prices",
+    "allow-accounts-models",
+    "allow-accounts-set-models",
+    "allow-accounts-set-defaults",
+    "allow-accounts-env",
+    "allow-accounts-set-env",
+    "allow-accounts-test",
+    "allow-accounts-usage"
+  ]
+}

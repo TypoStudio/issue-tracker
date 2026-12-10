@@ -1,0 +1,87 @@
+{
+  "appAgreementPrivateJwk": {
+    "crv": "P-256",
+    "d": "REREREREREREREREREREREREREREREREREREREREREQ",
+    "kty": "EC",
+    "x": "WzaJDay9fJqWu3Sh7iiz0tdbcuCaIO8lz45v2KnwNQ0",
+    "y": "DhS-2NRoKjTYNTi9_1uW6JpmZuwNtXRdAvoSEAct91o"
+  },
+  "appIdentityPrivateJwk": {
+    "crv": "P-256",
+    "d": "ERERERERERERERERERERERERERERERERERERERERERE",
+    "kty": "EC",
+    "x": "AhfmF_C2RDkoJ4-WmZ5pojpPLBUr321s32bluAKC1O0",
+    "y": "GUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q"
+  },
+  "appIdentityPublicJwk": {
+    "crv": "P-256",
+    "kty": "EC",
+    "x": "AhfmF_C2RDkoJ4-WmZ5pojpPLBUr321s32bluAKC1O0",
+    "y": "GUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q"
+  },
+  "browserAgreementPrivateJwk": {
+    "crv": "P-256",
+    "d": "VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU",
+    "kty": "EC",
+    "x": "V-l39tt-M8P-es8oQu2YcAnK9W1FhoL8pEe309diqzQ",
+    "y": "xas3cLpXO9_1QUBlZA_7WzRt-oTexNtNaOX1nMRxwuw"
+  },
+  "browserAgreementPublicJwk": {
+    "crv": "P-256",
+    "kty": "EC",
+    "x": "V-l39tt-M8P-es8oQu2YcAnK9W1FhoL8pEe309diqzQ",
+    "y": "xas3cLpXO9_1QUBlZA_7WzRt-oTexNtNaOX1nMRxwuw"
+  },
+  "browserIdentityPublicJwk": {
+    "crv": "P-256",
+    "kty": "EC",
+    "x": "1lqTl3yqPRsIGFL_V6eeRl8WYFdzBLrq1QXdOkhYnPM",
+    "y": "UBheiVNy32Ih6joTdVfkc_3bZ1XwW9UHw8Uz_OnJEoU"
+  },
+  "browserKeyId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+  "controlEnvelope": {
+    "appAgreementPublicKey": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "WzaJDay9fJqWu3Sh7iiz0tdbcuCaIO8lz45v2KnwNQ0",
+      "y": "DhS-2NRoKjTYNTi9_1uW6JpmZuwNtXRdAvoSEAct91o"
+    },
+    "browserAgreementPublicKey": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "V-l39tt-M8P-es8oQu2YcAnK9W1FhoL8pEe309diqzQ",
+      "y": "xas3cLpXO9_1QUBlZA_7WzRt-oTexNtNaOX1nMRxwuw"
+    },
+    "browserKeyId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "ciphertext": "fPP-gbv3ftA-pryS4P2xq3EV_U_6oYlgwtt2T4OxhhDp73rim0Ck8GQnE5CrCpXx",
+    "conversationId": "-",
+    "keyGeneration": 3,
+    "nonce": "eHh4eHh4eHh4eHh4",
+    "protocolVersion": 2,
+    "signature": "Ll7cK_mR5KvN0yx54RfEtFTw8FdEeaqCMqs4_6ceNFsfUaalLH_hDDtJ3P18I3Qx1_HBtk0aPrE2WOqJmdsv8A"
+  },
+  "deploymentId": "https://issue.example-a.test",
+  "envelope": {
+    "appAgreementPublicKey": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "WzaJDay9fJqWu3Sh7iiz0tdbcuCaIO8lz45v2KnwNQ0",
+      "y": "DhS-2NRoKjTYNTi9_1uW6JpmZuwNtXRdAvoSEAct91o"
+    },
+    "browserAgreementPublicKey": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "V-l39tt-M8P-es8oQu2YcAnK9W1FhoL8pEe309diqzQ",
+      "y": "xas3cLpXO9_1QUBlZA_7WzRt-oTexNtNaOX1nMRxwuw"
+    },
+    "browserKeyId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "ciphertext": "Glp1w2iZlVjCKNGaTaBKXfs_VKjgcqrIeHiwLtxRDt601Gd3RPDf9_5uJiuXeI25",
+    "conversationId": "conv_1",
+    "keyGeneration": 3,
+    "nonce": "d3d3d3d3d3d3d3d3",
+    "protocolVersion": 2,
+    "signature": "AL3eS67UpGx29YcpedtXgrBMBcylZGGozIaoqX4_wZ1pRvYc-uTNuf9HQVczs2-iVDPPLPqCqyuTRFYWmeS1dw"
+  },
+  "label": "one record key wrapped for one approved browser and signed by the app",
+  "recordKey": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY"
+}

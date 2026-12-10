@@ -1,0 +1,134 @@
+# 단독버전 변경 내역 / Standalone changelog
+
+버전마다 `## <버전>` 하나, 그 아래 `### ko` 와 `### en`. 최신 버전이 위에 온다. `build-package.sh` 가 이 파일에서 최근 몇 개
+버전을 manifest 의 `notes` 에 넣고, 앱은 그대로 글자로 보여 준다. 사용자에게 보이는 글이므로 쓰는 사람의 말로 적는다.
+
+## 0.1.12
+
+### ko
+- 설정 › 로컬 에이전트의 "내장 모델" 모델 창에서 "현재 모델 불러오기"를 누르면 "모델 불러오기 실패"가 나던 문제를 고쳤습니다. 이제 앱에 추가한 내장 모델이 모두 보이고, 앱에서 새로 추가한 모델도 창을 열 때 바로 반영됩니다. 내장 모델은 앱 설정 창의 "내장 모델"에서 추가하거나 지웁니다.
+
+### en
+- Fixed "Reload failed" when pressing Reload models in the built-in model's model window (Settings › Local agent). Every built-in model added in the app is now listed, including ones added after the page opened. Add or remove built-in models under Built-in model in the app's settings window.
+
+## 0.1.11
+
+### ko
+- 메모리를 덜 씁니다. 데이터베이스를 한 사람이 한 컴퓨터에서 쓰는 크기로 줄여, 쉬고 있을 때 데이터베이스 메모리가 약 3분의 1로 줄고 프로세스도 적어졌습니다.
+- 앱 0.3.10의 단독버전 화면에서 성능(절약·보통·최고 성능·직접 조절)을 고를 수 있습니다. 보통은 이 컴퓨터의 메모리에 맞춰 자동으로 정합니다.
+- 앱 0.3.10부터는 단독버전 창을 모두 닫고 정한 시간이 지나면 서버가 꺼지고, 다시 열면 몇 초 안에 켜집니다. 다른 에이전트가 MCP로 쓰는 API 토큰이 있으면 계속 켜 둡니다.
+
+### en
+- Uses less memory. The database is sized for one person on one computer: idle, it now takes about a third of the memory, with fewer processes.
+- On app 0.3.10's Standalone page you can pick the performance level (Saver, Normal, Best performance, Custom). Normal is set automatically for this computer's memory.
+- From app 0.3.10, the server stops once every Standalone window has been closed for the time you choose, and starts again in a few seconds when opened. It keeps running while API tokens exist for other agents connecting over MCP.
+
+## 0.1.10
+
+### ko
+- 새로 설치하면 내 조직에 "시작하기"(사용 가이드)와 샘플 이슈 하나가 든 빈 프로젝트 "내 프로젝트"가 함께 만들어집니다. 이미 쓰던 컴퓨터에는 추가되지 않고, 지운 프로젝트는 다시 생기지 않습니다.
+
+### en
+- A new install now starts with two projects in your organization: "시작하기" (the user guide) and an empty "My Project" with one sample issue. Computers already in use don't get them, and projects you delete don't come back.
+
+## 0.1.9
+
+### ko
+- Simple Issue Tracker 앱 0.3.9의 새 서명 키로 서명했습니다. 앱 0.3.9 이상에서 단독버전을 설치할 때 "패키지 서명을 확인할 수 없습니다"로 멈추던 문제가 사라집니다.
+- 최근 서버 수정을 함께 담았습니다: 마스터가 없는 조직에서는 플랫폼 관리자가 마스터 역할을 대신합니다.
+
+### en
+- Signed with the new signing key of Simple Issue Tracker app 0.3.9, so installing Standalone from app 0.3.9 or later no longer stops at "the package signature could not be verified".
+- Includes the latest server fix: platform admins stand in as master of an organization that has none.
+
+## 0.1.8
+
+### ko
+- 단독버전 창이 Simple Issue Tracker 앱의 로컬 에이전트에 연결되지 않던 문제를 고쳤습니다. 화면이 앱과 같은 새 연결 방식(에이전트 프로토콜 v2)을 씁니다. 앱 0.3.7 이상이 필요합니다.
+
+### en
+- Fixed Standalone windows failing to connect to the Simple Issue Tracker app's local agent. The screens now use the same connection protocol as the app (agent protocol v2). Requires app 0.3.7 or later.
+
+## 0.1.7
+
+### ko
+- Simple Issue Tracker 앱의 대화가 이 단독버전의 이슈트래커 도구를 씁니다. 이슈·문서 목록 보기, 검색, 읽기는 매번 묻지 않고 바로 하고, 이슈 만들기·고치기, 댓글 달기처럼 무언가를 바꾸는 일은 지금처럼 먼저 묻습니다.
+
+### en
+- Conversations in the Simple Issue Tracker app can now use this Standalone server's issue tracker tools. Listing, searching and reading issues and documents happen right away without asking each time; anything that changes something, such as creating or editing an issue or adding a comment, still asks first.
+
+## 0.1.6
+
+### ko
+- 시작하는 동안 지금 무엇을 하는지(데이터베이스 준비, 데이터 초기화 등) 새 Simple Issue Tracker 앱의 단독버전 화면에도 보여 줍니다.
+
+### en
+- The new Simple Issue Tracker app's Standalone page now also shows what the server is doing while it starts (preparing the database, setting up the data, and so on).
+
+## 0.1.5
+
+### ko
+- 사이드바의 이용약관·개인정보처리방침을 열면 사이드바가 사라져 돌아올 수 없던 문제를 고쳤습니다. 이제 사이드바가 있는 화면 안에서 열립니다.
+
+### en
+- Opening the Terms of Service or the Privacy Policy from the sidebar no longer hides the sidebar and leaves you unable to go back. They now open inside the app with the sidebar in place.
+
+## 0.1.4
+
+### ko
+- 사이드바 아래에 저작권·버전과 함께 이용약관·개인정보처리방침 링크를 넣었습니다.
+- 개인정보처리방침과 이용약관이 문서관리의 "서비스 정책"에 문서로 들어가 직접 고칠 수 있습니다. 이전 버전에서 쓰던 컴퓨터에도 추가됩니다.
+- 처음 설치하면 사용 가이드("시작하기" 프로젝트)는 "Issue Tracker" 조직에 만들어지고, 내 조직은 빈 상태로 시작합니다.
+- 조직 전체 가져오기가 문서만 있는 프로젝트에서 실패하던 문제와, 고객지원(CRM) 프로젝트가 든 내보내기가 실패하던 문제를 고쳤습니다.
+
+### en
+- The bottom of the sidebar now shows the copyright and version, with links to the Terms of Service and the Privacy Policy.
+- The Privacy Policy and Terms of Service are now documents under "서비스 정책" in Documents, so you can edit them. Computers that used an earlier version get them too.
+- On a new install, the user guide (the "시작하기" project) goes into the "Issue Tracker" organization and your own organization starts empty.
+- Fixed a whole-organization import that failed on projects with only documents, and exports that failed when they included a customer support (CRM) project.
+
+## 0.1.3
+
+### ko
+- 새 Simple Issue Tracker 앱에서 단독버전이 열리지 않고 로그인 오류가 나던 문제를 고쳤습니다. 이전 앱에서도 그대로 쓸 수 있습니다.
+
+### en
+- Standalone now opens in the new Simple Issue Tracker app instead of failing with a sign-in error. It still works with the previous app.
+
+## 0.1.2
+
+### ko
+- 에이전트 설치 안내에 그 밖에 지원하는 에이전트를 CLI 에이전트와 로컬 LLM 서버로 나눠 설명과 공식 링크를 함께 적었습니다.
+- 이전 버전에서 쓰던 컴퓨터에도 에이전트 설치 안내가 생기거나 새 내용으로 바뀝니다. 문서관리에서 "에이전트 설치"로 찾을 수 있습니다. 직접 고친 안내는 그대로 두고, 지운 안내는 다시 만들지 않습니다.
+
+### en
+- The agent install guide now lists the other supported agents, split into CLI agents and local LLM servers, each with a short description and an official link.
+- Computers that used an earlier version now also get the agent install guide, or the new version of it. Search for "에이전트 설치" in Documents to find it. A guide you edited is left as it is, and one you deleted is not added again.
+
+## 0.1.1
+
+### ko
+- Windows 에서 Microsoft Visual C++ 재배포 가능 패키지(x64)가 없어 처음 시작이 알 수 없는 오류로 실패하던 문제를 고쳤습니다. 없으면 앱이 Microsoft 공식 설치 파일로 설치합니다. Windows 가 관리자 권한을 한 번 묻습니다.
+- 시작할 때 데이터베이스 실행, 데이터 초기화, 초기 데이터 추가처럼 지금 무엇을 하는지 단계별로 보여 줍니다. 새 버전의 앱에서 보입니다.
+- AI 에이전트 설정에 에이전트 설치 안내를 넣었습니다.
+
+### en
+- On Windows without the Microsoft Visual C++ Redistributable (x64), the first start failed with an unclear error. If it is missing, the app now installs it with Microsoft's official installer. Windows asks for administrator permission once.
+- Starting now shows what it is doing, step by step: starting the database, setting up the data, adding the starting data, and so on. You see this in the next version of the app.
+- The AI agent settings now link to a guide for installing agents.
+
+## 0.1.0
+
+### ko
+첫 번째 버전입니다.
+- 서버를 따로 두지 않고 이 컴퓨터에서 혼자 이슈트래커를 쓸 수 있습니다.
+- 이슈, 문서, 첨부파일은 이 컴퓨터에만 저장됩니다.
+- 가입이나 로그인 없이 이름과 조직 이름만 입력하면 시작합니다.
+- AI 에이전트를 빼면 인터넷에 연결되어 있지 않아도 모두 쓸 수 있습니다.
+
+### en
+The first release.
+- Use the issue tracker on your own on this computer, with no server to run.
+- Issues, documents and attachments are stored only on this computer.
+- No sign-up or login: enter your name and an organization name to begin.
+- Apart from AI agents, everything works without an internet connection.

@@ -1,0 +1,174 @@
+/*
+ * Issue Tracker — Monokai Theme
+ *
+ * 라이트: 따뜻한 크림 캔버스 + 짙은 갈색 잉크
+ * 다크 : Classic Monokai #272822 + 형광 cyan/green/orange/pink/purple
+ *
+ * Brand : Monokai cyan #66D9EF (다크) / 짙은 cyan #14a3bf (라이트)
+ * Status: success #A6E22E · warning #FD971F · danger #F92672 · info #66D9EF · purple #AE81FF
+ */
+
+:root {
+  /* ── Brand (Cyan, 라이트 모드 톤) ── */
+  --primary-50:  #ecfeff;
+  --primary-100: #cffafe;
+  --primary-200: #a5f3fc;
+  --primary-300: #67e8f9;
+  --primary-400: #22d3ee;
+  --primary-500: #14a3bf;
+  --primary-600: #0d8aa3;
+  --primary-700: #0e7286;
+  --primary-800: #155e6e;
+  --primary-900: #164e5d;
+  --primary-950: #083344;
+  --primary-rgb: 20, 163, 191;
+  --brand-gradient: linear-gradient(135deg, var(--primary-300), var(--primary-700));
+  --on-primary: #fff; /* text/icons on a primary-filled surface */
+
+  /* ── Neutrals (Monokai 따뜻한 갈색 톤) ── */
+  --neutral-0:   #ffffff;
+  --neutral-25:  #faf9f5;
+  --neutral-50:  #f4f2ea;
+  --neutral-100: #e9e6d8;
+  --neutral-200: #d4cfba;
+  --neutral-300: #b3ad96;
+  --neutral-400: #8a8470;
+  --neutral-500: #6b6555;
+  --neutral-600: #534f43;
+  --neutral-700: #403d34;
+  --neutral-800: #322f29;
+  --neutral-900: #272822;
+  --neutral-950: #1b1c17;
+
+  /* ── Semantic (Monokai signature) ── */
+  --success-light: #eaf7c4;   /* lime tint */
+  --success-base:  #88c41a;   /* slightly darker lime for light bg */
+  --success-dark:  #53790b;
+  --warning-light: #ffe7c2;
+  --warning-base:  #fd971f;
+  --warning-dark:  #9b5a0b;
+  --danger-light:  #ffd7e3;
+  --danger-base:   #f92672;
+  --danger-dark:   #b51858;
+  --info-light:    #ddf6fc;
+  --info-base:     #14a3bf;
+  --info-dark:     #0d6e80;
+  --purple-light:  #e3d6ff;
+  --purple-base:   #ae81ff;
+  --purple-dark:   #6b3fcc;
+
+  /* ── Spacing / Radius / Shadow / Motion / Type ── */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px;  --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px;  --space-10: 40px;
+  --space-12: 48px; --space-16: 64px;
+
+  --radius-sm: 3px; --radius-md: 6px; --radius-lg: 8px;
+  --radius-xl: 12px; --radius-2xl: 16px; --radius-full: 9999px;
+
+  --shadow-xs: 0 1px 2px rgba(27, 28, 23, 0.06);
+  --shadow-sm: 0 1px 3px rgba(27, 28, 23, 0.10), 0 1px 2px rgba(27, 28, 23, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(27, 28, 23, 0.10), 0 2px 4px -2px rgba(27, 28, 23, 0.05);
+  --shadow-xl: 0 20px 25px -5px rgba(27, 28, 23, 0.14), 0 8px 10px -6px rgba(27, 28, 23, 0.06);
+
+  --ease-default: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+
+  --font-display: 'Outfit', 'Pretendard', -apple-system, sans-serif;
+  --font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Menlo', monospace;
+  --text-xxxs: 0.5rem; --text-xxs: 0.625rem; --text-xs: 0.75rem;  --text-sm: 0.8125rem; --text-base: 0.875rem;
+  --text-md: 1rem;     --text-lg: 1.125rem;  --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 1.75rem; --text-4xl: 2.25rem; --text-5xl: 3.5rem;
+
+  --sidebar-w: 260px;
+  --header-h: 88px;
+
+  /* ── Surfaces ── */
+  --bg-canvas:
+    radial-gradient(circle at top left, rgba(var(--primary-rgb), 0.10), transparent 30%),
+    linear-gradient(180deg, #faf9f3 0%, #f0eee2 100%);
+  --bg-sidebar:
+    radial-gradient(circle at top, rgba(166, 226, 46, 0.18), transparent 32%),
+    linear-gradient(180deg, #272822 0%, #1f201b 100%);
+
+  /* ── Sidebar (라이트/다크 동일하게 어두운 톤) ── */
+  --sidebar-text-primary: #f8f8f2;
+  --sidebar-text-body: rgba(248, 248, 242, 0.82);
+  --sidebar-text-muted: rgba(255, 255, 255, 0.5);
+  --sidebar-hover-bg: rgba(166, 226, 46, 0.12);
+  --sidebar-border: rgba(248, 248, 242, 0.16);
+  --sidebar-border-strong: rgba(248, 248, 242, 0.20);
+  --sidebar-search-bg: rgba(248, 248, 242, 0.04);
+  --sidebar-search-bg-focus: rgba(102, 217, 239, 0.12);
+
+  --overlay-modal: rgba(27, 28, 23, 0.45);
+  --overlay-strong: rgba(27, 28, 23, 0.6);
+  --overlay-image: rgba(27, 28, 23, 0.88);
+
+  --focus-ring: 0 0 0 3px var(--primary-50);
+  --progress-bar-track: rgba(var(--primary-rgb), 0.14);
+  --progress-bar-glow: 0 1px 4px rgba(var(--primary-rgb), 0.30);
+  --progress-bar-fill: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--primary-500) 40%,
+    var(--primary-600) 60%,
+    transparent 100%
+  );
+}
+
+/* ── Dark Theme — Classic Monokai ── */
+[data-theme="dark"] {
+  --primary-50:  rgba(102, 217, 239, 0.12);
+  --primary-100: rgba(102, 217, 239, 0.18);
+  --primary-200: rgba(102, 217, 239, 0.24);
+  --primary-300: #a8eaf6;
+  --primary-400: #8ee2f3;
+  --primary-500: #66d9ef;   /* Monokai cyan */
+  --primary-600: #38c5e0;
+  --primary-700: #14a3bf;
+  --primary-rgb: 102, 217, 239;
+
+  --neutral-0:   #272822;   /* Monokai background */
+  --neutral-25:  #2c2d26;
+  --neutral-50:  #34352d;
+  --neutral-100: #3e3f37;
+  --neutral-200: #4f5046;
+  --neutral-300: #6b6c5e;
+  --neutral-400: #8b8c7c;
+  --neutral-500: #a59f88;
+  --neutral-600: #c1bba2;
+  --neutral-700: #d8d2bc;
+  --neutral-800: #e6dec8;
+  --neutral-900: #f0eada;
+  --neutral-950: #f8f8f2;   /* Monokai foreground */
+
+  --success-light: rgba(166, 226, 46, 0.18);
+  --success-base:  #a6e22e;
+  --success-dark:  #c5ec6a;
+  --warning-light: rgba(253, 151, 31, 0.18);
+  --warning-base:  #fd971f;
+  --warning-dark:  #ffb961;
+  --danger-light:  rgba(249, 38, 114, 0.18);
+  --danger-base:   #f92672;
+  --danger-dark:   #fb6ea1;
+  --info-light:    rgba(102, 217, 239, 0.18);
+  --info-base:     #66d9ef;
+  --info-dark:     #a8eaf6;
+  --purple-light:  rgba(174, 129, 255, 0.18);
+  --purple-base:   #ae81ff;
+  --purple-dark:   #cdaeff;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.30);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.40), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.40), 0 2px 4px -2px rgba(0, 0, 0, 0.25);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.50), 0 8px 10px -6px rgba(0, 0, 0, 0.30);
+
+  --bg-canvas: linear-gradient(180deg, #1e1f1a 0%, #272822 100%);
+  --bg-sidebar:
+    radial-gradient(circle at top, rgba(166, 226, 46, 0.20), transparent 32%),
+    linear-gradient(180deg, #1b1c17 0%, #232319 100%);
+
+  --sidebar-search-bg-focus: rgba(102, 217, 239, 0.14);
+  --overlay-modal: rgba(0, 0, 0, 0.55);
+}

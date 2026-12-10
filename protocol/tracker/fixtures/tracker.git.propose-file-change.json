@@ -1,0 +1,27 @@
+{
+  "outer": {
+    "protocolVersion": 2,
+    "deploymentId": "https://issue.example-a.test",
+    "keyGeneration": 0,
+    "senderId": "brw_19CAqY3_VUp3r-nz-R9mxA",
+    "targetId": "dev_5BsJZSPshSbKBs11uZRzuQ",
+    "conversationId": "-",
+    "seq": 19,
+    "expiresAtMs": 1789000139000,
+    "direction": "browser-to-device",
+    "ciphertext": "dHJhY2tlci5naXQucHJvcG9zZS1maWxlLWNoYW5nZSDigJQgYSBzY2hlbWEgZXhhbXBsZQ",
+    "signature": "jcLubD8ZlWJRrGHQDA_umeuuttaVt1Kq46L9j8R2hs3q4PMYk3cHXpFOc9-YikA7aQ-FEm7-kpN2l-xJXgf4Iw"
+  },
+  "inner": {
+    "type": "tracker.git.propose-file-change",
+    "commandId": "cmd_zG9mVbSPEVLH6eSuwPiJmg",
+    "clientRequestId": "req_zG9mVbSPEVLH6eSuwPiJmg",
+    "conversationId": "-",
+    "generation": 0,
+    "issuedAtMs": 1789000109000,
+    "expectedRevision": null,
+    "workspaceId": "wks_OLe8tU4HoS9xjMAJuz16yA",
+    "path": "api/src/config/relay.js",
+    "content": "module.exports = { versions: [1, 2] }\n"
+  }
+}

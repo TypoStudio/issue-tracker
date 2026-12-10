@@ -1,0 +1,247 @@
+// Native IPC projections. Field names mirror the Rust serde camelCase DTOs.
+
+export type ConnectionStatus = 'connected' | 'disconnected' | 'paused'
+
+export interface DeploymentView {
+  deploymentId: string
+  label: string
+  addedAt: string
+  status: ConnectionStatus
+  statusLabel: string
+}
+
+export interface SettingsView {
+  appVersion: string
+  /** Which build of that version (RLY-5-82). The menu bar shows a short form of it. */
+  buildId: string | null
+  deviceName: string
+  installId: string | null
+  loopbackPort: number | null
+  protectedStoreUnavailable: boolean
+  /**
+   * Whether this app is in the OS login items (RLY-5-5). Opt-in, default off. `false` also means
+   * "the platform would not say", so the checkbox shows unchecked and ticking it reports the real
+   * error rather than appearing to work.
+   */
+  autostart: boolean
+  /** IST-86-4: whether the app's windows keep their logins across a restart. */
+  keepWindowLogins: boolean
+  /** Whether a launch starts in the tray with no window, running only the agent. */
+  startInTray: boolean
+  /** Where the app's own updates come from. Empty is the public GitHub release. */
+  updateAddress: string
+  deployments: DeploymentView[]
+}
+
+export interface LogLine {
+  at: number
+  text: string
+}
+
+export interface ConfirmView {
+  /** Which question this is (S-30). Sent back with the answer so it decides this question only. */
+  id: number
+  deploymentId: string
+  summary: string
+  detail: string
+  /** S-01: a page asks to approve tools or run an agent unasked; the summary is the question. */
+  isElevation: boolean
+}
+
+export type AppUpdateState =
+  | { state: 'notChecked' | 'latest' | 'notPublished' | 'installing' }
+  | { state: 'available'; version: string; changes: string | null; source: string }
+  | { state: 'failed'; error: string }
+
+export type UiUpdateState =
+  | { state: 'notChecked' | 'notPublished' | 'latest' | 'downloading' }
+  /** Verified and stored; it applies at the next launch. */
+  | { state: 'ready'; build: number }
+  /** Downloaded but it did not start, so the embedded screens are in use until a newer one. */
+  | { state: 'skipped'; build: number }
+  | { state: 'failed'; error: string }
+
+export interface UpdateStatusView {
+  appVersion: string
+  /** Which build of that version, shown beside it. */
+  buildId: string | null
+  uiBuild: number
+  /** Whether the screens on show came from a downloaded bundle rather than the executable. */
+  uiDownloaded: boolean
+  checking: boolean
+  checkedAt: string | null
+  app: AppUpdateState
+  ui: UiUpdateState
+}
+
+export type StandaloneStatus =
+  | { state: 'stopped' }
+  /**
+   * `stage` is the server's latest step, `label` its words for it (run contract §2). Absent until
+   * the first, and always with a package that reports none; `label` only when the server gave one.
+   */
+  | { state: 'starting'; stage?: string; label?: { ko?: string; en?: string } }
+  | { state: 'running'; origin: string; version: string }
+  | { state: 'stopping' }
+  | { state: 'failed'; code: string; message: string }
+  | { state: 'crashed'; message: string }
+
+export interface StandaloneProgress {
+  phase: 'downloading' | 'verifying' | 'unpacking'
+  done: number
+  total: number
+}
+
+export interface StandaloneView {
+  installed: boolean
+  version: string | null
+  status: StandaloneStatus
+  /** The install in flight, if any. It answers once finished; this is what the bar reads. */
+  installing: boolean
+  progress: StandaloneProgress | null
+  packageDir: string
+  dataDir: string
+  dataExists: boolean
+  /** A debug build: a local package file may be installed. A release build has no such path. */
+  localInstall: boolean
+  /** What the release location last said. */
+  release: StandaloneRelease
+  /** A deletion is under way. Held by the app, so it is true on a page opened again during one. */
+  deleting: boolean
+  /** Why the last install or deletion failed, until the next one. */
+  lastFailure: StandaloneFailure | null
+  /** The performance level the next start uses. */
+  resources: StandaloneResources
+  /** What the running server made of its level; null when stopped or its package predates levels. */
+  appliedResources: StandaloneAppliedResources | null
+  /** API tokens an agent outside the app could be using (running, or as last seen). Any keeps the server up. */
+  clients: number | null
+}
+
+/** How much of this computer the server may use. Connections and cache are read for `custom` only. */
+export type StandaloneResourceLevel = 'saver' | 'normal' | 'max' | 'custom'
+
+export interface StandaloneResources {
+  level: StandaloneResourceLevel
+  connections: number
+  cacheMb: number
+  /** Stop after this many unused minutes: 10, 30 or 60; 0 is 항상 켜 두기. */
+  autoStopMinutes: number
+}
+
+export interface StandaloneAppliedResources {
+  /** A level this app may not know, from a newer package. */
+  level: string
+  connections: number
+  cacheMb: number
+}
+
+export interface StandaloneFailure {
+  code: string
+  detail: string
+}
+
+export interface StandaloneChange {
+  version: string
+  ko: string
+  en: string
+}
+
+export interface StandaloneRelease {
+  state: 'notChecked' | 'latest' | 'update' | 'available' | 'noRelease' | 'unknown'
+  latestVersion: string | null
+  /** The archive's size in bytes. */
+  downloadSize: number | null
+  /** False when this app cannot run the published package. */
+  compatible: boolean
+  /** Newest first: what changed since the installed version, or the latest version's entry. */
+  changelog: StandaloneChange[]
+}
+
+export type LocalModelTools = 'yes' | 'no' | 'unknown'
+
+/** A model added to the built-in model. `missing`: its file is gone or changed. `server`: its own server, started by the first conversation that asks for it. */
+export interface LocalModelAdded {
+  kind: 'pinned' | 'found' | 'hub'
+  id: string
+  label: string
+  bytes: number
+  ctx: number
+  tools: LocalModelTools
+  source: string
+  missing: boolean
+  engine: 'llama' | 'mlx'
+  server: 'stopped' | 'starting' | 'running' | 'failed'
+  /** Why its server failed. */
+  failure: string | null
+}
+
+/** The built-in model (`localmodel_status`): what this computer can run, and where the download is. */
+export interface LocalModelStatus {
+  supported: boolean
+  /** Why this computer cannot run it. */
+  reason: string | null
+  ramBytes: number
+  freeDiskBytes: number | null
+  engine: { tag: string; license: string; installed: boolean }
+  /** The MLX engine (Ollama's server), on a Mac with Apple Silicon only: it runs Ollama's MLX models. */
+  mlxEngine: { tag: string; license: string; installed: boolean } | null
+  models: {
+    id: string
+    label: string
+    bytes: number
+    minRamBytes: number
+    license: string
+    page: string
+    fits: boolean
+    recommended: boolean
+  }[]
+  /** The default model: the first added. */
+  selected: LocalModelAdded | null
+  /** Every model added, the default first. Each runs on a server of its own, as many at once as RAM holds. */
+  added: LocalModelAdded[]
+  /** A download stopped part-way (kept across restarts), while none runs: `localModelDownload(id)` goes on from `received`. */
+  paused: { id: string; label: string; received: number; total: number; kind: 'pinned' | 'hub' } | null
+  phase:
+    | { state: 'unsupported' | 'absent' | 'ready' | 'starting' | 'running' }
+    | { state: 'downloading'; what: 'engine' | 'model'; received: number; total: number }
+    | { state: 'failed'; message: string }
+}
+
+/** A model file other tools keep on this computer (`localmodel_found`), used in place. */
+export interface LocalModelFoundEntry {
+  id: string
+  label: string
+  source: 'ollama' | 'lmstudio' | 'huggingface' | 'llamacpp' | 'picked'
+  bytes: number
+  usable: boolean
+  reason: null | 'not_gguf' | 'ollama_tensors' | 'projector' | 'adapter' | 'embedding' | 'split' | 'too_large' | 'no_template' | 'small_context'
+  ctx: number | null
+  quant: string | null
+  /** Which engine runs it: `llama` (GGUF) or `mlx` (an Ollama MLX model). */
+  engine: 'llama' | 'mlx'
+}
+export interface LocalModelFound {
+  scanned: boolean
+  entries: LocalModelFoundEntry[]
+}
+
+/** A recent chat model on Hugging Face that fits this computer (`localmodel_hub`). */
+export interface LocalModelHubEntry {
+  id: string
+  label: string
+  repo: string
+  publisher: string
+  bytes: number
+  license: string
+  page: string
+  updated: string
+  quant: string
+  toolsHint: boolean | null
+}
+export interface LocalModelHub {
+  fetchedAt: number | null
+  failure: string | null
+  skipped: number
+  entries: LocalModelHubEntry[]
+}

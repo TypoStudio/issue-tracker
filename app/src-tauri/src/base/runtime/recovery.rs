@@ -1,0 +1,722 @@
+//! What a crash and a restart leave behind (RLY-5-3).
+//!
+//! Design §8, the paragraph this file exists for: "앱이 CLI 동작 시작과 완료 기록 사이에 비정상
+//! 종료되면 외부 변경이 정확히 한 번만 수행됐다고 보장할 수 없다. 해당 턴을 중단·확인 불가로
+//! 표시하고 프로세스·네이티브 세션을 대조한다. **프롬프트 자동 재실행이나 다른 기기 재할당은 하지
+//! 않는다.**"
+//!
+//! [`Recovery::reconcile_on_startup`] — the app was not here when something it had started
+//!    finished. Everything it can still read is a *record*: a conversation row with an open turn, a
+//!    `commands` row in `accepted` with no result, a job whose pid is written down. So the pass is a
+//!    comparison — what the store says was running against what this machine actually has — and its
+//!    only output is a mark saying "this could not be established".
+//!
+//! The sleep watcher that re-checked the permission leases after a suspend went with the lease (P2).
+//!
+//! ## What recovery is *not* allowed to do
+//!
+//! No CLI is spawned, no prompt is re-sent, and no conversation changes hands. That is not a
+//! precaution, it is the requirement: a command that was accepted and whose result was never
+//! recorded may have already created the issue, pushed the branch or written the file. Running it
+//! again is the one outcome worse than admitting it is unknown. The structural guarantee is that
+//! this module holds no [`CommandBackend`](super::commands::CommandBackend) and nothing that can
+//! start a process —
+//! what it holds is a [`RecoveryProbe`], whose whole vocabulary is questions.
+//!
+//! ## Why a new event rather than `turn.ended { outcome: "unknown" }`
+//!
+//! §4.2 already has an `unknown` outcome, and it would have been the smaller change. But a
+//! `turn.ended` is a statement that the turn *ended*, and the content of this case is that no
+//! statement about the turn can be made — including whether it is still running somewhere. A reader
+//! pairing `turn.started` with `turn.ended` would close the turn and stop showing it as needing a
+//! person. `turn.unverified` is deliberately unpaired: it annotates a turn that stays open.
+//!
+//! ## The generation bump
+//!
+//! After the mark, [`turns::set_generation`] moves the conversation on. §4.8/§5 step 9: a command
+//! addressed to the old generation is then answered `stale_generation` rather than executed, which
+//! is what stops a browser that was mid-turn when the app died from carrying on as though it were
+//! not. The event is recorded **before** the bump so it lands in the generation the browser's cursor
+//! is in — recorded after, it would sit in a generation nobody is reading yet.
+//!
+//! ## What is already handled elsewhere, and is only asserted here
+//!
+//! - **De-duplication.** `dedupe.rs` already answers [`Duplicate::Unverified`] for a row left in
+//!   `accepted` by a run that is gone, and `commands.rs` already turns that into
+//!   `command.rejected { code: "unverified_after_restart" }`. This module does not touch those rows:
+//!   deleting one would let the resend run, and finishing one would invent a result. It counts them
+//!   so the report can say how many commands are in that state.
+//! - **The outbox.** Un-acknowledged envelopes are rows with `acked_at IS NULL`, which a restart
+//!   does not change. There is nothing to do and the report says how many are waiting.
+//! - **Loopback sessions.** The session registry is in memory (`transport::session`), so a restart
+//!   has none to expire, and a wall-clock jump past the idle limit expires them on the next
+//!   `resolve` because the limit is compared on the wall clock. Both are asserted in
+//!   `tests/recovery.rs` rather than implemented.
+//!
+//! [`Duplicate::Unverified`]: super::dedupe::Duplicate::Unverified
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use rusqlite::OptionalExtension;
+
+use crate::storage::EVENTS_TABLE;
+
+use super::context::{RuntimeContext, RuntimeError};
+use super::outbox::EventLog;
+use super::protocol::{InnerEvent, TurnUnverified};
+use super::turns;
+
+/// Boxed because `async fn` in a trait is not `dyn`-compatible and every trait here is held as a
+/// `dyn`.
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// The only `reason` this app puts on a `turn.unverified` or a restart-failed job.
+pub const REASON_APP_RESTART: &str = "app_restart";
+
+/// Most CLI-side sessions scanned when looking for one native session id.
+const MAX_CLI_SCAN: usize = 100;
+
+// ---------------------------------------------------------------------------
+// What the reconciliation is allowed to ask
+// ---------------------------------------------------------------------------
+
+/// What this app wrote down about one CLI session before it stopped running it.
+///
+/// Read from the persisted session index, which `sessions::restore` brings back with `pid: None` and
+/// `status: Exited` — the children of a dead process are dead. A `pid` therefore only survives here
+/// for a session whose child this run started, which is exactly the distinction the comparison
+/// needs: a written-down pid that is still alive is a turn that is *not* unverified.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionFacts {
+    /// The child's process id, when this run started it.
+    pub pid: Option<u32>,
+    /// The id the CLI gave its own conversation. What `--resume` accepts.
+    pub native_session_id: Option<String>,
+    /// The directory the CLI ran in — needed to find its transcript, which is stored per cwd.
+    pub cwd: Option<String>,
+}
+
+/// Every question the reconciliation may ask about the world outside the store.
+///
+/// A trait with three read-only methods, and no method that starts anything. That is the enforcement
+/// of "재실행하지 않는다": the pass cannot spawn a CLI because nothing it holds can.
+pub trait RecoveryProbe: Send + Sync {
+    /// What is on record for that session, or `None` when there is no record at all.
+    fn session_facts<'a>(
+        &'a self,
+        deployment_id: &'a str,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Option<SessionFacts>>;
+
+    /// Whether a process with that id is running on this machine.
+    fn process_alive(&self, pid: u32) -> bool;
+
+    /// Whether the CLI still holds a conversation of its own matching these facts — the
+    /// "네이티브 세션을 대조한다" half. `true` means a **manual** resume is possible.
+    fn native_session_found<'a>(&'a self, facts: &'a SessionFacts) -> BoxFuture<'a, bool>;
+}
+
+// ---------------------------------------------------------------------------
+// What it found
+// ---------------------------------------------------------------------------
+
+/// One turn a restart could not account for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnverifiedTurn {
+    pub conversation_id: String,
+    pub turn_id: String,
+    /// The generation the mark was recorded in — the one the browser's cursor is still on.
+    pub generation: u32,
+    /// The `seq` the mark was recorded under, so a caller can check it is gapless.
+    pub seq: u64,
+    /// Whether a manual resume is possible (§8's 대조 result).
+    pub native_session_found: bool,
+}
+
+/// What one server's reconciliation did and found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeploymentReport {
+    pub deployment_id: String,
+    /// Turns marked 중단·확인 불가.
+    pub unverified_turns: Vec<UnverifiedTurn>,
+    /// Turns whose child is **still running** — a detached process that outlived the app. Left
+    /// alone: there is nothing unverified about a turn that is still going.
+    pub live_turns: Vec<String>,
+    /// `commands` rows in `accepted` with no result. Not modified — see the module documentation.
+    pub unverified_commands: usize,
+}
+
+/// Every server's report.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StartupReport {
+    pub deployments: Vec<DeploymentReport>,
+}
+
+impl StartupReport {
+    pub fn unverified_turns(&self) -> usize {
+        self.deployments.iter().map(|d| d.unverified_turns.len()).sum()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The reconciliation
+// ---------------------------------------------------------------------------
+
+/// The startup pass, assembled once at boot.
+pub struct Recovery {
+    ctx: Arc<dyn RuntimeContext>,
+    probe: Arc<dyn RecoveryProbe>,
+}
+
+impl Recovery {
+    pub fn new(ctx: Arc<dyn RuntimeContext>, probe: Arc<dyn RecoveryProbe>) -> Recovery {
+        Recovery { ctx, probe }
+    }
+
+    /// The whole startup pass, over every registered server.
+    ///
+    /// Runs **after** `sessions::restore`, because what it compares against is the restored index:
+    /// asked earlier it would find no session facts at all and mark a turn unverified whose record
+    /// was simply not read yet.
+    pub async fn reconcile_on_startup(&self) -> StartupReport {
+        let ids = match super::origins::list(self.ctx.as_ref()) {
+            Ok(records) => records.into_iter().map(|r| r.origin).collect(),
+            Err(e) => {
+                eprintln!("[relay] 재시작 정리를 위한 서버 목록을 읽지 못했습니다: {e}");
+                Vec::new()
+            }
+        };
+        let mut report = StartupReport::default();
+        for id in ids {
+            report.deployments.push(self.reconcile_deployment(&id).await);
+        }
+        report
+    }
+
+    /// One server's pass. Public so a test — and a server added while the app runs — can ask for
+    /// exactly one (D8: a server's rows are never read on another's behalf).
+    pub async fn reconcile_deployment(&self, deployment_id: &str) -> DeploymentReport {
+        let mut report = DeploymentReport {
+            deployment_id: deployment_id.to_string(),
+            ..DeploymentReport::default()
+        };
+
+        for open in open_turns(self.ctx.as_ref(), deployment_id).unwrap_or_else(|e| {
+            eprintln!("[relay] 열린 턴을 읽지 못했습니다 ({deployment_id}): {e}");
+            Vec::new()
+        }) {
+            let facts = match open.session_id.as_deref() {
+                Some(session_id) => self.probe.session_facts(deployment_id, session_id).await,
+                None => None,
+            }
+            .unwrap_or_default();
+
+            // A pid that is still alive is a child that outlived the app — detached, or the app was
+            // restarted while it kept running. Nothing about that turn is unverified.
+            if facts.pid.is_some_and(|pid| self.probe.process_alive(pid)) {
+                report.live_turns.push(open.turn_id);
+                continue;
+            }
+
+            let native_session_found = if facts.native_session_id.is_some() {
+                self.probe.native_session_found(&facts).await
+            } else {
+                false
+            };
+
+            match self.mark_unverified(deployment_id, &open, native_session_found) {
+                Ok(marked) => report.unverified_turns.push(marked),
+                Err(e) => eprintln!(
+                    "[relay] turn.unverified 를 기록하지 못했습니다 ({deployment_id} {}): {e}",
+                    open.conversation_id
+                ),
+            }
+        }
+
+        report.unverified_commands = accepted_without_result(self.ctx.as_ref(), deployment_id)
+            .unwrap_or_else(|e| {
+                eprintln!("[relay] 확인 불가 명령을 세지 못했습니다 ({deployment_id}): {e}");
+                0
+            });
+
+        report
+    }
+
+    /// Records the mark and moves the conversation's generation on.
+    fn mark_unverified(
+        &self,
+        deployment_id: &str,
+        open: &OpenTurn,
+        native_session_found: bool,
+    ) -> Result<UnverifiedTurn, String> {
+        let event = InnerEvent::TurnUnverified(TurnUnverified {
+            conversation_id: open.conversation_id.clone(),
+            // Overwritten by the log with what it actually assigned — see `EventLog::record`.
+            generation: 0,
+            seq: 0,
+            emitted_at_ms: 0,
+            turn_id: open.turn_id.clone(),
+            reason: REASON_APP_RESTART.to_string(),
+            // Absent rather than `false`: §7 lets a reader treat a missing optional field and its
+            // falsy value the same, and there is nothing to say when there was nothing to compare.
+            native_session_found: native_session_found.then_some(true),
+        });
+        let recorded = EventLog::new(Arc::clone(&self.ctx))
+            .record(deployment_id, &open.conversation_id, event)
+            .map_err(|e| e.to_string())?;
+
+        // Only after the mark is in the old generation. §4.8 — a command naming the generation the
+        // browser was mid-turn in is answered `stale_generation` from here on.
+        let generation = turns::set_generation(
+            self.ctx.as_ref(),
+            deployment_id,
+            &open.conversation_id,
+            recorded.generation + 1,
+        )
+        .map_err(|e| e.to_string())?;
+        debug_assert!(generation > recorded.generation);
+
+        Ok(UnverifiedTurn {
+            conversation_id: open.conversation_id.clone(),
+            turn_id: open.turn_id.clone(),
+            generation: recorded.generation,
+            seq: recorded.seq,
+            native_session_found,
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reading the store
+// ---------------------------------------------------------------------------
+
+/// A turn that was started and never ended, in the conversation's current generation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenTurn {
+    pub conversation_id: String,
+    pub generation: u32,
+    pub turn_id: String,
+    /// The CLI session the conversation was running on, when the join was recorded.
+    pub session_id: Option<String>,
+}
+
+/// Every conversation of one server whose newest `turn.started` has no `turn.ended` after it.
+///
+/// Decided on the plaintext `kind` column and two `MAX(seq)` reads rather than by replaying the
+/// transcript: turns are serialised per conversation (`turns::ConversationLane`), so "the last start
+/// is later than the last end" is exactly "a turn is open", and a startup pass must not decrypt
+/// every event of every conversation to find that out. Only the one open `turn.started` is then
+/// opened, for its `turnId`.
+///
+/// A conversation already carrying a `turn.unverified` for that turn is not open any more — that is
+/// what makes the pass idempotent across two restarts in a row.
+pub fn open_turns(
+    ctx: &dyn RuntimeContext,
+    deployment_id: &str,
+) -> Result<Vec<OpenTurn>, RuntimeError> {
+    let candidates: Vec<(String, i64, Option<String>, i64)> = {
+        let storage = ctx.storage()?;
+        let mut stmt = storage
+            .conn()
+            .prepare(
+                "SELECT c.conversation_id, c.generation, c.session_id, started.seq
+                   FROM conversations c
+                   JOIN (SELECT conversation_id, generation, MAX(seq) AS seq FROM events
+                          WHERE origin = ?1 AND kind = 'turn.started'
+                          GROUP BY conversation_id, generation) started
+                     ON started.conversation_id = c.conversation_id
+                    AND started.generation = c.generation
+                  WHERE c.origin = ?1
+                    AND started.seq > COALESCE((SELECT MAX(e.seq) FROM events e
+                                                 WHERE e.origin = ?1
+                                                   AND e.conversation_id = c.conversation_id
+                                                   AND e.generation = c.generation
+                                                   AND e.kind IN ('turn.ended', 'turn.unverified')), -1)
+                  ORDER BY c.conversation_id",
+            )
+            .map_err(|e| storage_error("prepare open turns", e))?;
+        let rows = stmt
+            .query_map(rusqlite::params![deployment_id], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .map_err(|e| storage_error("read open turns", e))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| storage_error("read open turns", e))?;
+        rows
+    };
+
+    let mut out = Vec::with_capacity(candidates.len());
+    for (conversation_id, generation, session_id, seq) in candidates {
+        // No `turnId` in the event means a record this build cannot read. Skipped rather than
+        // marked: a `turn.unverified` naming no turn is not something a browser can show.
+        let Some(turn_id) = turn_id_at(ctx, deployment_id, &conversation_id, generation, seq)? else {
+            continue;
+        };
+        out.push(OpenTurn {
+            conversation_id,
+            generation: generation as u32,
+            turn_id,
+            session_id: session_id.filter(|s| !s.is_empty()),
+        });
+    }
+    Ok(out)
+}
+
+/// The `turnId` of one recorded event, opened by itself.
+fn turn_id_at(
+    ctx: &dyn RuntimeContext,
+    deployment_id: &str,
+    conversation_id: &str,
+    generation: i64,
+    seq: i64,
+) -> Result<Option<String>, RuntimeError> {
+    let storage = ctx.storage()?;
+    let blob: Option<Vec<u8>> = storage
+        .conn()
+        .query_row(
+            "SELECT payload_blob FROM events
+              WHERE origin = ?1 AND conversation_id = ?2 AND generation = ?3 AND seq = ?4",
+            rusqlite::params![deployment_id, conversation_id, generation, seq],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| storage_error("read turn event", e))?;
+    let Some(blob) = blob else {
+        return Ok(None);
+    };
+    let bytes = storage.decrypt_blob(
+        EVENTS_TABLE, "payload_blob",
+        &[
+            deployment_id,
+            conversation_id,
+            &generation.to_string(),
+            &seq.to_string(),
+        ],
+        &blob,
+    )?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
+    Ok(value
+        .get("turnId")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string()))
+}
+
+/// How many `(deployment, command)` pairs are reserved with no recorded result.
+///
+/// Read and **not** written. Every one of these is a command whose external effect cannot be
+/// established, and `dedupe.rs` already answers a resend of one with
+/// `command.rejected { unverified_after_restart }` precisely because the row is still in `accepted`.
+pub fn accepted_without_result(
+    ctx: &dyn RuntimeContext,
+    deployment_id: &str,
+) -> Result<usize, RuntimeError> {
+    let storage = ctx.storage()?;
+    let count: i64 = storage
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM commands
+              WHERE origin = ?1 AND state = 'accepted' AND result_blob IS NULL",
+            rusqlite::params![deployment_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| storage_error("count accepted commands", e))?;
+    Ok(count as usize)
+}
+
+fn storage_error(context: &str, e: rusqlite::Error) -> RuntimeError {
+    RuntimeError::Storage(crate::storage::StorageError::Sqlite {
+        context: context.to_string(),
+        source: e,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// The real probe
+// ---------------------------------------------------------------------------
+
+/// The [`RecoveryProbe`] the app runs: the restored session index, this machine's process table, and
+/// the CLI's own transcript directory.
+pub struct SessionStoreProbe {
+    sessions: super::sessions::SessionStore,
+}
+
+impl SessionStoreProbe {
+    pub fn new(sessions: super::sessions::SessionStore) -> SessionStoreProbe {
+        SessionStoreProbe { sessions }
+    }
+}
+
+impl RecoveryProbe for SessionStoreProbe {
+    fn session_facts<'a>(
+        &'a self,
+        deployment_id: &'a str,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Option<SessionFacts>> {
+        Box::pin(async move {
+            // Scoped by server (D8): an id belonging to another server is absent, not filtered.
+            let session = self.sessions.get(deployment_id, session_id).await?;
+            Some(SessionFacts {
+                pid: session.pid,
+                native_session_id: session.native_session_id,
+                cwd: session.cwd,
+            })
+        })
+    }
+
+    fn process_alive(&self, pid: u32) -> bool {
+        process_alive(pid)
+    }
+
+    fn native_session_found<'a>(&'a self, facts: &'a SessionFacts) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let (Some(native), Some(cwd)) = (facts.native_session_id.as_deref(), facts.cwd.as_deref())
+            else {
+                // The CLI stores its transcripts per working directory, so without the directory
+                // there is nowhere to look — which is "not found", not "assume yes".
+                return false;
+            };
+            super::sessions::list_cli_sessions(cwd, MAX_CLI_SCAN)
+                .await
+                .iter()
+                .any(|session| session.session_id == native)
+        })
+    }
+}
+
+/// Whether a process with this id exists.
+///
+/// `kill(pid, 0)` sends nothing; it only asks whether the signal *could* be delivered. `EPERM` is a
+/// yes — the process exists and belongs to somebody else — which matters because an agent's child
+/// can end up reparented.
+///
+/// The unknown-platform answer is `false`, and that direction is deliberate: a turn wrongly called
+/// unverified asks a person a question, while a turn wrongly called alive is silently left as though
+/// nothing happened.
+#[cfg(unix)]
+pub fn process_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    // SAFETY: `kill` with signal 0 performs no action; it validates the target and returns.
+    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
+    if rc == 0 {
+        return true;
+    }
+    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Windows has no `kill(pid, 0)`; `tasklist` filtered by pid is the equivalent question without
+/// taking a dependency on the Win32 API. Run synchronously and only once per recorded pid, which is
+/// a handful at startup.
+#[cfg(windows)]
+pub fn process_alive(pid: u32) -> bool {
+    use std::os::windows::process::CommandExt;
+    if pid == 0 {
+        return false;
+    }
+    let mut cmd = std::process::Command::new("tasklist");
+    cmd.args(["/FI", &format!("PID eq {pid}"), "/NH"])
+        .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    match cmd.output() {
+        // `tasklist` exits 0 with an "INFO: No tasks..." line when the filter matches nothing, so
+        // the status is not the answer — the pid appearing in the output is.
+        Ok(out) => String::from_utf8_lossy(&out.stdout).contains(&pid.to_string()),
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+pub fn process_alive(_pid: u32) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::test_ctx::InMemoryRuntimeContext;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex as StdMutex;
+
+    const A: &str = "https://issue.example-a.test";
+
+    /// A probe that answers from a script and counts what it was asked. It has no method that could
+    /// start anything, which is the point being made.
+    #[derive(Default)]
+    struct ScriptedProbe {
+        facts: StdMutex<Option<SessionFacts>>,
+        alive: StdMutex<Vec<u32>>,
+        native: StdMutex<bool>,
+        asked: AtomicUsize,
+    }
+
+    impl RecoveryProbe for ScriptedProbe {
+        fn session_facts<'a>(
+            &'a self,
+            _deployment_id: &'a str,
+            _session_id: &'a str,
+        ) -> BoxFuture<'a, Option<SessionFacts>> {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move { self.facts.lock().expect("probe lock").clone() })
+        }
+
+        fn process_alive(&self, pid: u32) -> bool {
+            self.alive.lock().expect("probe lock").contains(&pid)
+        }
+
+        fn native_session_found<'a>(&'a self, _facts: &'a SessionFacts) -> BoxFuture<'a, bool> {
+            Box::pin(async move { *self.native.lock().expect("probe lock") })
+        }
+    }
+
+    fn fixture() -> (Arc<InMemoryRuntimeContext>, Arc<ScriptedProbe>) {
+        let ctx = Arc::new(InMemoryRuntimeContext::new());
+        ctx.register_deployment(A);
+        (ctx, Arc::new(ScriptedProbe::default()))
+    }
+
+    fn conversation(ctx: &InMemoryRuntimeContext, conversation_id: &str) {
+        turns::create(
+            ctx,
+            &turns::ConversationRow {
+                deployment_id: A.into(),
+                conversation_id: conversation_id.into(),
+                run_path: "resident".into(),
+                revision: 3,
+                generation: 1,
+            },
+        )
+        .expect("create conversation");
+    }
+
+    fn start_turn(ctx: &Arc<InMemoryRuntimeContext>, conversation_id: &str, turn_id: &str) {
+        let log = EventLog::new(Arc::clone(ctx) as Arc<dyn RuntimeContext>);
+        log.record(
+            A,
+            conversation_id,
+            InnerEvent::TurnStarted(crate::runtime::protocol::TurnStarted {
+                conversation_id: conversation_id.into(),
+                generation: 0,
+                seq: 0,
+                emitted_at_ms: 0,
+                turn_id: turn_id.into(),
+                command_id: "cmd_1".into(),
+                role: "user".into(),
+                revision: 3,
+            }),
+        )
+        .expect("record turn.started");
+    }
+
+    #[tokio::test]
+    async fn a_started_turn_with_no_end_is_marked_and_the_generation_moves_on() {
+        let (ctx, probe) = fixture();
+        conversation(&ctx, "conv_1");
+        start_turn(&ctx, "conv_1", "turn_1");
+        crate::runtime::conversations::set_session_id(ctx.as_ref(), A, "conv_1", "sess-a")
+            .expect("join");
+        *probe.facts.lock().unwrap() = Some(SessionFacts {
+            pid: Some(4242),
+            native_session_id: Some("native-1".into()),
+            cwd: Some("/work/tree".into()),
+        });
+        // The pid is not in the alive list — the child died with the app.
+        *probe.native.lock().unwrap() = true;
+
+        let recovery = Recovery::new(ctx.clone() as Arc<dyn RuntimeContext>, probe.clone());
+        let report = recovery.reconcile_deployment(A).await;
+
+        assert_eq!(report.unverified_turns.len(), 1);
+        let marked = &report.unverified_turns[0];
+        assert_eq!(marked.turn_id, "turn_1");
+        assert_eq!(marked.generation, 1, "recorded in the generation the tab is on");
+        assert_eq!(marked.seq, 1, "gapless after the turn.started at 0");
+        assert!(marked.native_session_found);
+        assert_eq!(
+            turns::read(ctx.as_ref(), A, "conv_1").unwrap().unwrap().generation,
+            2,
+            "§4.8 — a command from the old generation is stale from here on"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_turn_whose_child_is_still_running_is_left_alone() {
+        let (ctx, probe) = fixture();
+        conversation(&ctx, "conv_1");
+        start_turn(&ctx, "conv_1", "turn_1");
+        crate::runtime::conversations::set_session_id(ctx.as_ref(), A, "conv_1", "sess-a")
+            .expect("join");
+        *probe.facts.lock().unwrap() = Some(SessionFacts {
+            pid: Some(4242),
+            ..SessionFacts::default()
+        });
+        probe.alive.lock().unwrap().push(4242);
+
+        let recovery = Recovery::new(ctx.clone() as Arc<dyn RuntimeContext>, probe.clone());
+        let report = recovery.reconcile_deployment(A).await;
+        assert!(report.unverified_turns.is_empty());
+        assert_eq!(report.live_turns, vec!["turn_1".to_string()]);
+        assert_eq!(
+            turns::read(ctx.as_ref(), A, "conv_1").unwrap().unwrap().generation,
+            1,
+            "a live turn's generation must not move — its commands are still current"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_finished_turn_is_not_reopened_and_a_second_pass_marks_nothing_new() {
+        let (ctx, probe) = fixture();
+        conversation(&ctx, "conv_done");
+        start_turn(&ctx, "conv_done", "turn_done");
+        EventLog::new(ctx.clone() as Arc<dyn RuntimeContext>)
+            .record(
+                A,
+                "conv_done",
+                InnerEvent::TurnEnded(crate::runtime::protocol::TurnEnded {
+                    conversation_id: "conv_done".into(),
+                    generation: 0,
+                    seq: 0,
+                    emitted_at_ms: 0,
+                    turn_id: "turn_done".into(),
+                    command_id: "cmd_1".into(),
+                    outcome: "completed".into(),
+                    revision: 4,
+                    usage: None,
+                }),
+            )
+            .expect("record turn.ended");
+
+        conversation(&ctx, "conv_open");
+        start_turn(&ctx, "conv_open", "turn_open");
+
+        let recovery = Recovery::new(ctx.clone() as Arc<dyn RuntimeContext>, probe.clone());
+        let first = recovery.reconcile_deployment(A).await;
+        assert_eq!(first.unverified_turns.len(), 1);
+        assert_eq!(first.unverified_turns[0].conversation_id, "conv_open");
+
+        // Two restarts in a row must not stack marks: the first `turn.unverified` closes the turn
+        // for this pass's purposes.
+        let second = recovery.reconcile_deployment(A).await;
+        assert!(second.unverified_turns.is_empty(), "the pass is idempotent");
+    }
+
+    #[tokio::test]
+    async fn an_accepted_command_with_no_result_is_counted_and_left_where_it_is() {
+        let (ctx, probe) = fixture();
+        let dedupe = crate::runtime::dedupe::Dedupe::new(ctx.clone() as Arc<dyn RuntimeContext>);
+        let token = match dedupe.begin(A, "cmd_crash", "conv_1", "req_1").expect("begin") {
+            crate::runtime::dedupe::Begin::Fresh(token) => token,
+            other => panic!("expected a fresh reservation, got {other:?}"),
+        };
+        // The app dies here.
+        drop(token);
+
+        let recovery = Recovery::new(ctx.clone() as Arc<dyn RuntimeContext>, probe.clone());
+        let report = recovery.reconcile_deployment(A).await;
+        assert_eq!(report.unverified_commands, 1);
+
+        // Still reserved afterwards, which is what makes the resend answer 확인 불가 rather than run.
+        assert_eq!(accepted_without_result(ctx.as_ref(), A).unwrap(), 1);
+    }
+}

@@ -1,0 +1,156 @@
+/*
+ * Issue Tracker — Midnight Theme (데모 플러그인)
+ *
+ * default.css 와 동일한 토큰 셋을 정의한다.
+ * Brand 를 청록(teal) 계열로, 사이드바를 더 짙은 인디고로 바꾼 변형.
+ */
+
+:root {
+  /* ── Brand (Teal) ── */
+  --primary-50:  #e6fbf6;
+  --primary-100: #c4f2e6;
+  --primary-200: #9be7d2;
+  --primary-300: #5fd6b5;
+  --primary-400: #2ec299;
+  --primary-500: #14a37e;
+  --primary-600: #0e8466;
+  --primary-700: #0c6b54;
+  --primary-800: #0a5544;
+  --primary-900: #0a4438;
+  --primary-950: #062b24;
+  --primary-rgb: 20, 163, 126;
+  --brand-gradient: linear-gradient(135deg, var(--primary-400), var(--primary-700));
+  --on-primary: #fff; /* text/icons on a primary-filled surface */
+
+  /* ── Neutrals (cooler) ── */
+  --neutral-0:   #ffffff;
+  --neutral-25:  #f7f9fc;
+  --neutral-50:  #eef2f8;
+  --neutral-100: #dfe5ee;
+  --neutral-200: #c2cbd9;
+  --neutral-300: #9ea7b8;
+  --neutral-400: #7a8398;
+  --neutral-500: #5e6678;
+  --neutral-600: #4a5060;
+  --neutral-700: #383d4b;
+  --neutral-800: #2a2e3a;
+  --neutral-900: #1d2029;
+  --neutral-950: #10131a;
+
+  /* ── Semantic (kept) ── */
+  --success-light: #e8f7ed;
+  --success-base:  #22a352;
+  --success-dark:  #1a7d3f;
+  --warning-light: #fff5e0;
+  --warning-base:  #f5a623;
+  --warning-dark:  #9b6408;
+  --danger-light:  #fde8e8;
+  --danger-base:   #e53535;
+  --danger-dark:   #b42525;
+  --info-light:    #e5f2ff;
+  --info-base:     #2d8cf0;
+  --info-dark:     #1a6cc4;
+  --purple-light:  #f0e8ff;
+  --purple-base:   #7c4dff;
+  --purple-dark:   #5a35b8;
+
+  /* ── Spacing / Radius / Shadow / Motion / Type ── (default 와 동일) */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px;  --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px;  --space-10: 40px;
+  --space-12: 48px; --space-16: 64px;
+
+  --radius-sm: 3px; --radius-md: 6px; --radius-lg: 8px;
+  --radius-xl: 12px; --radius-2xl: 16px; --radius-full: 9999px;
+
+  --shadow-xs: 0 1px 2px rgba(16, 19, 26, 0.06);
+  --shadow-sm: 0 1px 3px rgba(16, 19, 26, 0.10), 0 1px 2px rgba(16, 19, 26, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(16, 19, 26, 0.10), 0 2px 4px -2px rgba(16, 19, 26, 0.05);
+  --shadow-xl: 0 20px 25px -5px rgba(16, 19, 26, 0.14), 0 8px 10px -6px rgba(16, 19, 26, 0.06);
+
+  --ease-default: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+
+  --font-display: 'Outfit', 'Pretendard', -apple-system, sans-serif;
+  --font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Menlo', monospace;
+  --text-xxxs: 0.5rem; --text-xxs: 0.625rem; --text-xs: 0.75rem;  --text-sm: 0.8125rem; --text-base: 0.875rem;
+  --text-md: 1rem;     --text-lg: 1.125rem;  --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 1.75rem; --text-4xl: 2.25rem; --text-5xl: 3.5rem;
+
+  --sidebar-w: 260px;
+  --header-h: 88px;
+
+  /* ── Surfaces ── */
+  --bg-canvas:
+    radial-gradient(circle at top left, rgba(var(--primary-rgb), 0.10), transparent 30%),
+    linear-gradient(180deg, #f4f7fc 0%, #e6ecf6 100%);
+  --bg-sidebar:
+    radial-gradient(circle at top, rgba(var(--primary-rgb), 0.30), transparent 32%),
+    linear-gradient(180deg, #0c1220 0%, #131a2c 100%);
+
+  /* ── Sidebar ── */
+  --sidebar-text-primary: #ffffff;
+  --sidebar-text-body: rgba(255, 255, 255, 0.82);
+  --sidebar-text-muted: var(--neutral-400);
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --sidebar-border: rgba(255, 255, 255, 0.05);
+  --sidebar-border-strong: rgba(255, 255, 255, 0.08);
+  --sidebar-search-bg: rgba(255, 255, 255, 0.03);
+  --sidebar-search-bg-focus: rgba(255, 255, 255, 0.07);
+
+  --overlay-modal: rgba(0, 0, 0, 0.5);
+  --overlay-strong: rgba(0, 0, 0, 0.6);
+  --overlay-image: rgba(0, 0, 0, 0.88);
+
+  --focus-ring: 0 0 0 3px var(--primary-50);
+  --progress-bar-track: rgba(var(--primary-rgb), 0.12);
+  --progress-bar-glow: 0 1px 4px rgba(var(--primary-rgb), 0.25);
+  --progress-bar-fill: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--primary-500) 40%,
+    var(--primary-600) 60%,
+    transparent 100%
+  );
+}
+
+[data-theme="dark"] {
+  --primary-50:  rgba(var(--primary-rgb), 0.12);
+  --primary-100: rgba(var(--primary-rgb), 0.18);
+  --primary-200: rgba(var(--primary-rgb), 0.24);
+  --primary-500: #5fd6b5;
+  --primary-600: #2ec299;
+  --primary-700: #14a37e;
+
+  --neutral-0:   #10131a;
+  --neutral-25:  #161a23;
+  --neutral-50:  #1c2030;
+  --neutral-100: #262b3c;
+  --neutral-200: #343a4f;
+  --neutral-300: #454d65;
+  --neutral-400: #6a748a;
+  --neutral-500: #8490a5;
+  --neutral-600: #a8b1c2;
+  --neutral-700: #c8ceda;
+  --neutral-800: #e3e7ee;
+  --neutral-900: #f1f3f7;
+  --neutral-950: #ffffff;
+
+  --success-light: rgba(34, 163, 82, 0.15);
+  --success-dark:  #6ee7a0;
+  --warning-light: rgba(245, 166, 35, 0.15);
+  --warning-dark:  #fcd07e;
+  --danger-light:  rgba(229, 53, 53, 0.15);
+  --danger-dark:   #f87171;
+  --info-light:    rgba(45, 140, 240, 0.15);
+  --info-dark:     #7cb8f7;
+  --purple-light:  rgba(124, 77, 255, 0.15);
+  --purple-dark:   #b49aff;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.35), 0 2px 4px -2px rgba(0, 0, 0, 0.22);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(0, 0, 0, 0.25);
+
+  --bg-canvas: linear-gradient(180deg, #07090f 0%, #0c111c 100%);
+}

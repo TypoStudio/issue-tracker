@@ -1,0 +1,188 @@
+/*
+ * Issue Tracker — Default Theme
+ *
+ * 외부 CSS 플러그인 형식.
+ * 모든 토큰은 :root 또는 [data-theme="dark"] 에 정의되어야 한다.
+ * 테마를 교체하려면 이 파일과 동일한 토큰 셋을 가진 CSS 를 /public/themes/ 에 두고
+ * Settings > 테마 에서 선택한다 (또는 외부 URL 등록).
+ */
+
+:root {
+  /* ── Brand ── */
+  --primary-50:  #eef4ff;
+  --primary-100: #d9e6ff;
+  --primary-200: #bcd4ff;
+  --primary-300: #8ebbff;
+  --primary-400: #5996ff;
+  --primary-500: #336dfc;
+  --primary-600: #1b4af1;
+  --primary-700: #1437de;
+  --primary-800: #172db4;
+  --primary-900: #192b8e;
+  --primary-950: #141d56;
+  --primary-rgb: 51, 109, 252;
+  --brand-gradient: linear-gradient(135deg, var(--primary-400), var(--primary-700));
+  --on-primary: #fff; /* text/icons on a primary-filled surface */
+
+  /* ── Neutrals ── */
+  --neutral-0:   #ffffff;
+  --neutral-25:  #f8f9fb;
+  --neutral-50:  #f1f3f7;
+  --neutral-100: #e3e7ee;
+  --neutral-200: #c8ceda;
+  --neutral-300: #a8b1c2;
+  --neutral-400: #8490a5;
+  --neutral-500: #6a748a;
+  --neutral-600: #555d70;
+  --neutral-700: #464c5b;
+  --neutral-800: #3b404d;
+  --neutral-900: #2a2e38;
+  --neutral-950: #1a1d24;
+
+  /* ── Semantic ── */
+  --success-light: #e8f7ed;
+  --success-base:  #22a352;
+  --success-dark:  #1a7d3f;
+  --warning-light: #fff5e0;
+  --warning-base:  #f5a623;
+  --warning-dark:  #9b6408;
+  --danger-light:  #fde8e8;
+  --danger-base:   #e53535;
+  --danger-dark:   #b42525;
+  --info-light:    #e5f2ff;
+  --info-base:     #2d8cf0;
+  --info-dark:     #1a6cc4;
+  --purple-light:  #f0e8ff;
+  --purple-base:   #7c4dff;
+  --purple-dark:   #5a35b8;
+
+  /* ── Spacing ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ── Radius ── */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+
+  /* ── Shadow ── */
+  --shadow-xs: 0 1px 2px rgba(26, 29, 36, 0.05);
+  --shadow-sm: 0 1px 3px rgba(26, 29, 36, 0.08), 0 1px 2px rgba(26, 29, 36, 0.04);
+  --shadow-md: 0 4px 6px -1px rgba(26, 29, 36, 0.08), 0 2px 4px -2px rgba(26, 29, 36, 0.04);
+  --shadow-xl: 0 20px 25px -5px rgba(26, 29, 36, 0.1), 0 8px 10px -6px rgba(26, 29, 36, 0.04);
+
+  /* ── Motion ── */
+  --ease-default: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+
+  /* ── Type ── */
+  --font-display: 'Outfit', 'Pretendard', -apple-system, sans-serif;
+  --font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Menlo', monospace;
+  --text-xxxs: 0.5rem;
+  --text-xxs: 0.625rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.75rem;
+  --text-4xl: 2.25rem;
+  --text-5xl: 3.5rem;
+
+  /* ── Layout ── */
+  --sidebar-w: 260px;
+  --header-h: 88px;
+
+  /* ── Surfaces ── */
+  --bg-canvas:
+    radial-gradient(circle at top left, rgba(var(--primary-rgb), 0.12), transparent 24%),
+    linear-gradient(180deg, #f8f9fb 0%, #eef2f8 100%);
+  --bg-sidebar:
+    radial-gradient(circle at top, rgba(var(--primary-rgb), 0.24), transparent 30%),
+    linear-gradient(180deg, #1a1d24 0%, #212735 100%);
+
+  /* ── Sidebar (dark in both modes by default) ── */
+  --sidebar-text-primary: #ffffff;
+  --sidebar-text-body: rgba(255, 255, 255, 0.78);
+  --sidebar-text-muted: rgba(255, 255, 255, 0.5);
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.08);
+  --sidebar-border: rgba(255, 255, 255, 0.06);
+  --sidebar-border-strong: rgba(255, 255, 255, 0.08);
+  --sidebar-search-bg: rgba(255, 255, 255, 0.04);
+  --sidebar-search-bg-focus: rgba(255, 255, 255, 0.08);
+
+  /* ── Overlays ── */
+  --overlay-modal: rgba(0, 0, 0, 0.4);
+  --overlay-strong: rgba(0, 0, 0, 0.55);
+  --overlay-image: rgba(0, 0, 0, 0.85);
+
+  /* ── Focus / Progress ── */
+  --focus-ring: 0 0 0 3px var(--primary-50);
+  --progress-bar-track: rgba(var(--primary-rgb), 0.12);
+  --progress-bar-glow: 0 1px 4px rgba(var(--primary-rgb), 0.25);
+  --progress-bar-fill: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--primary-500) 40%,
+    var(--primary-600) 60%,
+    transparent 100%
+  );
+}
+
+/* ── Dark Theme ── */
+[data-theme="dark"] {
+  --primary-50:  rgba(var(--primary-rgb), 0.12);
+  --primary-100: rgba(var(--primary-rgb), 0.18);
+  --primary-200: rgba(var(--primary-rgb), 0.24);
+  --primary-500: #8ebbff;
+  --primary-600: #5996ff;
+  --primary-700: #336dfc;
+  --bar-primary: var(--primary-600);
+
+  --neutral-0:   #1a1d24;
+  --neutral-25:  #1e2230;
+  --neutral-50:  #232836;
+  --neutral-100: #2d3344;
+  --neutral-200: #3a4155;
+  --neutral-300: #4a5268;
+  --neutral-400: #6a748a;
+  --neutral-500: #8490a5;
+  --neutral-600: #a8b1c2;
+  --neutral-700: #c8ceda;
+  --neutral-800: #e3e7ee;
+  --neutral-900: #f1f3f7;
+  --neutral-950: #ffffff;
+
+  --success-light: rgba(34, 163, 82, 0.15);
+  --success-dark:  #6ee7a0;
+  --warning-light: rgba(245, 166, 35, 0.15);
+  --warning-dark:  #fcd07e;
+  --danger-light:  rgba(229, 53, 53, 0.15);
+  --danger-dark:   #f87171;
+  --info-light:    rgba(45, 140, 240, 0.15);
+  --info-dark:     #7cb8f7;
+  --purple-light:  rgba(124, 77, 255, 0.15);
+  --purple-dark:   #b49aff;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
+
+  --bg-canvas: linear-gradient(180deg, #12151c 0%, #181c28 100%);
+}

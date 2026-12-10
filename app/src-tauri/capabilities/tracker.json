@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tracker",
+  "description": "The app's own feature window — `tracker` (feature::AppFeature::is_window holds the `tracker-*` pattern to the labels the app makes, and it makes none beyond the first). Nothing opens it: the app launches into its server windows (brand.json \"launch\": \"servers\") and the feature is out of the menus. It has no command of its own (tracker::command_names::COMMANDS is empty) and only says it started (UI_BOOT). No agent connection, no small chat window, no app navigation, no link opening, no events, no window control. Local pages only, no core or plugin permission. A test holds this list to exactly those groups.",
+  "windows": [
+    "tracker",
+    "tracker-*"
+  ],
+  "permissions": [
+    "allow-ui-booted"
+  ]
+}

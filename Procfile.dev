@@ -1,0 +1,3 @@
+api: cd api && yarn dev
+web: cd web && yarn dev
+#desktop: cd desktop && yarn dev

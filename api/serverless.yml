@@ -1,0 +1,138 @@
+service: issue-tracker-api
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  environment:
+    STAGE: ${opt:stage, 'dev'}
+    TZ: 'Asia/Seoul'
+    DYNAMODB_TABLE_NAME: issue-tracker-users
+    DYNAMODB_MANAGER_TABLE: issue-tracker-manager
+    DYNAMODB_ORG_TABLE: issue-tracker-org
+    DYNAMODB_VIEWS_TABLE: issue-tracker-views
+    DYNAMODB_ISSUES_TABLE: issue-tracker-issues
+    ISSUES_GSI_ACTIVE: 'true'
+    DYNAMODB_RELEASES_TABLE: issue-tracker-releases
+    DYNAMODB_CONFIG_TABLE: issue-tracker-config
+    DYNAMODB_NOTIFICATIONS_TABLE: issue-tracker-notifications
+    DYNAMODB_ACTIVITY_TABLE: issue-tracker-activity
+    DYNAMODB_DOCUMENTS_TABLE: issue-tracker-documents
+    UPLOAD_BUCKET: ${env:UPLOAD_BUCKET, 'issue-tracker-upload-files'}
+    ORG_BACKUP_BUCKET: ${env:ORG_BACKUP_BUCKET, ''}
+    # Set to a CloudFront/CDN base (e.g. https://your-cdn.example.com) once the /upload/*
+    # behavior is live → attachments served via clean public URL (office viewers work).
+    # Empty = presigned.
+    ATTACHMENT_PUBLIC_BASE: ${env:ATTACHMENT_PUBLIC_BASE, ''}
+    JWT_SECRET: ${env:JWT_SECRET, ''}
+    # API-token scope policy rollout switch (config/scopePolicy.js).
+    #   deny (default) — enforce. warn — log what would be refused and allow it. off — skip.
+    # A deployment with long-lived integration tokens ships one release on `warn`, watches the log
+    # go quiet, then removes this. Without the passthrough there is no way to soften enforcement
+    # short of a redeploy, which is the wrong lever to reach for during an outage.
+    SCOPE_ENFORCE: ${env:SCOPE_ENFORCE, 'deny'}
+    JWT_EXPIRES_IN: 1d
+    # Relay app surface (browser-desktop-agent D6). Off unless exactly "true": with it off the
+    # /api/agent/devices/* and /api/agent/relay/* routes answer 404 and pairing cannot start, so
+    # the loopback road is unreachable too. Rollout stages: docs/relay-rollout.md.
+    #
+    # RELAY_LONGPOLL is deliberately absent: the notifier behind it is an in-process EventEmitter,
+    # which on Lambda wakes only the container that received the enqueue.
+    RELAY_AGENT_ENABLED: ${env:RELAY_AGENT_ENABLED, 'false'}
+    FRONT_URL: ${env:FRONT_URL, ''}
+    # false = invite-only signup (no open signup to the default/sole org, password or OAuth). IST-121
+    PUBLIC_SIGNUP: ${env:PUBLIC_SIGNUP, 'true'}
+    # CloudFront + API Gateway deployments require two trusted proxy hops.
+    TRUSTED_PROXY_HOPS: ${env:TRUSTED_PROXY_HOPS, '2'}
+    # Optional comma-separated self-host webhook destinations exempted by outboundGuard.
+    OUTBOUND_ALLOWED_HOSTS: ${env:OUTBOUND_ALLOWED_HOSTS, ''}
+    GOOGLE_CLIENT_ID: ${env:GOOGLE_CLIENT_ID, ''}
+    # Required for the desktop app sign-in (authorization code exchange). Same OAuth client.
+    GOOGLE_CLIENT_SECRET: ${env:GOOGLE_CLIENT_SECRET, ''}
+    # Password-reset email. Use SES on Lambda (needs ses:SendEmail IAM perm + verified sender),
+    # or set SMTP_HOST/PORT/USER/PASS for an SMTP relay.
+    MAIL_TRANSPORT: ${env:MAIL_TRANSPORT, 'ses'}
+    MAIL_FROM: ${env:MAIL_FROM, ''}
+    SMTP_HOST: ${env:SMTP_HOST, ''}
+    SMTP_PORT: ${env:SMTP_PORT, ''}
+    SMTP_USER: ${env:SMTP_USER, ''}
+    SMTP_PASS: ${env:SMTP_PASS, ''}
+    SLACK_CLIENT_ID: ${env:SLACK_CLIENT_ID, ''}
+    SLACK_CLIENT_SECRET: ${env:SLACK_CLIENT_SECRET, ''}
+    SLACK_BOT_TOKEN: ${env:SLACK_BOT_TOKEN, ''}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:Scan
+            - dynamodb:BatchGetItem
+            - dynamodb:BatchWriteItem
+            - dynamodb:DescribeTable
+          Resource:
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-users"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-users/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-manager"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-manager/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-org"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-org/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-views"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-views/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-issues"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-issues/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-releases"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-releases/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-config"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-config/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-notifications"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-notifications/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-activity"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-activity/index/*"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-documents"
+            - "arn:aws:dynamodb:${aws:region}:*:table/issue-tracker-documents/index/*"
+        - Effect: Allow
+          Action:
+            - s3:GetObject
+            - s3:PutObject
+            - s3:DeleteObject
+          Resource:
+            - "arn:aws:s3:::${env:UPLOAD_BUCKET, 'issue-tracker-upload-files'}/*"
+        # statObject / deleteByPrefix / countByPrefix list objects, which is a bucket-level permission.
+        - Effect: Allow
+          Action:
+            - s3:ListBucket
+          Resource:
+            - "arn:aws:s3:::${env:UPLOAD_BUCKET, 'issue-tracker-upload-files'}"
+        - Effect: Allow
+          Action:
+            - ses:SendEmail
+            - ses:SendRawEmail
+          Resource: "*"
+
+functions:
+  api:
+    handler: src/lambda.handler
+    timeout: 29
+    # Lambda 는 메모리에 비례해 CPU·네트워크 대역폭이 할당된다. 대시보드/태그 등 다건 집계
+    # (전 이슈 조회)가 256MB 에서 CPU·대역폭 부족으로 느려, 1024MB 로 상향(약 4배).
+    memorySize: 1024
+    events:
+      - httpApi: "*"
+
+package:
+  patterns:
+    - "!.idea/**"
+    - "!postman/**"
+    - "!.env"
+    - "!.env.*"
+    - "!README.md"
+    - "!.git/**"
+    - "!.serverless/**"
+    - "!docs/**"
+    - "!scripts/**"

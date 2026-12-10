@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>디자인 작업 요청</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#fff; --line:#e3e6eb; --line-strong:#cfd4db;
+    --text:#1f2329; --sub:#5f6773; --muted:#9aa1ab;
+    --primary:#2f5bea; --primary-soft:#eaf0ff;
+    --danger:#e5484d; --danger-soft:#fdecec;
+    --warn:#b7791f; --warn-soft:#fff7e6;
+    --ok:#12a37f; --ok-soft:#e3f6f0;
+    --suggest:#9a5b00; --suggest-bg:#ffefc7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "IBM Plex Sans KR",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
+  a{color:var(--primary)}
+  .topbar{height:52px;background:#1f2329;color:#fff;display:flex;align-items:center;padding:0 20px;gap:16px}
+  .topbar b{font-size:15px}
+  .topbar .nav{opacity:.7;font-size:13px}
+  .topbar .user{margin-left:auto;font-size:13px;opacity:.85}
+  .page{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+  .crumb{color:var(--sub);font-size:13px;margin-bottom:6px}
+  h1{font-size:22px;margin:0 0 16px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+  @media (max-width:960px){.layout{grid-template-columns:1fr}.aside{position:static!important}}
+
+  .badge-suggest{display:inline-block;font-size:11px;font-weight:600;color:var(--suggest);background:var(--suggest-bg);border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+  .req{color:var(--danger);margin-left:2px}
+
+  .queue{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--primary-soft);border:1px solid #d4defd;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13.5px}
+  .queue b{color:var(--primary)}
+  .queue .sep{width:1px;height:14px;background:#c3d0f7}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:14px}
+  .card h2{font-size:15px;margin:0 0 14px;display:flex;align-items:center}
+  .card h2 .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#1f2329;color:#fff;font-size:12px;margin-right:8px}
+  .card.event{border-color:#c9d6ff;background:linear-gradient(#fbfcff,#fff)}
+  .card.suggest{border-style:dashed;border-color:#e8c46a}
+
+  .field{margin-bottom:14px}
+  .field:last-child{margin-bottom:0}
+  .field > label,.field > .label{display:block;font-weight:600;font-size:13px;margin-bottom:6px}
+  .hint{color:var(--muted);font-size:12px;margin-top:4px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  @media (max-width:640px){.row,.row3{grid-template-columns:1fr}}
+
+  input[type=text],input[type=url],input[type=date],input[type=number],select,textarea{
+    width:100%;border:1px solid var(--line-strong);border-radius:8px;padding:9px 11px;font:inherit;color:inherit;background:#fff;outline:none;transition:border-color .15s, box-shadow .15s}
+  input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(47,91,234,.12)}
+  input[readonly]{background:#f3f4f6;color:var(--sub)}
+  textarea{min-height:96px;resize:vertical}
+  textarea:disabled,input:disabled{background:#f3f4f6;color:var(--muted)}
+  input[type=file]{font:inherit;font-size:13px}
+  .auto{display:flex;align-items:center;gap:8px}
+  .auto .pill{font-size:11px;color:var(--ok);background:var(--ok-soft);border-radius:4px;padding:2px 6px;white-space:nowrap}
+
+  /* segmented / chips */
+  .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:9px;overflow:hidden}
+  .seg label{padding:9px 22px;cursor:pointer;font-weight:500;border-right:1px solid var(--line-strong);user-select:none}
+  .seg label:last-child{border-right:0}
+  .seg input{display:none}
+  .seg input:checked + span{color:#fff}
+  .seg label:has(input:checked){background:#1f2329;color:#fff}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);border-radius:999px;padding:7px 14px;cursor:pointer;user-select:none;background:#fff;font-size:13.5px}
+  .chip input{display:none}
+  .chip:has(input:checked){border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .chip .std{font-size:11px;color:var(--muted);font-weight:400}
+  .check{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;user-select:none}
+  .check input{width:16px;height:16px;accent-color:var(--primary)}
+  .inline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+  /* 희망일 기준 딜레이 가능성 */
+  :root{--dA:#3b6ef5;--dB:#12a37f}
+  .ana{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fcfcfd;font-size:13px}
+  .ana-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .ana-head b{font-size:14px}
+  .ana-range{margin-bottom:10px}
+  .ana-tip{border-radius:8px;padding:9px 11px;margin-bottom:10px;font-weight:500}
+  .ana-tip.good{background:var(--ok-soft);color:#0f7a5f}
+  .ana-tip.warn{background:var(--warn-soft);color:var(--warn)}
+  .ana-tip.bad{background:var(--danger-soft);color:var(--danger)}
+  .ana-tbl{width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12.5px}
+  .ana-tbl th,.ana-tbl td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  .ana-tbl th{background:#f6f7f9;color:var(--sub);font-weight:600}
+  .ana-tbl .on{background:var(--primary-soft)}
+  .ana-tbl th.on{color:var(--primary)}
+  .ana-sec{margin-top:10px}
+  .ana-t{font-weight:700;font-size:12.5px;margin-bottom:6px}
+  .ana-list{list-style:none;margin:0;padding:0}
+  .ana-list li{padding:6px 0;border-bottom:1px dashed var(--line);line-height:1.5}
+  .ana-list li:last-child{border-bottom:0}
+  .ana .grp{margin-bottom:8px}
+  .ana .grp > .ana-list{margin:4px 0 0 16px}
+  .ana .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
+  .ana .mut{color:var(--muted)}
+  .ana-kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  .ana-kpi > div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .ana-kpi span{display:block;font-size:11.5px;color:var(--sub)}
+  .ana-kpi b{font-size:15px}
+  .ana-kpi .good b{color:#0f7a5f} .ana-kpi .bad b{color:var(--danger)}
+  .ana-kpi .good{background:var(--ok-soft);border-color:#bfe6d7} .ana-kpi .bad{background:var(--danger-soft);border-color:#f5b5b7}
+  @media (max-width:640px){.ana-kpi{grid-template-columns:1fr}}
+  .ana .tblwrap{overflow-x:auto;margin-bottom:4px}
+  .ana-tbl td.req{font-weight:700;color:var(--text);font-size:13px}
+  .ana-tbl td.req small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+  .ana-tbl .ttl{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ana-tbl .nowrap{white-space:nowrap}
+  .ana-tbl tr.vac td{background:#fafbfc;color:var(--sub)}
+  .ana-tbl tbody tr:hover td{background:#f7f9ff}
+  .ana-t .cnt,.ana summary .cnt{display:inline-block;background:#eef0f3;color:var(--sub);border-radius:999px;font-size:11px;padding:0 7px;margin-left:4px;font-weight:600}
+  .ana details > summary{cursor:pointer;font-weight:700;font-size:12.5px;margin-bottom:6px;list-style-position:inside}
+  .ana details[open] > summary{margin-bottom:8px}
+  .tg{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 6px;line-height:18px}
+  .tg.good{background:var(--ok-soft);color:#0f7a5f}
+  .tg.warn{background:var(--warn-soft);color:var(--warn)}
+  .tg.bad{background:var(--danger-soft);color:var(--danger)}
+  /* 문구 미확정 경고 강조 */
+  .copy-alert{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:12px 14px;border-radius:10px;
+    background:var(--danger-soft);border:1px solid #f5b5b7;border-left:4px solid var(--danger);color:#b42318;font-size:13.5px;line-height:1.6}
+  .copy-alert b{color:#912018;font-size:14px}
+  .copy-alert u{text-decoration-thickness:2px;text-underline-offset:3px;font-weight:700}
+  .copy-alert .ico{font-size:18px;line-height:1.3;color:var(--danger)}
+  .copy-alert.on{background:var(--danger);border-color:var(--danger);border-left-color:#a3262a;color:#fff;box-shadow:0 2px 10px rgba(229,72,77,.25)}
+  .copy-alert.on b,.copy-alert.on .ico{color:#fff}
+  /* 배너 규격 · 인쇄물 사양 여러 줄 */
+  .spec-head,.spec-row{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1.3fr) minmax(0,.7fr) 34px;gap:8px;align-items:center}
+  .spec-head{font-size:12.5px;font-weight:600;color:var(--text);margin-bottom:6px}
+  .spec-list{display:grid;gap:8px}
+  .sp-no{width:22px;height:22px;border-radius:50%;background:#e6e9ee;color:var(--sub);font-size:11px;font-weight:700;display:grid;place-items:center}
+  .sp-del{width:34px;height:38px;border:1px solid var(--line-strong);background:#fff;border-radius:8px;color:var(--muted);font-size:18px;line-height:1;cursor:pointer}
+  .sp-del:hover{color:var(--danger);border-color:#f5b5b7;background:var(--danger-soft)}
+  .btn-add{margin-top:10px;width:100%;border:1.5px dashed #b9c6ee;background:#fff;color:var(--primary);border-radius:8px;padding:9px 12px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .btn-add:hover:not(:disabled){background:var(--primary-soft);border-color:var(--primary)}
+  .btn-add:disabled{color:var(--muted);border-color:var(--line);cursor:default}
+  @media (max-width:640px){
+    .spec-head{display:none}
+    .spec-row{grid-template-columns:22px minmax(0,1.5fr) minmax(0,1fr) 34px;grid-template-areas:"no a a del" ". b c .";row-gap:6px}
+    .spec-list{gap:12px}
+    .spec-row .sp-no{grid-area:no}.spec-row .sp-a{grid-area:a}.spec-row .sp-b{grid-area:b}.spec-row .sp-c{grid-area:c}.spec-row .sp-del{grid-area:del}
+  }
+  .btn-cal{border:1px solid #c3d0f7;background:#fff;color:var(--primary);border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .btn-cal:hover{background:#f4f7ff}
+  .btn-cal.sm{padding:2px 8px;font-size:12px;margin-left:4px}
+  .calwrap{position:fixed;inset:0;background:rgba(17,24,39,.5);display:none;z-index:70;padding:24px}
+  .calwrap.open{display:flex;flex-direction:column}
+  .calbox{flex:1;background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;max-width:1500px;width:100%;margin:0 auto}
+  .calbar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+  .calbar b{font-size:15px}
+  .calbar span{color:var(--sub);font-size:12.5px}
+  .calbar button{margin-left:auto}
+  .calbox iframe{flex:1;border:0;width:100%}
+  @media (max-width:640px){.calwrap{padding:0}.calbox{border-radius:0}}
+  .modecards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:640px){.modecards{grid-template-columns:1fr}}
+  .mcard{display:block;border:1.5px solid var(--line-strong);border-radius:10px;padding:12px 14px;cursor:pointer;background:#fff}
+  .mcard input{display:none}
+  .mcard b{display:flex;align-items:center;gap:6px;font-size:14px;margin-bottom:4px}
+  .mcard b em{font-style:normal;font-size:11px;font-weight:600;color:var(--primary);background:var(--primary-soft);border-radius:4px;padding:0 6px}
+  .mcard span{display:block;font-size:12.5px;color:var(--sub);line-height:1.5}
+  .mcard:has(input:checked){border-color:var(--primary);background:var(--primary-soft)}
+  .mcard:has(input[value=insert]:checked){border-color:var(--warn);background:var(--warn-soft)}
+  .sub{margin-top:12px;padding:14px 16px;background:#f8f9fb;border:1px solid var(--line);border-radius:10px}
+  .sub .sub-title{font-size:12.5px;font-weight:600;color:var(--sub);margin-bottom:10px}
+  .hidden{display:none!important}
+
+  .notice{border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
+  .notice.info{background:#f2f4f7;color:var(--sub)}
+  .notice.warn{background:var(--warn-soft);color:var(--warn);border:1px solid #f3dca8}
+  .notice.danger{background:var(--danger-soft);color:var(--danger)}
+
+  .field.err input,.field.err textarea,.field.err select,.field.err .seg,.field.err .chips{outline:2px solid rgba(229,72,77,.35);outline-offset:2px;border-radius:8px}
+  .field .errmsg{display:none;color:var(--danger);font-size:12px;margin-top:4px}
+  .field.err .errmsg{display:block}
+
+  .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
+  .btn{border:1px solid var(--line-strong);background:#fff;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn:hover{filter:brightness(.97)}
+
+  /* aside */
+  .aside{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .box h3{font-size:13.5px;margin:0 0 12px}
+  .progress{height:8px;border-radius:99px;background:#eef0f3;overflow:hidden}
+  .progress > div{height:100%;background:var(--primary);width:0;transition:width .25s}
+  .flow{list-style:none;margin:0;padding:0;counter-reset:s}
+  .flow li{position:relative;padding:0 0 12px 30px;font-size:13px;color:var(--sub)}
+  .flow li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;background:#eef0f3;color:var(--sub);font-size:11px;display:grid;place-items:center;font-weight:700}
+  .flow li::after{content:"";position:absolute;left:9.5px;top:22px;bottom:2px;width:1px;background:var(--line)}
+  .flow li:last-child::after{display:none}
+  .flow li b{color:var(--text);display:block;font-size:13px}
+  .flow li.now::before{background:var(--primary);color:#fff}
+  .flow .gray{display:inline-block;background:#eceef1;border:1px dashed #b9bfc8;color:#4b5563;font-size:11px;border-radius:4px;padding:0 5px}
+  table.std{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.std td{padding:6px 0;border-bottom:1px solid var(--line)}
+  table.std td:last-child{text-align:right;color:var(--sub)}
+  table.std tr:last-child td{border-bottom:0}
+  table.std tr.on td{color:var(--primary);font-weight:700}
+
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <b>Issue Tracker</b>
+  <span class="nav">이슈 · 프로젝트 · 보드</span>
+  <span class="user" id="topUser"></span>
+</div>
+
+<div class="page">
+  <div class="crumb">이슈 › <b id="crumbProject">-</b> › 새 이슈</div>
+  <h1>디자인 작업 요청</h1>
+
+  <div class="layout">
+    <form id="form" novalidate>
+
+      <div class="queue">
+        <span>📋 현재 디자인팀 현황</span>
+        <span>일정 미확정 요청 <b id="qWaiting">-</b></span><span class="sep"></span>
+        <span>진행·예정 작업 <b id="qActive">-</b></span><span class="sep"></span>
+        <span>대기 작업 종료 예상 <b id="qFree">-</b></span>
+      </div>
+
+      <!-- 1. 기본 정보 -->
+      <section class="card">
+        <h2><span class="num">1</span>기본 정보</h2>
+        <div class="field" data-req="title">
+          <label for="title">제목<span class="req">*</span></label>
+          <input type="text" id="title" placeholder="예) [트레딧] 11월 제휴채널 오픈 이벤트 페이지 제작">
+          <div class="hint">[서비스] 작업내용 형식을 권장합니다.</div>
+          <div class="errmsg">제목을 입력해 주세요.</div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>요청자</label>
+            <div class="auto"><input type="text" id="requester" value="" readonly><span class="pill">로그인 자동</span></div>
+          </div>
+          <div class="field">
+            <label>요청 부서</label>
+            <div class="auto"><input type="text" id="dept" value="" readonly><span class="pill">로그인 자동</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 요청 유형 -->
+      <section class="card">
+        <h2><span class="num">2</span>요청 유형<span class="req">*</span></h2>
+        <div class="field" data-req="reqType">
+          <div class="seg">
+            <label><input type="radio" name="reqType" value="신규"><span>신규</span></label>
+            <label><input type="radio" name="reqType" value="수정"><span>수정</span></label>
+          </div>
+          <div class="errmsg">요청 유형을 선택해 주세요.</div>
+        </div>
+        <div class="sub hidden" id="modBox">
+          <div class="sub-title">수정 대상 정보 (선택 기재)</div>
+          <div class="field">
+            <label for="pageLink">수정할 페이지 링크</label>
+            <input type="url" id="pageLink" placeholder="https://">
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="oldFile">기존 파일 첨부</label>
+              <input type="file" id="oldFile" multiple>
+            </div>
+            <div class="field">
+              <label for="refIssue">관련 이전 이슈 번호<span class="badge-suggest">제안</span></label>
+              <input type="text" id="refIssue" placeholder="예) DES-201">
+              <div class="hint">원본 작업 이슈를 연결하면 디자이너가 원본 파일을 바로 찾을 수 있습니다.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 작업 구분 -->
+      <section class="card">
+        <h2><span class="num">3</span>작업 구분<span class="req">*</span></h2>
+        <div class="field" data-req="category">
+          <div class="chips">
+            <label class="chip"><input type="radio" name="category" value="홈페이지 수정">홈페이지 수정</label>
+            <label class="chip"><input type="radio" name="category" value="홈페이지 신규기능">홈페이지 신규기능</label>
+            <label class="chip"><input type="radio" name="category" value="이벤트/프로모션 페이지">이벤트/프로모션 페이지</label>
+            <label class="chip"><input type="radio" name="category" value="배너">배너</label>
+            <label class="chip"><input type="radio" name="category" value="인쇄물">인쇄물</label>
+            <label class="chip"><input type="radio" name="category" value="기타">기타</label>
+          </div>
+          <div class="errmsg">작업 구분을 선택해 주세요.</div>
+        </div>
+
+        <div class="field hidden" id="etcBox" data-req="etcText">
+          <label for="etcText">기타 작업 내용<span class="req">*</span></label>
+          <input type="text" id="etcText" placeholder="예) 외부몰 상세페이지 이미지, SNS 카드뉴스 등">
+          <div class="errmsg">기타 작업 내용을 입력해 주세요.</div>
+        </div>
+
+        <div class="field hidden" id="serviceBox" data-req="service">
+          <div class="label">대상 서비스<span class="req">*</span><span class="badge-suggest">제안</span></div>
+          <div class="chips">
+            <label class="chip"><input type="radio" name="service" value="폰가비">폰가비</label>
+            <label class="chip"><input type="radio" name="service" value="트레딧">트레딧</label>
+            <label class="chip"><input type="radio" name="service" value="외부몰">외부몰</label>
+            <label class="chip"><input type="radio" name="service" value="공통">공통</label>
+          </div>
+          <div class="hint">캘린더의 서비스별 필터와 부하 집계에 사용됩니다.</div>
+          <div class="errmsg">대상 서비스를 선택해 주세요.</div>
+        </div>
+
+        <div class="sub hidden" id="bannerBox">
+          <div class="sub-title">배너 규격<span class="badge-suggest">제안</span></div>
+          <div class="spec-head" aria-hidden="true"><span></span><span>노출 위치</span><span>사이즈(px)</span><span>수량(종)</span><span></span></div>
+          <div class="spec-list" id="bnList"></div>
+          <button type="button" class="btn-add" data-add="bn">+ 사이즈 추가</button>
+        </div>
+
+        <div class="sub hidden" id="printBox">
+          <div class="sub-title">인쇄물 사양<span class="badge-suggest">제안</span></div>
+          <div class="spec-head" aria-hidden="true"><span></span><span>종류</span><span>규격</span><span>수량</span><span></span></div>
+          <div class="spec-list" id="prList"></div>
+          <button type="button" class="btn-add" data-add="pr">+ 사이즈 추가</button>
+          <div class="notice info">인쇄물은 디자인 완료 후 인쇄·배송에 영업일 기준 3~5일이 추가로 소요됩니다. 완료희망일은 <b>최종 파일 전달일</b> 기준으로 입력해 주세요.</div>
+        </div>
+      </section>
+
+      <!-- 4. 이벤트 상세 -->
+      <section class="card event hidden" id="eventBox">
+        <h2><span class="num">4</span>이벤트/프로모션 상세</h2>
+        <div class="field" data-req="channel">
+          <div class="label">적용 채널<span class="req">*</span> <span class="hint" style="display:inline;margin-left:4px">복수 선택 가능</span></div>
+          <div class="chips">
+            <label class="chip"><input type="checkbox" name="channel" value="폰가비">폰가비</label>
+            <label class="chip"><input type="checkbox" name="channel" value="트레딧 공통">트레딧 공통</label>
+            <label class="chip"><input type="checkbox" name="channel" value="트레딧 제휴채널" id="chPartner">트레딧 제휴채널</label>
+          </div>
+          <div class="errmsg">적용 채널을 하나 이상 선택해 주세요.</div>
+        </div>
+        <div class="field hidden" id="partnerBox" data-req="partnerName">
+          <label for="partnerName">제휴 채널명<span class="req">*</span></label>
+          <input type="text" id="partnerName" placeholder="예) ○○카드, ○○페이 (여러 개는 쉼표로 구분)">
+          <div class="errmsg">제휴 채널명을 입력해 주세요.</div>
+        </div>
+        <div class="field" data-req="evName">
+          <label for="evName">이벤트명<span class="req">*</span></label>
+          <input type="text" id="evName" placeholder="내부 관리용 이벤트명">
+          <div class="errmsg">이벤트명을 입력해 주세요.</div>
+        </div>
+        <div class="row">
+          <div class="field" data-req="evTitle">
+            <label for="evTitle">타이틀<span class="req">*</span></label>
+            <input type="text" id="evTitle" placeholder="페이지에 노출될 메인 문구">
+            <div class="errmsg">타이틀을 입력해 주세요.</div>
+          </div>
+          <div class="field">
+            <label for="evSub">서브타이틀</label>
+            <input type="text" id="evSub" placeholder="보조 문구">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field" data-req="evPeriod">
+            <label>이벤트 기간<span class="req">*</span></label>
+            <div class="inline"><input type="date" id="evStart" style="flex:1"> ~ <input type="date" id="evEnd" style="flex:1"></div>
+            <div class="errmsg">이벤트 기간을 올바르게 입력해 주세요.</div>
+          </div>
+          <div class="field" data-req="evWinner">
+            <label for="evWinner">당첨자 발표일</label>
+            <div class="inline"><input type="date" id="evWinner" style="flex:1"><label class="check"><input type="checkbox" id="evWinnerNone">해당 없음</label></div>
+            <div class="errmsg">발표일을 입력하거나 ‘해당 없음’을 선택해 주세요.</div>
+          </div>
+        </div>
+        <div class="field" data-req="evNotice">
+          <div class="inline" style="justify-content:space-between;margin-bottom:6px">
+            <span style="font-weight:600;font-size:13px">유의사항<span class="req">*</span></span>
+            <label class="check"><input type="checkbox" id="evNoticeNone">유의사항 없음</label>
+          </div>
+          <textarea id="evNotice" placeholder="페이지 하단에 노출될 유의사항을 그대로 기재해 주세요. 법무·제휴사 검수 문구 포함."></textarea>
+          <div class="errmsg">유의사항을 입력하거나 ‘유의사항 없음’을 선택해 주세요.</div>
+        </div>
+        <div class="field">
+          <label for="evEtc">기타 요청사항</label>
+          <textarea id="evEtc" style="min-height:70px" placeholder="경품 이미지, CTA 버튼 문구·링크, 응모 방식 등"></textarea>
+        </div>
+      </section>
+
+      <!-- 5. 요청 내용 -->
+      <section class="card">
+        <h2><span class="num" data-num>4</span><span id="contentLabel">요청 내용</span><span class="req">*</span></h2>
+        <div class="field" data-req="content">
+          <textarea id="content" style="min-height:130px" placeholder="작업이 필요한 내용을 구체적으로 적어주세요."></textarea>
+          <div class="errmsg">요청 내용을 입력해 주세요.</div>
+        </div>
+      </section>
+
+      <!-- 6. 참고자료 -->
+      <section class="card">
+        <h2><span class="num" data-num>5</span>디자인 참고자료 · 유의사항</h2>
+        <div class="field">
+          <textarea id="refNote" placeholder="원하는 톤앤매너, 참고 사이트·레퍼런스, 반드시 지켜야 할 BI·금지 표현 등"></textarea>
+        </div>
+        <div class="field">
+          <label for="refFiles">참고 파일 첨부</label>
+          <input type="file" id="refFiles" multiple>
+        </div>
+      </section>
+
+      <!-- 7. 일정 -->
+      <section class="card">
+        <h2><span class="num" data-num>6</span>일정 · 우선순위</h2>
+        <div class="row">
+          <div class="field" data-req="due">
+            <label for="due">완료 희망일<span class="req">*</span></label>
+            <input type="date" id="due">
+            <div class="errmsg">완료 희망일을 선택해 주세요.</div>
+          </div>
+          <div class="field">
+            <label for="openDate">게시·오픈 예정일<span class="badge-suggest">제안</span></label>
+            <input type="date" id="openDate">
+            <div class="hint">완료희망일과 실제 오픈일을 분리해 검수·개발 반영 기간을 확보합니다.</div>
+          </div>
+        </div>
+        <div id="leadNotice" class="notice info">작업 구분을 선택하면 표준 소요일을 안내해 드립니다.</div>
+
+        <div class="field" style="margin-top:16px" data-req="mode">
+          <div class="label">진행 방식<span class="req">*</span></div>
+          <div class="modecards">
+            <label class="mcard"><input type="radio" name="mode" value="append" checked>
+              <b>순차 추가 <em>기본</em></b>
+              <span>디자인팀에 이미 잡혀 있는 작업이 끝난 뒤 순서대로 진행합니다. 다른 부서 작업 일정에는 영향이 없습니다.</span></label>
+            <label class="mcard"><input type="radio" name="mode" value="insert">
+              <b>끼워넣기</b>
+              <span>진행 중인 작업보다 먼저 처리합니다. 기존 작업들은 이 작업에 걸리는 일/시간만큼 일정이 늦어집니다.</span></label>
+          </div>
+        </div>
+        <div class="sub hidden" id="insertBox">
+          <div class="field" data-req="insertReason">
+            <label for="insertReason">끼워넣기 사유<span class="req">*</span></label>
+            <input type="text" id="insertReason" placeholder="예) 제휴사 오픈일 확정(변경 불가), 가격 표기 오류 수정 등">
+            <div class="errmsg">끼워넣기 사유를 입력해 주세요.</div>
+          </div>
+          <div class="field" data-req="insertOk">
+            <label class="check"><input type="checkbox" id="insertOk">소속 부서장과 끼워넣기 요청을 협의했습니다</label>
+            <div class="errmsg">끼워넣기 요청은 부서장 협의가 필요합니다.</div>
+          </div>
+          <div class="notice warn" style="margin-top:0">끼워넣기는 디자인팀 검토 후 확정됩니다. 기존 작업 요청 부서와 협의가 필요하면 순차 추가로 바뀔 수 있습니다.</div>
+        </div>
+      </section>
+
+      <!-- 8. 체크리스트 -->
+      <section class="card suggest">
+        <h2><span class="num" data-num>7</span>요청 전 체크리스트<span class="badge-suggest">제안</span></h2>
+        <div class="field" data-req="copyFixed">
+          <div class="label">문구(텍스트) 확정 여부<span class="req">*</span></div>
+          <div class="seg">
+            <label><input type="radio" name="copyFixed" value="확정"><span>최종 확정</span></label>
+            <label><input type="radio" name="copyFixed" value="미확정"><span>미확정 · 추후 전달</span></label>
+          </div>
+          <div class="copy-alert" id="copyAlert">
+            <span class="ico">⚠</span>
+            <div><b>문구 미확정 상태로 착수하면 수정이 반복되어 다른 작업 일정까지 밀립니다.</b><br>
+              미확정이면 <u>문구 전달일 기준</u>으로 일정이 잡힙니다.</div>
+          </div>
+          <div class="errmsg">문구 확정 여부를 선택해 주세요.</div>
+        </div>
+        <div class="field">
+          <label class="check"><input type="checkbox" id="srcAttached">필요한 이미지·로고·원본 소스를 모두 첨부했습니다</label>
+        </div>
+        <div class="field">
+          <label for="approver">시안 컨펌자</label>
+          <input type="text" id="approver" placeholder="기본값: 요청자 (다른 분이 최종 컨펌하면 입력)">
+        </div>
+      </section>
+
+      <div class="actions">
+        <button type="button" class="btn" id="cancelBtn">취소</button>
+        <button type="submit" class="btn primary">작업 요청 등록</button>
+      </div>
+    </form>
+
+    <aside class="aside">
+      <div class="box">
+        <h3>필수 항목 입력 <span id="progText" style="float:right;color:var(--sub);font-weight:500">0 / 0</span></h3>
+        <div class="progress"><div id="progBar"></div></div>
+      </div>
+      <div class="box">
+        <h3>등록 후 처리 흐름</h3>
+        <ol class="flow">
+          <li class="now"><b>작업 요청 등록</b>이슈트래커 DES 프로젝트에 이슈 생성</li>
+          <li><b>캘린더 ‘일정 미확정’ 노출</b>왼쪽 리스트 + 완료희망일에 <span class="gray">미확정</span> 회색 박스</li>
+          <li><b>디자이너 가능 / 불가 처리</b>요청한 진행 방식(순차·끼워넣기)대로 가능한지 검토. 불가 시 사유 회신</li>
+          <li><b>작업일자 · 작업시간 등록</b>디자이너가 실제 작업 일시와 소요 시간을 등록하면 디자이너별 색상으로 캘린더에 배치되고 요청자에게 알림</li>
+          <li><b>진행 → 검수 → 완료</b>이슈 상태와 캘린더 자동 동기화</li>
+        </ol>
+      </div>
+      <div class="box">
+        <h3>작업 구분별 표준 소요일 <span class="badge-suggest">제안</span></h3>
+        <table class="std" id="stdTable">
+          <tr data-cat="홈페이지 수정"><td>홈페이지 수정</td><td>영업일 2일</td></tr>
+          <tr data-cat="홈페이지 신규기능"><td>홈페이지 신규기능</td><td>영업일 5일</td></tr>
+          <tr data-cat="이벤트/프로모션 페이지"><td>이벤트/프로모션 페이지</td><td>영업일 5일</td></tr>
+          <tr data-cat="배너"><td>배너</td><td>영업일 2일</td></tr>
+          <tr data-cat="인쇄물"><td>인쇄물</td><td>영업일 5일 + 인쇄</td></tr>
+          <tr data-cat="기타"><td>기타</td><td>요청 확인 후 확정</td></tr>
+        </table>
+        <div class="hint" style="margin-top:8px">시안 1회 + 수정 2회 기준. 대기 작업이 있으면 착수일이 뒤로 밀립니다.</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+
+<script>
+/* 공용 일정 모듈 중 이 화면이 쓰는 설정·날짜 유틸만 옮겼다. 샘플 데이터·일정 계산 엔진은 캘린더용이라 뺐다. */
+const pad = n => String(n).padStart(2,'0');
+const key = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const TODAY = key(new Date());
+const STD = {'홈페이지 수정':2,'홈페이지 신규기능':5,'이벤트/프로모션 페이지':5,'배너':2,'인쇄물':5,'기타':5};   // 일정 계산용 영업일
+const STD_LABEL = {'기타':'요청 확인 후 확정'};   // 화면 표기를 숫자 대신 문구로 보여줄 구분 (계산은 STD 값 사용)
+const stdText = c => STD_LABEL[c] || `영업일 ${STD[c]}일`;
+const HOLIDAYS = {'2026-09-24':'추석 연휴','2026-09-25':'추석','2026-09-26':'추석 연휴','2026-09-28':'대체공휴일',
+  '2026-10-03':'개천절','2026-10-05':'대체공휴일','2026-10-09':'한글날','2026-12-25':'성탄절','2027-01-01':'신정'};
+const parse = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y,m-1,d); };
+const addDays = (k,n) => { const d = parse(k); d.setDate(d.getDate()+n); return key(d); };
+const DOW = ['일','월','화','수','목','금','토'];
+const fmt = k => { const d = parse(k); return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`; };
+const isWork = k => { const w = parse(k).getDay(); return w!==0 && w!==6 && !HOLIDAYS[k]; };
+const workdaysBetween = (a,b) => { let n = 0, d = a; while (d < b){ d = addDays(d,1); if (isWork(d)) n++; } return n; };
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const val = name => (document.querySelector(`input[name="${name}"]:checked`)||{}).value || '';
+const today = TODAY;
+const show = (el, on) => el.classList.toggle('hidden', !on);
+const workdaysUntil = target => workdaysBetween(today, target);   // 오늘 다음 날부터 target까지 영업일 수
+
+$('#due').min = today;
+
+/* 배너 규격 · 인쇄물 사양: ‘+ 사이즈 추가’로 여러 줄 입력 */
+const SPEC_MAX = 10;
+const SPEC = {
+  bn: { list:'#bnList', unit:'사이즈', row: () => `
+      <select class="sp-a" aria-label="노출 위치"><option value="">선택</option><option>웹 메인</option><option>웹 서브</option><option>앱 메인/팝업</option><option>외부몰</option><option>SNS/광고</option><option>기타</option></select>
+      <input type="text" class="sp-b" aria-label="사이즈(px)" placeholder="예) 1200x400">
+      <input type="number" class="sp-c" aria-label="수량(종)" min="1" value="1">` },
+  pr: { list:'#prList', unit:'사양', row: () => `
+      <select class="sp-a" aria-label="종류"><option value="">선택</option><option>전단/리플렛</option><option>포스터/POP</option><option>배너/현수막</option><option>명함</option><option>기타</option></select>
+      <input type="text" class="sp-b" aria-label="규격" placeholder="예) A4 3단 접지">
+      <input type="text" class="sp-c" aria-label="수량" placeholder="예) 500부">` },
+};
+let _specSeq = 0;
+function addSpec(kind, focus){
+  const list = $(SPEC[kind].list);
+  if (list.children.length >= SPEC_MAX) return;
+  const row = document.createElement('div');
+  row.className = 'spec-row';
+  row.innerHTML = `<span class="sp-no"></span>${SPEC[kind].row()}<button type="button" class="sp-del" aria-label="이 줄 삭제" title="삭제">×</button>`;
+  row.querySelectorAll('select,input').forEach((el, i) => el.id = `${kind}-${++_specSeq}-${i}`);   // 폼 값 보존용 고정 id
+  list.appendChild(row);
+  renumberSpec(kind);
+  if (focus) row.querySelector('.sp-b').focus();
+}
+function renumberSpec(kind){
+  const rows = [...$(SPEC[kind].list).children];
+  rows.forEach((r, i) => { r.querySelector('.sp-no').textContent = i + 1; r.querySelector('.sp-del').hidden = rows.length === 1; });
+  const btn = document.querySelector(`[data-add="${kind}"]`);
+  btn.disabled = rows.length >= SPEC_MAX;
+  btn.textContent = rows.length >= SPEC_MAX ? `최대 ${SPEC_MAX}개까지 입력할 수 있습니다` : `+ ${SPEC[kind].unit} 추가`;
+}
+function readSpecs(kind){
+  return [...$(SPEC[kind].list).children].map(r => ({
+    a: r.querySelector('.sp-a').value, b: r.querySelector('.sp-b').value.trim(), c: r.querySelector('.sp-c').value.trim()
+  })).filter(r => r.a || r.b);
+}
+Object.keys(SPEC).forEach(kind => {
+  addSpec(kind);
+  document.querySelector(`[data-add="${kind}"]`).addEventListener('click', () => addSpec(kind, true));
+  $(SPEC[kind].list).addEventListener('click', e => {
+    const del = e.target.closest('.sp-del');
+    if (!del) return;
+    del.closest('.spec-row').remove();
+    renumberSpec(kind);
+  });
+});
+
+function sync(){
+  const type = val('reqType'), cat = val('category'), mode = val('mode');
+  show($('#modBox'), type === '수정');
+  $('#contentLabel').textContent = type === '수정' ? '수정 요청 내용' : '요청 내용';
+  $('#content').placeholder = type === '수정'
+    ? '어떤 부분을 어떻게 바꿔야 하는지 적어주세요. (변경 전 → 변경 후 형식 권장)'
+    : '작업이 필요한 내용을 구체적으로 적어주세요.';
+
+  const isEvent = cat === '이벤트/프로모션 페이지';
+  show($('#eventBox'), isEvent);
+  show($('#etcBox'), cat === '기타');
+  show($('#bannerBox'), cat === '배너');
+  show($('#printBox'), cat === '인쇄물');
+  show($('#serviceBox'), !!cat && !isEvent && cat !== '인쇄물');
+  show($('#partnerBox'), isEvent && $('#chPartner').checked);
+
+  // 섹션 번호 재정렬
+  let n = isEvent ? 5 : 4;
+  $$('[data-num]').forEach(el => el.textContent = n++);
+
+  $('#evNotice').disabled = $('#evNoticeNone').checked;
+  $('#evWinner').disabled = $('#evWinnerNone').checked;
+  show($('#insertBox'), mode === 'insert');
+  $('#copyAlert').classList.toggle('on', val('copyFixed') === '미확정');
+
+  $$('#stdTable tr').forEach(tr => tr.classList.toggle('on', tr.dataset.cat === cat));
+  updateLead();
+  updateProgress();
+}
+
+function updateLead(){
+  const cat = val('category'), due = $('#due').value, box = $('#leadNotice');
+  if (!cat){ box.className='notice info'; box.textContent='작업 구분을 선택하면 표준 소요일을 안내해 드립니다.'; return; }
+  const std = STD[cat], fixed = !STD_LABEL[cat];
+  const ref = fixed ? `표준 소요(<b>${std}일</b>)` : `예상 기준(<b>${std}일</b>)`;
+  const etcNote = fixed ? '' : ` 기타 작업의 소요일은 요청 확인 후 확정되며, 예상 일정은 영업일 ${std}일로 계산합니다.`;
+  if (!due){ box.className='notice info'; box.innerHTML=`<b>${cat}</b> 소요일: <b>${stdText(cat)}</b>. 완료 희망일을 선택해 주세요.${etcNote}`; return; }
+  const avail = workdaysUntil(due);
+  if (avail < std){
+    box.className='notice warn';
+    box.innerHTML=`⚠ 완료 희망일까지 영업일 <b>${avail}일</b>로, ${ref}보다 촉박합니다. 순차 추가로는 희망일을 맞추기 어려울 수 있습니다. 꼭 필요하면 ‘끼워넣기’를 선택하고 사유를 적어주세요.${etcNote}`;
+  } else {
+    box.className='notice info';
+    box.innerHTML=`완료 희망일까지 영업일 <b>${avail}일</b> · ${ref}. 대기 작업 상황에 따라 착수일은 조정될 수 있습니다.${etcNote}`;
+  }
+}
+
+// 필수 항목 정의 (보이는 것만 검사)
+const RULES = [
+  ['title',   () => $('#title').value.trim()],
+  ['reqType', () => val('reqType')],
+  ['category',() => val('category')],
+  ['etcText', () => $('#etcText').value.trim(), () => val('category')==='기타'],
+  ['service', () => val('service'), () => !$('#serviceBox').classList.contains('hidden')],
+  ['channel', () => $$('input[name=channel]:checked').length, () => val('category')==='이벤트/프로모션 페이지'],
+  ['partnerName', () => $('#partnerName').value.trim(), () => !$('#partnerBox').classList.contains('hidden')],
+  ['evName',  () => $('#evName').value.trim(), () => val('category')==='이벤트/프로모션 페이지'],
+  ['evTitle', () => $('#evTitle').value.trim(), () => val('category')==='이벤트/프로모션 페이지'],
+  ['evPeriod',() => $('#evStart').value && $('#evEnd').value && $('#evStart').value <= $('#evEnd').value, () => val('category')==='이벤트/프로모션 페이지'],
+  ['evWinner',() => $('#evWinnerNone').checked || $('#evWinner').value, () => val('category')==='이벤트/프로모션 페이지'],
+  ['evNotice',() => $('#evNoticeNone').checked || $('#evNotice').value.trim(), () => val('category')==='이벤트/프로모션 페이지'],
+  ['content', () => $('#content').value.trim()],
+  ['due',     () => $('#due').value],
+  ['mode',    () => val('mode')],
+  ['insertReason', () => $('#insertReason').value.trim(), () => val('mode')==='insert'],
+  ['insertOk',() => $('#insertOk').checked, () => val('mode')==='insert'],
+  ['copyFixed', () => val('copyFixed')],
+];
+const activeRules = () => RULES.filter(r => !r[2] || r[2]());
+
+function updateProgress(){
+  const rules = activeRules(); const ok = rules.filter(r => r[1]()).length;
+  $('#progText').textContent = `${ok} / ${rules.length}`;
+  $('#progBar').style.width = (ok / rules.length * 100) + '%';
+  // 입력되면 에러 표시 해제
+  rules.forEach(([k,fn]) => { if (fn()) { const f = document.querySelector(`[data-req="${k}"]`); f && f.classList.remove('err'); } });
+}
+
+document.addEventListener('input', sync);
+document.addEventListener('change', sync);
+
+$('#form').addEventListener('submit', e => {
+  e.preventDefault();
+  $$('.field.err').forEach(f => f.classList.remove('err'));
+  const bad = activeRules().filter(r => !r[1]());
+  bad.forEach(([k]) => { const f = document.querySelector(`[data-req="${k}"]`); f && f.classList.add('err'); });
+  if (bad.length){
+    const first = document.querySelector('.field.err');
+    first && first.scrollIntoView({behavior:'smooth', block:'center'});
+    return;
+  }
+  submit();
+});
+
+function lines(pairs){ return pairs.filter(([,v]) => v).map(([k,v]) => `- ${k}: ${v}`).join('\n'); }
+
+function submit(){
+  const cat = val('category'), isEvent = cat === '이벤트/프로모션 페이지';
+  const channels = $$('input[name=channel]:checked').map(c => c.value === '트레딧 제휴채널' ? `트레딧 제휴채널(${$('#partnerName').value.trim()})` : c.value);
+  const service = isEvent ? channels.join(', ') : (cat === '인쇄물' ? '인쇄물' : val('service'));
+  let body = `## 디자인 작업 요청\n` + lines([
+    ['요청자', `${$('#requester').value} (${$('#dept').value})`],
+    ['요청유형', val('reqType')],
+    ['작업구분', cat === '기타' ? `기타 - ${$('#etcText').value.trim()}` : cat],
+    ['대상 서비스', service],
+    ['완료희망일', $('#due').value],
+    ['게시·오픈 예정일', $('#openDate').value],
+    ['진행 방식', val('mode') === 'insert' ? `끼워넣기 (사유: ${$('#insertReason').value.trim()} / 부서장 협의 완료)` : '순차 추가'],
+    ['문구 확정', val('copyFixed')],
+    ['시안 컨펌자', $('#approver').value.trim() || $('#requester').value],
+  ]);
+  if (val('reqType') === '수정'){
+    body += `\n\n### 수정 대상\n` + (lines([
+      ['페이지 링크', $('#pageLink').value.trim()],
+      ['기존 파일', [...$('#oldFile').files].map(f=>f.name).join(', ')],
+      ['관련 이슈', $('#refIssue').value.trim()],
+    ]) || '- (기재 없음)');
+  }
+  if (cat === '배너'){
+    const rows = readSpecs('bn');
+    body += `\n\n### 배너 규격 (${rows.length}건)\n` + (rows.map((r, i) => `- ${i + 1}. ${r.a || '위치 미지정'} · ${r.b || '사이즈 미기재'} · ${r.c || 1}종`).join('\n') || '- (기재 없음)');
+  }
+  if (cat === '인쇄물'){
+    const rows = readSpecs('pr');
+    body += `\n\n### 인쇄물 사양 (${rows.length}건)\n` + (rows.map((r, i) => `- ${i + 1}. ${r.a || '종류 미지정'} · ${r.b || '규격 미기재'} · ${r.c || '수량 미기재'}`).join('\n') || '- (기재 없음)');
+  }
+  if (isEvent){
+    body += `\n\n### 이벤트 상세\n` + lines([
+      ['적용 채널', channels.join(', ')],
+      ['이벤트명', $('#evName').value.trim()],
+      ['타이틀', $('#evTitle').value.trim()],
+      ['서브타이틀', $('#evSub').value.trim()],
+      ['이벤트 기간', `${$('#evStart').value} ~ ${$('#evEnd').value}`],
+      ['당첨자 발표일', $('#evWinnerNone').checked ? '해당 없음' : $('#evWinner').value],
+    ]);
+    body += `\n\n#### 유의사항\n${$('#evNoticeNone').checked ? '없음' : $('#evNotice').value.trim()}`;
+    if ($('#evEtc').value.trim()) body += `\n\n#### 기타 요청사항\n${$('#evEtc').value.trim()}`;
+  }
+  body += `\n\n### ${val('reqType')==='수정' ? '수정 요청 내용' : '요청 내용'}\n${$('#content').value.trim()}`;
+  if ($('#refNote').value.trim()) body += `\n\n### 디자인 참고자료 · 유의사항\n${$('#refNote').value.trim()}`;
+  const files = [...$('#refFiles').files].map(f=>f.name);
+  if (files.length) body += `\n\n첨부: ${files.join(', ')}`;
+  return createIssue(body, { category: cat, service, mode: val('mode') });
+
+}
+
+/* ===== 이슈트래커 연동 (window.it SDK) ===== */
+let project = null;   // 요청이 등록될 프로젝트 — 플러그인 설치 설정의 첫 대상 프로젝트
+let submitting = false;
+
+async function initTracker(){
+  const ctx = await it.context();
+  const me = ctx.me || {};
+  project = (ctx.projects || [])[0] || null;
+  $('#crumbProject').textContent = project ? `${project.prefix} ${project.name}` : '대상 프로젝트 없음';
+  // 요청 부서 = 내 팀 이름
+  let dept = '';
+  try {
+    const [users, teams] = await Promise.all([it.users.list(), it.teams.list()]);
+    const mine = users.find(u => u.id === me.userId);
+    const team = mine && teams.find(t => t.id === mine.teamId);
+    dept = team ? team.name : '';
+  } catch (e) {}
+  $('#requester').value = me.name || me.email || '';
+  $('#dept').value = dept || '-';
+  $('#topUser').textContent = `${me.name || ''}${dept ? ` (${dept})` : ''}`;
+  if (!project) return;
+  // 상단 현황: 담당자 없는 미완료 = 일정 미확정, 담당자 있는 미완료 = 진행·예정
+  const res = await it.issues.search({ projectId: project.id, pageSize: 500 });
+  const open = (res.items || []).filter(i => i.status !== 'done');
+  const assigned = i => (i.assigneeIds && i.assigneeIds.length) || i.assigneeId;
+  const active = open.filter(assigned);
+  $('#qWaiting').textContent = open.filter(i => !assigned(i)).length + '건';
+  $('#qActive').textContent = active.length + '건';
+  const last = active.map(i => i.endDate).filter(Boolean).sort().pop();
+  $('#qFree').textContent = last ? fmt(last) : '-';
+}
+
+async function createIssue(body, meta){
+  if (submitting) return;
+  if (!project){ alert('이 플러그인에 대상 프로젝트가 설정되지 않았습니다. 조직 관리자에게 문의하세요.'); return; }
+  submitting = true;
+  const btn = document.querySelector('.btn.primary[type=submit]');
+  btn.disabled = true;
+  try {
+    const issue = await it.issues.create({
+      projectId: project.id,
+      title: $('#title').value.trim(),
+      description: body,
+      endDate: $('#due').value,
+    });
+    // 이 화면이 다시 읽을 값 (이슈 화면에는 보이지 않는다)
+    await it.pluginData.set(issue.id, { ...meta, due: $('#due').value, openDate: $('#openDate').value || null }).catch(() => {});
+    // 등록 결과는 이슈트래커의 이슈 보기로 보여 준다 — 플러그인이 따로 그리지 않는다
+    await it.ui.toast(`작업 요청이 등록되었습니다 · ${issue.code}`);
+    await it.ui.openIssue(issue.code).catch(() => {});
+    resetForm();
+  } catch (e) {
+    alert('등록하지 못했습니다: ' + ((e && e.message) || e));
+  } finally {
+    submitting = false;
+    btn.disabled = false;
+  }
+}
+
+$('#cancelBtn').addEventListener('click', () => {
+  if (confirm('작성 중인 내용을 모두 지울까요?')) resetForm();
+});
+// 등록 후에는 새 요청을 쓸 수 있게 비운다
+// 요청자·부서는 로그인 정보라 form.reset() 이 비우지 않게 되돌려 둔다
+function resetForm(){
+  const who = [$('#requester').value, $('#dept').value];
+  $('#form').reset();
+  [$('#requester').value, $('#dept').value] = who;
+  sync(); window.scrollTo(0, 0);
+}
+
+initTracker().catch(e => console.error(e));
+
+sync();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "id": "design-request",
+  "name": "디자인 작업 요청",
+  "version": "1.3.0",
+  "pages": [
+    { "key": "form", "title": "작업 요청", "file": "form.html", "menu": true }
+  ],
+  "permissions": ["issues:read", "issues:create", "pluginData"],
+  "updateFields": [],
+  "issueBadges": [{ "field": "mode", "equals": "insert", "label": "끼워넣기" }]
+}
