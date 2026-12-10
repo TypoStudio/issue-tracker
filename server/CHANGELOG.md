@@ -3,6 +3,14 @@
 버전마다 `## <버전>` 하나, 그 아래 `### ko` 와 `### en`. 최신 버전이 위에 온다. `build-package.sh` 가 이 파일에서 최근 몇 개
 버전을 manifest 의 `notes` 에 넣고, 앱은 그대로 글자로 보여 준다. 사용자에게 보이는 글이므로 쓰는 사람의 말로 적는다.
 
+## 0.1.14
+
+### ko
+- 지운 조직의 slug 를 다시 쓸 수 있습니다. 전에는 프로젝트가 있던 조직을 지우면 그 slug 가 계속 "이미 사용 중"으로 남아, 같은 slug 로 조직을 새로 만들 수 없었습니다. 이미 지운 조직의 slug 도 다시 쓸 수 있습니다.
+
+### en
+- The slug of a deleted organization can be used again. An organization that had projects used to keep its slug after it was deleted, so a new organization could not take it ("already taken"). Slugs of organizations you already deleted are free again too.
+
 ## 0.1.13
 
 ### ko
