@@ -29,7 +29,7 @@
                 </span>
                 <span v-if="o.id === activeOrgId" class="org-row__current">{{ t('views.orgSettings.managing') }}</span>
               </button>
-              <div v-if="!isStandalone" class="org-row__actions">
+              <div v-if="!o.system && o.slug !== '_'" class="org-row__actions">
                 <button v-if="!o.archived" type="button" class="btn-mini" :disabled="orgBusyId === o.id" @click="archiveOrg(o, true)"><svg class="mini-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" v-html="actionIcon('archive')"></svg>{{ t('views.orgSettings.archive') }}</button>
                 <template v-else>
                   <button type="button" class="btn-mini" :disabled="orgBusyId === o.id" @click="archiveOrg(o, false)"><svg class="mini-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" v-html="actionIcon('rotate-ccw')"></svg>{{ t('views.orgSettings.restore') }}</button>

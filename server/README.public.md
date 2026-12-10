@@ -50,7 +50,7 @@ These need accounts, mail or a public address, so they are hidden:
 - Everything that sends mail: email triggers, mail settings and email templates, and email notifications.
 - Git integration and the site widget.
 - Public project pages and public links.
-- The app download page and its settings, organization environment variables, and archiving or deleting organizations.
+- The app download page and its settings, and organization environment variables.
 - Preview of Word, Excel and PowerPoint attachments.
 
 ## Your data
@@ -141,7 +141,7 @@ Simple Issue Tracker 0.3.7 이상이 필요합니다.
 - 메일을 보내는 모든 기능: 이메일 트리거, 메일 설정, 메일 템플릿, 이메일 알림.
 - Git 연동, 사이트 위젯.
 - 공개 프로젝트 페이지와 공개 링크.
-- 앱 다운로드 페이지와 그 설정, 조직 환경변수, 조직 보관·삭제.
+- 앱 다운로드 페이지와 그 설정, 조직 환경변수.
 - Word·Excel·PowerPoint 첨부파일 미리보기.
 
 ## 데이터
