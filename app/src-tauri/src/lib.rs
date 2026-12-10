@@ -255,6 +255,11 @@ pub fn run() {
         );
     }
     let mut context = tauri_context();
+    // `tauri dev` may have been started on another port than the config file names.
+    #[cfg(debug_assertions)]
+    if tauri::is_dev() {
+        shell::pages::set_dev_server(context.config().build.dev_url.as_ref());
+    }
     // A dev build loads from `devUrl`, and shares the real data folder with an installed app.
     if !cfg!(dev) {
         ui_update::install(&mut context);
