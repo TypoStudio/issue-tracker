@@ -3,6 +3,18 @@
 버전마다 `## <버전>` 하나, 그 아래 `### ko` 와 `### en`. 최신 버전이 위에 온다. `build-package.sh` 가 이 파일에서 최근 몇 개
 버전을 manifest 의 `notes` 에 넣고, 앱은 그대로 글자로 보여 준다. 사용자에게 보이는 글이므로 쓰는 사람의 말로 적는다.
 
+## 0.1.13
+
+### ko
+- 조직을 만들면 만든 사람이 그 조직의 소유자이자 마스터로 바로 들어갑니다. 전에는 멤버가 없는 조직으로 만들어졌습니다.
+- 조직을 지울 수 있습니다. 조직 관리의 전체 조직 목록에서 조직을 보관한 뒤 "완전 삭제"를 누릅니다.
+- 조직을 만들 때 "'시작하기' 샘플 프로젝트도 함께 생성"을 켜면 이제 실제로 만들어집니다. 조직 언어가 영어이면 프로젝트, 릴리스, 가이드 이슈, 매뉴얼 문서가 영어로 만들어집니다.
+
+### en
+- When you create an organization you now join it as its owner and master. It used to be created with no members.
+- Organizations can be deleted. In the All organizations list under Organization, archive one, then press "Delete permanently".
+- "Also create the 'Getting started' sample project" on the new-organization form now works. For an English organization the project, releases, guide issues and manual pages are written in English.
+
 ## 0.1.12
 
 ### ko

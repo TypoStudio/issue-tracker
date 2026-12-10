@@ -166,6 +166,7 @@ stdout 이벤트 `keep-running` `{ "clients": n }` — 앱 밖의 에이전트(M
   server.lock      0600  실행 중인 서버의 pid
   pg/                    Postgres 클러스터(PG16)
   files/objects/<bucket>/<key>, files/meta/…   첨부·편집기 이미지(로컬 S3)
+                         (Windows 는 파일 이름에 못 쓰는 문자 < > : " | ? * 와 % 를 %XX 로 바꿔 저장한다 — 조직 삭제 백업 키의 시각에 콜론이 있다)
   logs/server.log  0600  서버·api·Postgres 로그. 시작할 때 5MB 를 넘으면 server.log.1 로 돌린다
                          (Windows 의 Postgres 로그는 logs/postgres.log — pg_ctl 이 CMD.EXE 로 쓰므로 server.log 를 함께 못 연다)
 ```

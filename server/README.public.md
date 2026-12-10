@@ -29,7 +29,7 @@ The app downloads the package from the latest release here and verifies its sign
 
 ### Starter projects
 
-A new install comes with two projects in your organization: a guide project, **시작하기** (Getting started), with how-to issues, releases and documents (written in Korean), and an empty **내 프로젝트** (My Project) with one sample issue. Computers that already had Standalone are not changed, and a starter project you delete does not come back. Deleting the data to reset brings them back.
+A new install comes with two projects in your organization: a guide project, **시작하기** (Getting started), with how-to issues, releases and documents, and an empty **내 프로젝트** (My Project) with one sample issue. On a new install both are written in Korean. An organization you add later can get the guide too: turn on **Also create the 'Getting started' sample project** on the new-organization form. It follows the language chosen there, so an English organization gets it in English, named **Getting started**. Computers that already had Standalone are not changed, and a starter project you delete does not come back. Deleting the data to reset brings them back.
 
 ### Performance and sleep
 
@@ -120,7 +120,7 @@ Simple Issue Tracker 0.3.7 이상이 필요합니다.
 
 ### 시작 프로젝트
 
-새로 설치하면 내 조직에 프로젝트 둘이 함께 만들어집니다. 사용법을 담은 이슈·릴리스·문서가 든 가이드 프로젝트 **시작하기**(한국어로 쓰여 있습니다)와, 샘플 이슈 하나가 든 빈 프로젝트 **내 프로젝트**입니다. 이미 단독버전을 쓰던 컴퓨터는 바뀌지 않고, 지운 시작 프로젝트는 다시 생기지 않습니다. 데이터를 지워 초기화하면 다시 생깁니다.
+새로 설치하면 내 조직에 프로젝트 둘이 함께 만들어집니다. 사용법을 담은 이슈·릴리스·문서가 든 가이드 프로젝트 **시작하기**와, 샘플 이슈 하나가 든 빈 프로젝트 **내 프로젝트**입니다. 새로 설치할 때는 둘 다 한국어로 만들어집니다. 나중에 추가하는 조직에도 가이드를 넣을 수 있습니다. 새 조직 양식에서 **'시작하기' 샘플 프로젝트도 함께 생성**을 켜면 그 양식에서 고른 언어로 만들어지고, 영어 조직이면 **Getting started**라는 이름으로 영어로 만들어집니다. 이미 단독버전을 쓰던 컴퓨터는 바뀌지 않고, 지운 시작 프로젝트는 다시 생기지 않습니다. 데이터를 지워 초기화하면 다시 생깁니다.
 
 ### 성능과 절전
 

@@ -15,6 +15,20 @@ const crypto = require("crypto");
 
 const PUBLIC_READ_PREFIX = "upload/editor-images/";
 
+// Windows refuses < > : " | ? * and control characters in a file name, and an S3 key may hold any
+// of them: the org-delete backup's key ends in an ISO time, colons included. There they are stored
+// percent-encoded ("%" too, so a file name decodes back to exactly one key for ListObjectsV2).
+// Every other platform keeps the key as the path, as data folders written so far have it.
+const WINDOWS_UNSAFE = /[<>:"|?*%\x00-\x1f]/g;
+function keyToRelPath(key, platform = process.platform) {
+  if (platform !== "win32") return key;
+  return key.replace(WINDOWS_UNSAFE, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+}
+function relPathToKey(rel, platform = process.platform) {
+  if (platform !== "win32") return rel;
+  return rel.replace(/%([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
 function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire }) {
   const { SignatureV4 } = apiRequire("@smithy/signature-v4");
   const { Hash } = apiRequire("@smithy/hash-node");
@@ -32,8 +46,9 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
 
   // Resolve bucket/key to a path inside root; refuse anything that escapes it.
   function filePaths(bucket, key) {
-    const obj = path.resolve(objectsRoot, bucket, key);
-    const meta = path.resolve(metaRoot, bucket, key + ".json");
+    const rel = keyToRelPath(key);
+    const obj = path.resolve(objectsRoot, bucket, rel);
+    const meta = path.resolve(metaRoot, bucket, rel + ".json");
     if (!obj.startsWith(path.resolve(objectsRoot) + path.sep) || !meta.startsWith(path.resolve(metaRoot) + path.sep)) {
       return null;
     }
@@ -121,7 +136,7 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
     for (const e of entries) {
       const rel = prefix ? `${prefix}/${e.name}` : e.name;
       if (e.isDirectory()) await listKeys(path.join(dir, e.name), rel, out);
-      else out.push(rel);
+      else out.push(relPathToKey(rel));
     }
   }
 
@@ -158,7 +173,7 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
           const page = keys.slice(Math.max(start, 0), Math.max(start, 0) + max);
           const next = keys[Math.max(start, 0) + max];
           const contents = await Promise.all(page.map(async (k) => {
-            const st = await fsp.stat(path.join(objectsRoot, bucket, k));
+            const st = await fsp.stat(path.join(objectsRoot, bucket, keyToRelPath(k)));
             return `<Contents><Key>${xmlEscape(k)}</Key><Size>${st.size}</Size><LastModified>${st.mtime.toISOString()}</LastModified></Contents>`;
           }));
           return res.type("application/xml").send(
@@ -226,4 +241,4 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
   };
 }
 
-module.exports = { createLocalS3 };
+module.exports = { createLocalS3, keyToRelPath, relPathToKey };
