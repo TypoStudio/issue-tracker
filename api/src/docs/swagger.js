@@ -334,7 +334,7 @@ const commonSchemas = {
     properties: {
       slug: { type: "string", example: "acme", description: "영숫자·하이픈 1~30자, 끝은 영숫자" },
       name: { type: "string", example: "Acme Inc." },
-      ownerUserId: { type: "string", description: "미지정 시 호출한 platform_admin 본인이 owner" },
+      ownerUserId: { type: "string", description: "미지정 시 멤버 없는 조직으로 만든다. 단독버전에서는 호출한 platform_admin 이 owner·master 가 된다" },
     },
   },
   ChangeOrgSlugBody: {
