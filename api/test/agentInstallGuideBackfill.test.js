@@ -52,7 +52,7 @@ const repos = {
 const registry = require("../src/repositories");
 registry.getRepos = () => repos;
 
-const { seedGuideDocs, ensureAgentInstallGuide, GUIDE_DOCS, AGENT_INSTALL, AGENT_INSTALL_SHIPPED, AGENT_INSTALL_VERSION, AGENT_INSTALL_FLAG } = require("../src/services/seedGuideDocs");
+const { seedGuideDocs, ensureAgentInstallGuide, GUIDE_DOCS, GUIDE_DOCS_EN, AGENT_INSTALL, AGENT_INSTALL_EN, AGENT_INSTALL_SHIPPED, AGENT_INSTALL_VERSION, AGENT_INSTALL_FLAG } = require("../src/services/seedGuideDocs");
 const { SAMPLE_PROJECT } = require("../src/services/seedFirstUserService");
 
 const OWNER = "owner@example.com";
@@ -154,6 +154,94 @@ test("no guide page: one org document with a code, found by the 에이전트 설
   const docSvc = require("../src/services/documentService");
   const hits = await docSvc.searchDocs(orgId, { userId: "someone", isManager: false, teamId: "" }, "에이전트 설치", 10);
   assert.deepStrictEqual(hits.map((h) => h.code), ["ORG-1"]);
+  // What the agent settings page searches for (LocalAgentSettings.vue).
+  const byLink = await docSvc.searchDocs(orgId, { userId: "someone", isManager: false, teamId: "" }, SETTINGS_PAGE_QUERY, 10);
+  assert.deepStrictEqual(byLink.map((h) => h.code), ["ORG-1"]);
+});
+
+// ── English orgs: the guide pages, and so the install section, are seeded in English ──────────
+
+// The query of the agent settings page's link. One query has to find the section in either language.
+const SETTINGS_PAGE_QUERY = "OpenAI Codex CLI";
+const EN_AGENT_TITLE = GUIDE_DOCS_EN.find((d) => d.key === "agent").title;
+
+async function englishSeededOrg() {
+  const orgId = `org_en_${++seq}`;
+  const project = { id: `p_en_${seq}`, name: "Getting started", prefix: SAMPLE_PROJECT.prefix, orgIds: [orgId] };
+  db.orgs.set(orgId, { id: orgId, ownerUserId: OWNER, emailLang: "en" });
+  db.projects.set(project.id, project);
+  await seedGuideDocs({ orgId, project, userId: OWNER, displayName: "Owner", lang: "en" });
+  return { orgId, project, page: docsOf(orgId, project.id).find((d) => d.title === EN_AGENT_TITLE) };
+}
+
+test("an English seed makes the English pages, and the settings page's search finds the section", async () => {
+  const { orgId, project, page } = await englishSeededOrg();
+  const docs = docsOf(orgId, project.id);
+  assert.deepStrictEqual(docs.map((d) => d.title), GUIDE_DOCS_EN.map((d) => d.title));
+  assert.ok(docs.every((d) => !/[\uAC00-\uD7A3]/.test(`${d.title}${d.summary}${d.bodyHtml}${d.tags.join("")}`)));
+  // The tree is the same as the Korean one: every page but the first hangs under the home page.
+  assert.ok(docs.slice(1).every((d) => d.parentId === docs[0].id));
+  assert.ok(page.bodyHtml.endsWith(AGENT_INSTALL_EN));
+
+  const docSvc = require("../src/services/documentService");
+  const hits = await docSvc.searchDocs(orgId, { userId: "someone", isManager: false, teamId: "" }, SETTINGS_PAGE_QUERY, 10);
+  assert.deepStrictEqual(hits.map((h) => h.title), [EN_AGENT_TITLE]);
+
+  const r = await ensureAgentInstallGuide(orgId);
+  assert.deepStrictEqual([r.action, r.reason], ["skip", "already-ran"]);
+});
+
+test("an English page that already has the section is recognised, not given a second one", async () => {
+  const { orgId, page } = await englishSeededOrg();
+  delete db.orgs.get(orgId)[AGENT_INSTALL_FLAG];
+  const before = page.bodyHtml;
+  const r = await ensureAgentInstallGuide(orgId);
+  assert.strictEqual(r.action, "present");
+  assert.strictEqual(page.bodyHtml, before);
+  assert.strictEqual(orgDocs(orgId).length, 0);
+  assert.strictEqual(flagOf(orgId).version, AGENT_INSTALL_VERSION);
+});
+
+test("an English page without the section gets it in English", async () => {
+  const { orgId, page } = await englishSeededOrg();
+  delete db.orgs.get(orgId)[AGENT_INSTALL_FLAG];
+  page.bodyHtml = `${page.bodyHtml.split("\n\n### Installing an agent")[0]}\n\nA note the user added\n`;
+  const r = await ensureAgentInstallGuide(orgId);
+  assert.strictEqual(r.action, "append");
+  assert.ok(page.bodyHtml.includes("A note the user added"));
+  assert.ok(page.bodyHtml.endsWith(AGENT_INSTALL_EN));
+  assert.ok(!page.bodyHtml.includes(AGENT_INSTALL));
+});
+
+test("an English page whose section the user rewrote is left alone", async () => {
+  const { orgId, page } = await englishSeededOrg();
+  delete db.orgs.get(orgId)[AGENT_INSTALL_FLAG];
+  page.bodyHtml = `${page.bodyHtml.split("\n\n### Installing an agent")[0]}\n\n## Installing an agent\nOur own notes`;
+  const before = page.bodyHtml;
+  const r = await ensureAgentInstallGuide(orgId);
+  assert.strictEqual(r.action, "edited");
+  assert.strictEqual(page.bodyHtml, before);
+  assert.strictEqual(orgDocs(orgId).length, 0);
+});
+
+test("an English org with no guide page gets the org document in English", async () => {
+  const orgId = "org_en_noguide";
+  db.orgs.set(orgId, { id: orgId, ownerUserId: OWNER, emailLang: "en" });
+  const r = await ensureAgentInstallGuide(orgId);
+  assert.strictEqual(r.action, "create");
+  const [doc] = orgDocs(orgId);
+  assert.strictEqual(doc.title, "Installing an agent");
+  assert.ok(!doc.bodyHtml.startsWith("###"), "the title already says it");
+  assert.ok(!/[\uAC00-\uD7A3]/.test(`${doc.summary}${doc.bodyHtml}${doc.tags.join("")}`));
+  const docSvc = require("../src/services/documentService");
+  const hits = await docSvc.searchDocs(orgId, { userId: "someone", isManager: false, teamId: "" }, SETTINGS_PAGE_QUERY, 10);
+  assert.deepStrictEqual(hits.map((h) => h.code), [doc.code]);
+
+  // A second run finds that document by its English title and does not make another.
+  delete db.orgs.get(orgId)[AGENT_INSTALL_FLAG];
+  const again = await ensureAgentInstallGuide(orgId);
+  assert.strictEqual(again.action, "present");
+  assert.strictEqual(orgDocs(orgId).length, 1);
 });
 
 test("a deleted sample project falls back to the org document", async () => {

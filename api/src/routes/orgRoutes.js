@@ -39,7 +39,7 @@ function getUser(req) {
 }
 
 // Create an org — platform_admin only.
-// body: { slug, name, ownerUserId? } — without ownerUserId the calling platform_admin becomes the owner.
+// body: { slug, name, ownerUserId?, emailLang?, seedSample? } — without ownerUserId the org has no members.
 router.post("/", async (req, res, next) => {
   try {
     const user = getUser(req);
@@ -62,13 +62,16 @@ router.post("/", async (req, res, next) => {
     });
     auditSvc.recordFromReq(req, "org.created", { orgId: org && org.id, meta: { orgId: org && org.id, slug: org && org.slug, name: org && org.name } });
     // Optional: also create a "getting started" sample project in this org (non-fatal).
-    // Only when an owner (ownerUserId) was given — a memberless org gets no sample.
-    if (seedSample && ownerUserId && org && org.id) {
+    // Its author is the owner when one was given, otherwise the calling platform_admin: the web
+    // form sends no ownerUserId, and a platform_admin reaches the memberless org it just created.
+    // The text is written in the org language chosen on the form.
+    if (seedSample && org && org.id) {
       try {
         await require("../services/seedFirstUserService").seedSampleProject({
           orgId: org.id,
-          userId: ownerUserId,
+          userId: ownerUserId || callerId,
           displayName: user.name,
+          lang: emailLang,
         });
       } catch (err) {
         console.warn("[orgRoutes] seedSampleProject failed:", err?.message || err);

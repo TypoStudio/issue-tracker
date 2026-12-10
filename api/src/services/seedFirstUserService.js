@@ -20,15 +20,24 @@ const SAMPLE_PROJECT = {
   color: "#336dfc",
 };
 
+// The project name in each org language. SAMPLE_PROJECT.name stays the Korean one; code that
+// recognises the sample by name goes through isSampleProject so both names match.
+const SAMPLE_PROJECT_NAMES = { ko: SAMPLE_PROJECT.name, en: "Getting started" };
+
+function isSampleProject(p) {
+  return !!p && (p.prefix === SAMPLE_PROJECT.prefix || Object.values(SAMPLE_PROJECT_NAMES).includes(p.name));
+}
+
 const RELEASES = [
-  { code: "v1.0", title: "첫 배포", offsetDays: 14 },
-  { code: "v1.1", title: "다음 마일스톤", offsetDays: 45 },
+  { code: "v1.0", title: { ko: "첫 배포", en: "First release" }, offsetDays: 14 },
+  { code: "v1.1", title: { ko: "다음 마일스톤", en: "Next milestone" }, offsetDays: 45 },
 ];
 
 // How-to guide issues. Read top-to-bottom they double as a product intro / landing
 // page for the tracker: what it is, why use it, every user-facing feature, and how
 // to install. Delete this whole project once the team is comfortable. Status/type
-// are varied so the board/list looks realistic.
+// are varied so the board/list looks realistic. The text here is Korean; ISSUES_EN below holds
+// the English title, description and tags of the same issues, in the same order.
 const ISSUES = [
   { type: "task", priority: "high", status: "done",
     title: "👋 이슈트래커에 오신 걸 환영합니다",
@@ -124,6 +133,81 @@ const ISSUES = [
     tags: ["faq", "온보딩"], estimatePoints: 1 },
 ];
 
+// English text of ISSUES, index for index. Feature names follow the en screen labels
+// (web/src/i18n/locales/en.json): Issues, Timeline, Releases, Team workload, Documents,
+// Quick search, Triggers, Extensions.
+const ISSUES_EN = [
+  { title: "👋 Welcome to the issue tracker",
+    description: "This project (GUIDE) is a **product tour and user guide in one**. Open the issues from top to bottom and you will have seen every feature of the tracker.\n\n> A fuller manual is in this project's documents (left menu > **Documents** > Getting started), as the `User manual`.\n\n### What is this\nA **self-hosted issue tracker** that keeps a team's issues, work and releases in one place. You install and run it yourself, with no account lock-in.\n\n### Why use it\n- **One place from start to finish** — file an issue → assignee and dates → release → status on the dashboard and timeline\n- **Automation** — triggers change statuses and send notifications (Google Chat/Slack)\n- **Integration** — external tools and AI clients drive the tracker through the REST API and MCP\n- **AI agent** — ask and delegate in plain language; changes apply **only after a person approves**\n- **Public sharing** — open a project to the outside as read-only, no sign-in needed\n- **Multi-tenant** — teams, projects, settings and notifications are isolated per organization\n\n### Next\n- Start with the **`Get started in 3 minutes`** issue below\n- Once you know your way around, you can delete this whole GUIDE project",
+    tags: ["onboarding"] },
+  { title: "Get started in 3 minutes",
+    description: "Try the core flow quickly.\n\n1. **Create a project** — Settings > Project settings: set a name and prefix (e.g. `APP`)\n2. **File an issue** — 'New issue' at the top right\n3. **Classify** — set assignee, priority, type and tags\n4. **Move the status** — in the list, to **In progress** → **Done**\n5. **Check status** — at a glance on the dashboard and timeline\n\nThe issues that follow explain each step in detail.",
+    tags: ["onboarding", "quickstart"] },
+  { title: "Creating issues and issue codes",
+    description: "Create an issue with 'New issue' at the top right.\n\n- The code is assigned automatically as project prefix + number (e.g. `GUIDE-1`)\n- A sub-issue gets 'parent code-number'\n- Gaps in numbering after deletes are normal\n\nWrite the body freely in **Markdown** (the editor has Rich/MD/HTML modes); writing `[[GUIDE-1]]` makes a link straight to another issue.",
+    tags: ["issues", "onboarding"] },
+  { title: "Status and workflow",
+    description: "Issues follow this workflow:\n\n**Triage** (`triage`) → **Backlog** (`backlog`) → **Planned** (`planned`) → **In progress** (`in_progress`) → **In review** (`review`) → **Done** (`done`)\n\n- When an outside dependency holds it up, set it to **Blocked** (`blocked`)\n- Change the status in the list or board to track progress\n- Status options can be changed in Settings to fit your organization",
+    tags: ["workflow", "onboarding"] },
+  { title: "Classify with assignee, priority, type and tags",
+    description: "How to classify an issue:\n\n- **Assignee**: more than one is allowed\n- **Priority**: Urgent · Critical · High · Medium · Low\n- **Type**: Bug · Feature · Task · Improvement · Research · Subtask · Question\n- **Tags**: free-form labels\n\nThese values feed filters, search and the dashboard counts as they are.",
+    tags: ["classification", "onboarding"] },
+  { title: "Collaborate with comments and mentions",
+    description: "Discuss with teammates on the issue detail screen.\n\n- **Comments**: kept as a thread per issue (one level of replies)\n- **Mentions**: write another issue's code (`[[GUIDE-1]]`) and the two are linked and tracked both ways\n- **Attachments**: drag and drop files onto comments too\n\nChanges are recorded automatically in the activity log.",
+    tags: ["collaboration", "onboarding"] },
+  { title: "Activity log and audit records",
+    description: "What changed, when and by whom is recorded automatically.\n\n- **Issue activity log** — status, assignee and field changes, comments, links and attachments pile up in time order on the issue and project timeline\n- **Audit log** — administrative events such as sign-ins and changes to users, organizations, projects, teams and settings, recorded with the actor, IP and browser\n- The audit log is **isolated per organization**; other organizations' events are not visible\n- It can be **exported as CSV** when needed (up to 1,000 rows at a time)\n\nNothing needs to be logged by hand, so the issue body only has to say 'what and why'.",
+    tags: ["activity-log", "audit", "onboarding"] },
+  { title: "Issue links and relations",
+    description: "Issues can be connected to each other by a relation.\n\n**Link types**:\n- `blocks` — this issue blocks another\n- `duplicates` — a duplicate issue\n- `relates` — a related issue\n\nBlocked relations show on the dashboard, so you can see at once what is holding things up.",
+    tags: ["links", "onboarding"] },
+  { title: "Uploading attachments",
+    description: "Files can be attached to issues and comments.\n\n**On the web**:\n- Upload by drag and drop\n\n**Through the API**:\n- Two steps with a presigned URL\n- Direct multipart (form-data) upload",
+    tags: ["attachments", "onboarding"] },
+  { title: "Features that keep issues moving",
+    description: "Once you have the basics, these make the work much easier.\n\n- **Sub-issues** — split a big piece of work. They can be moved under a parent or detached, and the list's 'Sub-issues' option shows them together\n- **Watchers** — subscribe to change notifications without being an assignee\n- **Defer (snooze)** — put away an issue you don't need to see now and bring it back at a set time\n- **Triage inbox** — collects only unclassified (`triage`) issues so you can sort them in one go\n- **Suggestions** — instead of editing directly, leave a 'change it like this' suggestion that applies only once approved (an AI agent's changes come in only this way)\n- **Move to another project** — sub-issues move along and codes are reassigned with the target project's prefix\n- **Custom fields** — add fields only your team needs to issues\n\nWhen writing, **pasting Markdown as it is** into the rich editor converts it to headings, lists, tables, links and code blocks.",
+    tags: ["issues", "onboarding"] },
+  { title: "Group issues into a release",
+    description: "Connect issues to a release to manage them as a deployment unit.\n\n- The Releases screen shows progress\n- Remaining work (burndown) is visible at a glance\n- Turn on **read-only public access** per release to share release notes outside\n- This issue is connected to the example release `v1.0`",
+    tags: ["releases", "onboarding"] },
+  { title: "See status on the dashboard and timeline",
+    description: "The issues you file are aggregated into several screens automatically.\n\n- **Dashboard**: counts by priority, status and assignee, issues due soon or overdue, recent activity\n- **Timeline**: issues with a start and end date shown as bars over time\n- **Team workload**: what each member is working on\n- **Calendar**: laid out by month on the due date\n- **My profile**: issues I am assigned to, reported or took part in, and documents I wrote\n\nFill in start and end dates and assignees on issues and these screens fill up.",
+    tags: ["dashboard", "timeline", "onboarding"] },
+  { title: "Find things fast with search",
+    description: "The search box and filters find the issue you want quickly.\n\n- Combine a keyword with **assignee / status / priority / type / tag / release** filters\n- Search across all projects\n- Sorting (created date, due date and so on) and pagination\n\n> Press **`Cmd/Ctrl + K`** anywhere to open quick search — see the next issue.",
+    tags: ["search", "onboarding"] },
+  { title: "Go anywhere in 3 seconds with quick search (Cmd+K)",
+    description: "Press **`Cmd + K`** (`Ctrl + K` on Windows and Linux) anywhere to open **Quick search**. The **Quick search** button at the top of the sidebar opens the same window.\n\n### Everything in one search\nIssues · documents · projects · releases · members · menus · commands are all searched from one input.\n\n### What to type\n| Input | Result |\n|---|---|\n| `login` | Issues and documents with 'login' in the title, together |\n| `GUIDE-3` | Straight to that issue (no network wait) |\n| `12` | **Digits alone** put issues whose code number matches at the top |\n| `> ` | Command mode — new issue, my assigned issues, dark mode, switch organization |\n| `d release` | Search documents only |\n| `status:in_progress assignee:me` | Open the Issues screen with these conditions |\n| `? sort out the issues due this week` | Ask the AI agent (natural language of two or more words goes to the agent even without `?`) |\n\n### Keys\n- `↑` `↓` move · `Enter` open · `Esc` close\n- Recently opened items stay at the top the next time you open it (this browser only, up to 8)\n\n> The full search syntax is in the **'Quick search (Cmd+K)'** document under Documents.",
+    tags: ["search", "onboarding"] },
+  { title: "Automate with triggers and get notified",
+    description: "Triggers automate repeated work.\n\n- When an **event** (issue created, status changed and so on) matches a **condition**, an **action** runs\n- **Delivery**: a webhook (Google Chat · Slack · Discord · your own webhook) or email (set recipients, cc, sender address, subject and body)\n- Can target one project or all projects\n- Requests are signed and a **delivery history** is kept, so you can trace 'why didn't it arrive'\n- Before saving, check that it really arrives with **Test fire**\n\nExample: 'notify the team channel when an `urgent` issue is created'.\n\nNotifications to individuals are separate — the in-app inbox, email and personal channels (Google Chat/Slack DM) are switched on and off per item in your profile.",
+    tags: ["automation", "notifications", "onboarding"] },
+  { title: "Inviting teammates and how permissions work",
+    description: "Invite and approve teammates in User management.\n\n**Ways to invite**\n- Send an email invitation\n- Share the organization sign-up link (`/<org>/signup`) — an admin approves after sign-up\n- Add a user who is already in another organization as a member (organization owner)\n\n**Permission structure**\n- **Organization grade**: `master` (runs everything) · `leader` (own team and projects) · `user` (assigned projects)\n- **Organization role**: `owner` (organization info, address, member roles) · `member`\n- **Platform role**: `platform_admin` — the whole installation, creating and managing organizations\n\nGrades are given **per organization**. A master in organization A can be an ordinary member in B.\nThe projects you can see are **the projects your team has + the ones assigned to you individually**.\n\nThe first person to sign up (you) holds all of them:\n- `master` · `owner` — run this organization\n- `platform_admin` — create and manage organizations\n\n> 'Deleting' a member does not erase the issues, comments and records they left — see the **'Organizations, teams and permissions'** document under Documents for details.",
+    tags: ["permissions", "onboarding"] },
+  { title: "Open a project to the outside (read-only)",
+    description: "A project itself can serve as a public page, with no separate website.\n\n- Turn on **'Public access'** in Settings > Project settings and\n- this project's **issues, comments, activity and attachments** are open to anyone **without sign-in**\n- The share address is the short form `/<org>/<PREFIX>`, which you can copy on the edit screen\n- Visitors who are not signed in do not see the write UI — create, edit, delete, status change (read-only)\n\n> Tip: make this GUIDE project public and it works as a product introduction page as it is.",
+    tags: ["public", "sharing", "onboarding"] },
+  { title: "Dress it up with themes and icon packs (plugins)",
+    description: "Change how the screen looks in Profile > Settings > Theme.\n\n- **Theme**: swaps the color, spacing and typography tokens as a set\n- **Light / dark mode**\n- **Icon pack**: swaps the icon set\n\nThe choice is saved to your account and stays on any device you sign in from.",
+    tags: ["theme", "onboarding"] },
+  { title: "API tokens and MCP integration",
+    description: "Issue a personal API token (`itk_...`) in your profile and external tools or AI clients can drive the tracker.\n\n**Tokens**\n- The raw token is shown **only once, right after it is issued** — copy it then\n- Expiry is 30 days, 90 days, 1 year or never\n- Each token's permissions (scopes) can be limited — e.g. read only, comments only\n- Usage: `Authorization: Bearer itk_...` (+ the `X-Org-Id` header to name the target organization)\n\n**What the MCP HTTP integration can do**\n- Read, search, create and update issues\n- Write comments\n- Attach files\n- Read, create and update documents, and comment on them\n\n**Bot accounts** can be created separately, so changes made by automation are told apart from people's in the activity log.\nThe full REST API reference is at `/api/docs` (Swagger UI).",
+    tags: ["api", "mcp", "onboarding"] },
+  { title: "Ask and delegate to the AI agent (approval first)",
+    description: "You can ask in plain language inside the tracker. Open it from the **agent button** at the bottom right, from an issue screen, or by prefixing `?` in quick search (`? sort out the issues due this week`).\n\n### What you can ask\n- Summaries of issues, projects and the organization, weekly reports\n- Search by meaning — similar and related issues\n- Risk and blocker checks, help with triage\n- Suggestions to split an issue, create issues or change fields\n\n### Safety boundary — nothing changes before approval\n1. The agent sees **only what I can see, inside the active organization**\n2. Ordinary questions are **read-only**. It may suggest moving to a screen or filter, but a person has to accept the move\n3. A change request is not executed; it is **saved as a suggestion with a preview**\n4. It applies only when a person **approves**, and the activity log records the approver as the actor. Undo is previewed first too\n\nThe run history keeps the plan, tools used and results, so you can retrace it later.\n\n> If no AI model is configured on the server, these entry points do not appear at all.\n> The **desktop app**, which runs coding agents in a local checkout, is optional and can be downloaded only if the organization owner registered a download link in Organization.",
+    tags: ["ai", "agent", "onboarding"] },
+  { title: "Sign-in methods and password reset",
+    description: "**Sign-in methods**\n- Email + password\n- **Google sign-in** (if a Google client was configured at install)\n- **Slack sign-in** (if a Slack app was configured at install — Slack DM notifications are connected too)\n\nButtons for providers that are not configured do not appear on the sign-in screen at all.\n\n**Password reset**\n- Users: 'Forgot password' on the sign-in screen → a reset link by email (accounts that signed up with a password only)\n- Admins: reset a password in User management\n\n**Sessions**\n- You can **sign out of all devices** from your profile\n- Changing or resetting the password invalidates all previously issued tokens at once\n\n**Personal settings**\n- Change name, email, phone, language (Korean/English), time zone and profile photo in your profile\n- For the language of screens and notifications, the personal setting takes priority over the organization setting",
+    tags: ["account", "onboarding"] },
+  { title: "Installation and system architecture",
+    description: "How to install and run it yourself, and the overall system architecture.\n\n## Installation\n\n### All at once with Docker (recommended)\n- At the repository root: `cp .env.example .env`, then `docker compose up --build`\n- The whole stack comes up together: web, api, database, storage and mail\n- The `init` container creates the tables and buckets it needs\n- The default database is **DynamoDB Local**\n- Addresses: web `http://localhost:5173` · API `http://localhost:4000/api` · API docs `/api/docs` · file storage console `:9001` · mail viewer (Mailpit) `:8025`\n- **The first person to sign up becomes the installation admin**; later sign-ups need approval\n\n### Running on PostgreSQL\n- `DB_BACKEND=postgres docker compose --profile postgres up --build`\n- The schema is migrated automatically at boot\n\n### Without Docker\n- **api**: `npm install && npm run dev` (default :4000). The database and storage are reached through the endpoints in `api/.env`\n- **web**: host the `yarn build` output (`dist/`) statically and point `VITE_API_URL` at the api\n\n### (Optional) AWS deployment\n- The root `deploy.sh` sets up Lambda, API Gateway, CloudFront, S3 and DynamoDB. Not needed for self-hosting\n\n## System architecture\n\n**Monorepo** — frontend (`web`) + backend (`api`)\n\n| Component | Role | Technology |\n|---|---|---|\n| web | User interface | Vue 3 · Vite · TypeScript · Pinia |\n| api | REST API, auth, logic | Node.js · Express |\n| Database | Issues, organizations, users | DynamoDB (default) or PostgreSQL |\n| Storage | Attachments | S3-compatible (MinIO locally) |\n| Mail | Invitations, password reset | SMTP (Mailpit locally) |\n\n- **DB abstraction**: a repository layer switches DynamoDB↔PostgreSQL by changing `DB_BACKEND` alone\n- **Auth**: JWT + personal API tokens (`itk_...`)\n- **Multi-tenancy**: teams, projects, settings and notifications are isolated per organization (Org)\n- **API docs**: `/api/docs` (OpenAPI)",
+    tags: ["install", "architecture", "onboarding"] },
+  { title: "FAQ and next steps",
+    description: "**Finished this guide?**\n- You can delete the GUIDE project whenever you like\n\n**Things to try now**:\n- Create a **new project** for your team\n- **Invite teammates**\n- Automate a flow you repeat with a **trigger**\n- Have the **AI agent** summarize status (in quick search, `? how are things this week`)\n- Share a project as **public** if needed\n- Install an **extension** if you need a request screen just for your team (Organization > Extensions)\n- Integrate through the **API docs** (`/api/docs`)\n\nIf you get stuck, leave a comment on this issue to share it with the team.",
+    tags: ["faq", "onboarding"] },
+];
+
 // orgName → slug candidate matching orgService.validateSlug (lowercase
 // alphanumeric + hyphen, 1~30 chars, ends alphanumeric). Returns "" if nothing
 // usable survives (e.g. a Korean-only name) so the caller can fall back.
@@ -146,14 +230,18 @@ function isoOffset(days) {
 // Creates the "getting started" sample project plus a release and the guide issues. With an orgId
 // the project belongs to that org (orgIds=[orgId]); without one it is created as a global (legacy)
 // project. Reused both by the org-creation option and by the first-install flow.
-async function seedSampleProject({ orgId, userId, displayName }) {
+//
+// The text is stored, so it is written in the org language: lang ("ko" | "en") when the caller
+// knows it (an org being created), otherwise the org's emailLang. The guide docs follow it too.
+async function seedSampleProject({ orgId, userId, displayName, lang }) {
   const actor = { userId, type: "human" };
   const who = displayName || userId;
+  const locale = (lang === "en" || lang === "ko") ? lang : await issueSvc.resolveOrgLang(orgId);
 
   let project;
   try {
     project = await issueSvc.createProject({
-      name: SAMPLE_PROJECT.name,
+      name: SAMPLE_PROJECT_NAMES[locale],
       prefix: SAMPLE_PROJECT.prefix,
       color: SAMPLE_PROJECT.color,
       teamId: "",
@@ -170,7 +258,7 @@ async function seedSampleProject({ orgId, userId, displayName }) {
     try {
       const created = await issueSvc.createRelease(
         project.id,
-        { code: r.code, title: r.title, scheduledDate: isoOffset(r.offsetDays) },
+        { code: r.code, title: r.title[locale], scheduledDate: isoOffset(r.offsetDays) },
         actor,
       );
       releases.push(created);
@@ -189,13 +277,14 @@ async function seedSampleProject({ orgId, userId, displayName }) {
 
   for (let i = 0; i < ISSUES.length; i++) {
     const data = ISSUES[i];
+    const text = locale === "en" ? ISSUES_EN[i] : data;
     const releaseId = (data.releaseIdx != null && releases[data.releaseIdx])
       ? releases[data.releaseIdx].id
       : undefined;
     const payload = {
       code: `${SAMPLE_PROJECT.prefix}-${i + 1}`,
-      title: data.title,
-      description: data.description,
+      title: text.title,
+      description: text.description,
       type: data.type,
       status: data.status,
       resolution: data.status === "done" ? doneResolution : undefined,
@@ -203,7 +292,7 @@ async function seedSampleProject({ orgId, userId, displayName }) {
       assigneeId: userId,
       assigneeIds: [userId],
       releaseId,
-      tags: data.tags,
+      tags: text.tags,
       estimatePoints: data.estimatePoints,
     };
     try {
@@ -216,12 +305,12 @@ async function seedSampleProject({ orgId, userId, displayName }) {
   // Reference manual in the project's doc space, alongside the guided-tour issues.
   let docs = 0;
   try {
-    docs = await require("./seedGuideDocs").seedGuideDocs({ orgId, project, userId, displayName });
+    docs = await require("./seedGuideDocs").seedGuideDocs({ orgId, project, userId, displayName, lang: locale });
   } catch (err) {
     console.warn("[seedSample] seedGuideDocs failed:", err?.message || err);
   }
 
-  console.log(`[seedSample] project=${SAMPLE_PROJECT.prefix} org=${orgId || "(legacy)"} releases=${releases.length} issues=${ISSUES.length} docs=${docs}`);
+  console.log(`[seedSample] project=${SAMPLE_PROJECT.prefix} org=${orgId || "(legacy)"} lang=${locale} releases=${releases.length} issues=${ISSUES.length} docs=${docs}`);
   return project;
 }
 
@@ -283,13 +372,14 @@ const STARTER_PROJECT = {
 async function seedStarterProjects({ orgId, userId, displayName, lang }) {
   if (!orgId) throw new Error("seedStarterProjects: orgId is required");
   const { getRepos } = require("../repositories");
-  const text = STARTER_PROJECT[lang === "en" ? "en" : "ko"];
+  const locale = lang === "en" ? "en" : "ko";
+  const text = STARTER_PROJECT[locale];
   const created = [];
   const existing = await getRepos().orgRepo.getProjectsByOrgId(orgId);
   const byPrefix = (prefix) => existing.find((p) => String(p.prefix || "").toUpperCase() === prefix);
 
   if (!byPrefix(SAMPLE_PROJECT.prefix)) {
-    const guide = await seedSampleProject({ orgId, userId, displayName });
+    const guide = await seedSampleProject({ orgId, userId, displayName, lang: locale });
     if (!guide) throw new Error("seedStarterProjects: the guide project was not created");
     created.push(SAMPLE_PROJECT.prefix);
   }
@@ -332,6 +422,8 @@ module.exports = {
   seedFirstUserWorkspace,
   seedSampleProject,
   seedStarterProjects,
+  isSampleProject,
   SAMPLE_PROJECT,
+  SAMPLE_PROJECT_NAMES,
   STARTER_PROJECT,
 };

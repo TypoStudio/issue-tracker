@@ -17,6 +17,7 @@ function stubService(resolutionOptions) {
     createProject: async (p) => ({ id: "proj1", ...p }),
     createRelease: async (projectId, r) => ({ id: `rel-${r.code}`, ...r }),
     getResolutionOptions: async () => resolutionOptions,
+    resolveOrgLang: async () => "ko",
     createIssue: async (projectId, payload) => {
       const keys = resolutionOptions.map((r) => r.key);
       if (payload.resolution && !keys.includes(payload.resolution)) throw new Error("INVALID_RESOLUTION");
