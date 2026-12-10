@@ -99,6 +99,7 @@ cp deploy.example.env deploy.acme.env   # AWS_PROFILE, 리전, 스테이지 기�
 - 설치한 뒤에는 앱이 업데이트를 확인하고, 내려받은 파일의 서명을 확인한 뒤 설치합니다.
 - 기능과 설치 방법은 각 저장소의 README([데스크톱 앱](https://github.com/TypoStudio/issue-tracker-desktop#readme), [단독버전](https://github.com/TypoStudio/issue-tracker-standalone#readme))와 [Windows 설치 안내](guides/install-windows.ko.md)에 있습니다. 서버 버전과 비교해 단독버전에 없는 기능도 단독버전 README 에 적혀 있습니다.
 - 직접 빌드하고 배포하는 절차는 `app/README-release.md`(앱)와 `server/README.md`(단독버전 패키지)에 있습니다.
+- 데스크톱 앱은 [Ari Base](https://github.com/TypoStudio/ari-base)의 포크이고, 에이전트 관련 기능은 Ari Base 소스를 가져와 반영한 것입니다. 앱을 빌드하거나 고치기 전에 [데스크톱 앱과 Ari Base](#데스크톱-앱과-ari-base)를 읽으세요.
 
 ## AI 에이전트 연결
 
@@ -714,6 +715,23 @@ CloudFront 자동 생성은 기본 인증서(`*.cloudfront.net`)를 씁니다. �
 - `cli/`: 온보딩 CLI(OAuth 디바이스 플로). `web/dist/agent/cli.tgz` 로 빌드되며 npm 에 올리지 않습니다.
 - `docker-compose.yml`: 전체 로컬 스택(web, api, DynamoDB Local 또는 PostgreSQL, MinIO, Mailpit).
 - `deploy.example.sh` / `deploy.example.env`: 선택적 AWS 배포 템플릿.
+
+### 데스크톱 앱과 Ari Base
+
+데스크톱 앱(`app/`)은 [Ari Base](https://github.com/TypoStudio/ari-base)의 포크입니다. Ari Base 는 내 컴퓨터의 AI 에이전트와 대화하는 데스크톱 앱 템플릿이고, 이 저장소는 그 위에 이슈트래커 기능만 얹습니다. 방향은 한쪽입니다. Ari Base 가 업스트림입니다.
+
+- **Ari Base 에서 오는 것(에이전트 관련 기능 전부):** 에이전트 대화, 실행기 탐지와 계정·모델 설정, 권한 승인 창, 작업 폴더, 내장 로컬 모델, 앱 도구의 MCP 제공, 창·트레이·메뉴, 저장소, 자동 업데이트와 서명·배포 도구. 위치는 `app/src/base/`, `app/src-tauri/src/base/`, `packages/agent-client/`, `packages/agent-ui/`, `protocol/`(`protocol/tracker/` 제외), `scripts/`.
+- **이 저장소 것(이슈트래커 기능):** 서버 연결과 로그인, 브라우저 연결, 로컬 git, 개인 트리거 작업 등. 위치는 `app/src/tracker/`, `app/src-tauri/src/tracker/`, `protocol/tracker/`, 그리고 `server/`·`web/`. 전체 목록은 `fork-owned.txt` 에 있습니다.
+- **데스크톱 앱의 에이전트 기능은 Ari Base 소스를 가져와 반영해야 들어옵니다.** 이 저장소에서 따로 만들지 않습니다. Ari Base 에 추가되거나 고쳐진 에이전트 기능을 앱에 넣으려면, 데스크톱 작업에 앞서 아래 명령으로 Ari Base 를 먼저 병합합니다. base 쪽 폴더는 이 저장소에서 직접 고치지 않습니다(다음 병합에서 충돌합니다).
+
+```bash
+git remote add ari-base https://github.com/TypoStudio/ari-base.git   # 한 번만
+git fetch ari-base
+bash scripts/merge-upstream.sh ari-base/main   # fork-owned.txt 의 경로는 이쪽 것을 유지한다. 커밋은 하지 않는다
+git status                                      # 남은 충돌을 풀고 확인한 뒤 git commit, 되돌리려면 git merge --abort
+```
+
+공통 이력이 없는 저장소에서 처음 병합할 때는 `bash scripts/merge-upstream.sh --allow-unrelated-histories ari-base/main` 으로 실행합니다. 병합한 뒤에는 `yarn verify` 로 전체를 확인합니다. `yarn check:base` 는 base 와 이슈트래커 기능이 섞이지 않았는지 검사합니다. 자세한 내용은 [docs/public/dev-guide-ari-base.md](docs/public/dev-guide-ari-base.md)(§2.4, §6.5, §7)에 있습니다.
 
 자주 쓰는 명령:
 

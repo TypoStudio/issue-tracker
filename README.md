@@ -99,6 +99,7 @@ Installers and packages are not released from this repository but from the two r
 - Once installed, the app checks for updates and verifies each download's signature before installing it.
 - Features and install steps are in each repository's README ([desktop app](https://github.com/TypoStudio/issue-tracker-desktop#readme), [Standalone](https://github.com/TypoStudio/issue-tracker-standalone#readme)) and the [Windows install guide](guides/install-windows.ko.md) (Korean). The Standalone README also lists what Standalone leaves out compared with the server edition.
 - To build and release them yourself, see `app/README-release.md` (app) and `server/README.md` (Standalone package).
+- The desktop app is a fork of [Ari Base](https://github.com/TypoStudio/ari-base), and its agent features are the Ari Base source merged into this repository. Before building or changing the app, read [Desktop app and Ari Base](#desktop-app-and-ari-base).
 
 ## Connect an AI agent
 
@@ -809,6 +810,23 @@ Repository map:
 - `cli/`: Onboarding CLI (OAuth device flow). Built into `web/dist/agent/cli.tgz`, not published to npm.
 - `docker-compose.yml`: Full local stack (web, api, DynamoDB Local or PostgreSQL, MinIO, Mailpit).
 - `deploy.example.sh` / `deploy.example.env`: Templates for the optional AWS deploy.
+
+### Desktop app and Ari Base
+
+The desktop app (`app/`) is a fork of [Ari Base](https://github.com/TypoStudio/ari-base), a desktop app template that talks to the AI agents on your computer. This repository adds only the issue tracker feature on top of it. The direction is one way: Ari Base is the upstream.
+
+- **From Ari Base (everything about agents):** agent conversations, runner detection with account and model settings, the permission prompt, work folders, the built-in local model, offering the app's tools over MCP, windows, tray and menu, storage, automatic updates and the signing and release tools. It lives in `app/src/base/`, `app/src-tauri/src/base/`, `packages/agent-client/`, `packages/agent-ui/`, `protocol/` (except `protocol/tracker/`) and `scripts/`.
+- **This repository's own (the issue tracker feature):** server connection and sign-in, browser pairing, local git, personal trigger jobs and so on. It lives in `app/src/tracker/`, `app/src-tauri/src/tracker/`, `protocol/tracker/`, plus `server/` and `web/`. The full list is in `fork-owned.txt`.
+- **The desktop app gets its agent features by merging the Ari Base source.** They are not built separately here. To bring an agent feature that Ari Base added or fixed into the app, merge Ari Base first with the commands below, before the desktop work. Do not edit the base folders directly in this repository (the next merge would conflict).
+
+```bash
+git remote add ari-base https://github.com/TypoStudio/ari-base.git   # once
+git fetch ari-base
+bash scripts/merge-upstream.sh ari-base/main   # keeps this repository's side for the paths in fork-owned.txt; does not commit
+git status                                      # resolve what is left, check, then git commit; git merge --abort backs out
+```
+
+For the first merge in a repository that shares no history with upstream, run `bash scripts/merge-upstream.sh --allow-unrelated-histories ari-base/main`. After a merge, run `yarn verify` to check everything. `yarn check:base` checks that the base and the issue tracker feature stay apart. Details are in [docs/public/dev-guide-ari-base.md](docs/public/dev-guide-ari-base.md) (§2.4, §6.5, §7).
 
 Common commands:
 
