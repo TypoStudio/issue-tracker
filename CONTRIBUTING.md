@@ -86,19 +86,44 @@ credentials) are injected via environment variables — never committed.
 - Reformat-only PRs on files you are not otherwise changing.
 - Changes that break the AWS deploy path (Lambda + DynamoDB + S3 + CloudFront).
 
+## Branches
+
+| Branch | Purpose |
+|--------|---------|
+| `develop` | Integration branch. **Every pull request targets `develop`.** |
+| `main` | Releases only. Maintainers bring tested work over from `develop` when they cut a release. |
+| `feature/<slug>`, `fix/<slug>`, `docs/<slug>` | Topic branches, cut from `develop`. Use a short kebab-case slug, e.g. `fix/gantt-month-scroll`. |
+
+Pull requests opened against `main` are retargeted to `develop` or closed. Your
+change reaches `main` with the release that follows its merge.
+
 ## Development workflow
 
-1. **Fork** the repository and create a topic branch from `main`.
+1. **Fork** the repository and create a topic branch from `develop`:
+
+   ```bash
+   git remote add upstream https://github.com/TypoStudio/issue-tracker.git   # once
+   git fetch upstream develop
+   git switch -c fix/<slug> upstream/develop
+   ```
+
+   A fork made with GitHub's default "copy the `main` branch only" option has no
+   `develop`, which is why the branch starts from `upstream`.
+
 2. **Develop** against the Docker Compose stack or the local processes described
    in `README.md`.
 3. **Run the checks** that apply to your change:
    - `cd web && yarn build` — must pass (runs `vue-tsc --build` + `vite build`).
    - `cd api && npm run dev` — starts the server; sanity-check the endpoints you
      touched, ideally via `api/postman/` collections.
-4. **Commit** with a clear, present-tense message. Reference the issue number if
-   one exists.
-5. **Open a Pull Request** against `main`. Fill out the PR template; describe
-   the user-visible change, any schema migrations, and how you tested.
+4. **Commit** with a clear, present-tense message in the style the history uses
+   (`fix(web): keep the side panel width after reload`). Reference the issue
+   number if one exists.
+5. **Open a Pull Request** against `develop` — check the base branch before you
+   submit. Fill out the PR template; describe the user-visible change, any
+   schema migrations, and how you tested.
+6. **Keep the branch current** by rebasing on (or merging) `develop` when it
+   moves. One topic per pull request.
 
 ## Coding conventions
 
