@@ -411,6 +411,9 @@ async function countsByProject(orgId, projectId) {
 // Deletes all of a project's issues in one DELETE. FK ON DELETE CASCADE clears issue_assignees, issue_links,
 // suggestions and the mentions sourced here. No batching is needed, so it always returns { done:true }, matching dynamo's contract.
 async function deleteByProjectBatch(orgId, projectId, _opts = {}) {
+  // git_refs has no FK to issues, so it is cleared here: dynamo keeps GITREF items in the project partition,
+  // which its deleteByProjectBatch wipes whole.
+  await knex("git_refs").where({ org_id: orgId, project_id: projectId }).delete();
   const deleted = await knex("issues").where({ org_id: orgId, project_id: projectId }).delete();
   return { deleted, done: true };
 }

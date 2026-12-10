@@ -492,9 +492,9 @@ function configureApiEnv({ origin, pgPort, state, jwtSecret, resources }) {
     PG_POOL_IDLE_MS: String(resources.idleMs),
     JWT_SECRET: jwtSecret,
     JWT_EXPIRES_IN: "30d",
-    // validateEnv() and config/dynamodb.js (loaded by the DynamoDB-only widget and git services)
-    // insist on these two. The endpoint is the discard port, so those services fail locally at
-    // once — the git hook fires on every status change — instead of calling AWS with these keys.
+    // validateEnv() insists on these two. Nothing here stores in DynamoDB (the widget and git
+    // services go through the PostgreSQL repositories too); the endpoint is the discard port so a
+    // stray DynamoDB call would fail locally at once instead of calling AWS with these keys.
     AWS_REGION: "us-east-1",
     DYNAMODB_TABLE_NAME: "standalone-unused",
     DYNAMODB_ENDPOINT: `http://${HOST}:9`,

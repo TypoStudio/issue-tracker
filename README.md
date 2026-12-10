@@ -434,8 +434,7 @@ curl -X POST -H "Authorization: Bearer $IT_TOKEN" -H "Content-Type: application/
   provider)
 - The issue shows its linked PRs, commits, and branches (`GitRefSection`); with the desktop app
   connected it also shows local branch status and the Git graph and diff of the local repository
-- Limits: DynamoDB storage only (`gitIntegrationService` has no PostgreSQL implementation), and the
-  Standalone edition hides the screen
+- Works on both the DynamoDB and the PostgreSQL storage. The Standalone edition hides the screen
 
 ### Import / export
 - `.itk` is a zip that the browser builds and opens (`manifest.json` + `data/*.json` + `files/`).
@@ -598,7 +597,7 @@ context to the local agent conversation. It only fills the prompt — sending is
 - Capture uses `modern-screenshot` (SVG foreignObject); cross-origin images and web fonts may not
   render. The point is recognising the screen — check the preview, retake it or drop it.
 - Issues filed through the widget notify, log and trigger exactly like any other issue.
-- DynamoDB storage only (the PostgreSQL storage has no widget implementation). Hidden in the Standalone edition.
+- Works on both the DynamoDB and the PostgreSQL storage. Hidden in the Standalone edition.
 
 ### Attachments
 - S3 presigned PUT/GET + multipart direct upload, editor inline images

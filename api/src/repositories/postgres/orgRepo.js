@@ -163,6 +163,10 @@ async function deleteOrgRecord(orgId) {
 // The equivalent of dynamo's `ORG#<orgId>#` prefix Scan. PG queries and deletes through each domain table's org_id column.
 // The org-scoped tables carrying an org_id column, listed child-to-parent so a purge can DELETE them in that order.
 const ORG_SCOPED_TABLES = [
+  "widget_pages",
+  "widget_integrations",
+  "git_refs",
+  "git_integrations",
   "itk_import_chunks",
   "itk_import_locks",
   "itk_imports",

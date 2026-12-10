@@ -388,8 +388,7 @@ curl -X POST -H "Authorization: Bearer $IT_TOKEN" -H "Content-Type: application/
 - 토큰을 등록하면 연결한 PR 에 "Linked to issue …" 댓글을 남긴다(제공자별 best-effort)
 - 이슈 화면에 연결된 PR·커밋·브랜치(`GitRefSection`)가 보이고, 데스크톱 앱에 연결하면 로컬 저장소의
   브랜치 상태와 Git 그래프·diff 를 볼 수 있다
-- 제한: DynamoDB 저장소 전용이다(`gitIntegrationService` 에 PostgreSQL 구현이 없음). 단독버전(Standalone)
-  에서는 화면이 숨겨진다
+- DynamoDB·PostgreSQL 저장소 모두에서 동작한다. 단독버전(Standalone)에서는 화면이 숨겨진다
 
 ### 가져오기 / 내보내기
 - `.itk` 는 브라우저가 만들고 여는 zip 파일이다(`manifest.json` + `data/*.json` + `files/`). 파일 내용은
@@ -530,7 +529,7 @@ ItWidget.mask('.customer-phone, .ssn')        // 마크업을 못 고칠 때 선
 - 캡처는 `modern-screenshot`(SVG foreignObject). 교차 오리진 이미지·웹폰트는 안 그려질 수 있다.
   화면을 알아보는 용도이므로 등록 전 미리보기에서 확인하고 빼거나 다시 찍으면 된다.
 - 위젯이 만든 이슈도 알림·활동로그·트리거가 평소와 똑같이 동작한다.
-- DynamoDB 저장소 전용이다(PostgreSQL 저장소에는 위젯 구현이 없다). 단독버전(Standalone)에서는 숨겨진다.
+- DynamoDB·PostgreSQL 저장소 모두에서 동작한다. 단독버전(Standalone)에서는 숨겨진다.
 
 ### 첨부파일
 - S3 presigned PUT/GET + multipart 직접 업로드, 에디터 인라인 이미지

@@ -32,5 +32,7 @@ repos.deviceRepo = require("./deviceRepo");
 repos.relayRepo = require("./relayRepo");
 repos.pluginRepo = require("./pluginRepo");
 repos.itkImportRepo = require("./itkImportRepo");
+repos.gitIntegrationRepo = require("./gitIntegrationRepo");
+repos.widgetRepo = require("./widgetRepo");
 
 module.exports = repos;

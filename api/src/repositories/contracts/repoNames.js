@@ -25,6 +25,8 @@ const REPO_NAMES = [
   "relayRepo",
   "pluginRepo",
   "itkImportRepo",
+  "gitIntegrationRepo",
+  "widgetRepo",
 ];
 
 // For the Phase 0 skeleton. Makes any method call on a not-yet-implemented repo fail loudly

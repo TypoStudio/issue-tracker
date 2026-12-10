@@ -322,9 +322,10 @@ node scripts/itk-roundtrip.mjs --source http://localhost:4000 --source-token <jw
 - **메일이 있어야 하는 것**: 비밀번호 찾기·재설정, 초대 메일, 가입 접수·승인 요청 메일, 개인 메일 알림 설정,
   조직 메일 설정·메일 템플릿, 트리거의 이메일 전송. (메일 전송은 기본 dev 폴백이라 실패 없이 버려진다.
   관리자가 SMTP 를 직접 설정하면 동작은 한다)
-- **DynamoDB 전용**(Postgres 저장소 없음): 사이트 위젯(`widgetService` — 위젯 설정·위젯 인증 화면),
-  Git 연동(`gitIntegrationService` — Git 연동 설정, 상태 전이 때 자동 브랜치). 서버는 이 둘의 DynamoDB 주소를
-  `127.0.0.1:9` 로 돌려 외부로 나가지 않고 바로 실패하게 해 둔다.
+- **공개 주소가 있어야 하는 것**: 사이트 위젯(위젯 설정·위젯 인증 화면 — 고객사 페이지에 심는 것이라 이
+  컴퓨터 밖에서 닿아야 한다), Git 연동(Git 연동 설정 — 웹훅을 받을 주소가 필요하다). 저장소는 PostgreSQL 도
+  지원하므로(`widgetRepo`·`gitIntegrationRepo`) 화면만 가린 것이다. 연동이 없으니 상태 전이 때 자동 브랜치도
+  아무 일도 하지 않는다.
 - **로그인 화면 전제인 것**: 로그인·가입 화면, 로그아웃, 비밀번호 변경, 계정 삭제, 소셜 로그인 연결(Google·Slack),
   다른 계정으로 열기. "모든 기기에서 로그아웃"은 `tokenVersion` 을 올린다 — 숨기거나 앱이 `admin-token` 으로 회복.
 - **여러 사람 전제인 것**: 사용자 초대·가입 승인·사용자 관리의 가입 경로. `setup-status` 가 `openSignup: true`

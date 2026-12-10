@@ -1,44 +1,27 @@
 // Git integration domain logic (multi-provider, bidirectional).
 //
-// Storage scheme — DYNAMODB_ISSUES_TABLE (falling back to IssueItems), org-scoped, mirroring issueLinkRepo:
-//   PK = ORG#<orgId>#PROJECT#<projectId>
-//   GITREF      : SK = ISSUE#<issueId>#GITREF#<refId>          (project partition)
-//   INTEGRATION : PK = ORG#<orgId>#GITINTEGRATION, SK = INTEGRATION#<id>  (org partition, mirroring global triggers)
-//   → both sit under the ORG#<orgId># prefix, so the org hard-delete cascade clears them too.
+// Storage goes through getRepos().gitIntegrationRepo (DynamoDB or PostgreSQL, per DB_BACKEND); the storage scheme
+// is described in the repo implementations. This file keeps the domain logic only.
 //
 // An integration record is an org-level, multi-project integration, mirroring how triggers use projectIds[]:
 //   { id, provider, repo, secret, token, projectIds:[], statusMap:{prOpened,prMerged,prClosed,commit}, enabled, createdAt, updatedAt }
-//   webhooks arrive with only an integrationId, so a reverse lookup without an orgId is needed → GSI1PK=GITINTEGRATION#<id>
-//   (the same reverse-index pattern as LINKTARGET# on issue links). GSI1PK is a uuid, so it is globally unique.
+//   webhooks arrive with only an integrationId, so the repo offers a reverse lookup without an orgId (getIntegrationById).
 //
 // GITREF contract: { id, provider, kind:'pr'|'commit'|'branch', number, sha, branch, url, title, state, repo, createdAt }
 // Activity: type:'git_linked', params:{ provider, kind, ref, url }, where ref is the PR number or a short sha.
 
 const crypto = require("crypto");
-const {
-  PutCommand,
-  GetCommand,
-  QueryCommand,
-  DeleteCommand,
-} = require("@aws-sdk/lib-dynamodb");
-const docClient = require("../config/dynamodb");
 const issueSvc = require("./issueManagerService");
 const { getProvider } = require("./gitIntegration");
 const { extractIssueCodes } = require("./gitIntegration/keywords");
 const { encrypt, decrypt } = require("../utils/secretCrypto");
 
-const TABLE = process.env.DYNAMODB_ISSUES_TABLE || "IssueItems";
-const GSI1 = "GSI1";
-
 const uuid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 
-// ── Key helpers ──
-const pk = (orgId, projectId) => `ORG#${orgId}#PROJECT#${projectId}`;
-const refSK = (issueId, refId) => `ISSUE#${issueId}#GITREF#${refId}`;
-const integPK = (orgId) => `ORG#${orgId}#GITINTEGRATION`;
-const integSK = (id) => `INTEGRATION#${id}`;
-const integGsiPK = (id) => `GITINTEGRATION#${id}`;
+const { getRepos } = require("../repositories");
+
+const repo = () => getRepos().gitIntegrationRepo;
 
 const getProjectOrgId = (projectId) => issueSvc.getProjectOrgId(projectId);
 
@@ -69,15 +52,7 @@ function buildPublicRef(item) {
 }
 
 async function _listRawRefs(orgId, projectId, issueId) {
-  const { Items } = await docClient.send(new QueryCommand({
-    TableName: TABLE,
-    KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
-    ExpressionAttributeValues: {
-      ":pk": pk(orgId, projectId),
-      ":sk": `ISSUE#${issueId}#GITREF#`,
-    },
-  }));
-  return Items || [];
+  return (await repo().listRefs(orgId, projectId, issueId)) || [];
 }
 
 async function listGitRefs(projectId, issueId) {
@@ -97,9 +72,6 @@ async function attachGitRef(projectId, issueId, ref) {
   const id = match ? match.id : uuid();
   const createdAt = match ? match.createdAt : nowIso();
   const item = {
-    PK: pk(orgId, projectId),
-    SK: refSK(issueId, id),
-    type: "GITREF",
     orgId,
     projectId,
     issueId,
@@ -115,16 +87,13 @@ async function attachGitRef(projectId, issueId, ref) {
     repo: ref.repo || null,
     createdAt,
   };
-  await docClient.send(new PutCommand({ TableName: TABLE, Item: item }));
+  await repo().putRef(item);
   return buildPublicRef(item);
 }
 
 async function deleteGitRef(projectId, issueId, refId) {
   const orgId = await getProjectOrgId(projectId);
-  await docClient.send(new DeleteCommand({
-    TableName: TABLE,
-    Key: { PK: pk(orgId, projectId), SK: refSK(issueId, refId) },
-  }));
+  await repo().deleteRef(orgId, projectId, issueId, refId);
 }
 
 // ── Org-level git integrations (multi-project) ──
@@ -195,36 +164,18 @@ function normAutoBranchStatus(v) {
 
 // Internal: one raw integration including secret and token, fetched directly by orgId and id.
 async function _getRawIntegration(orgId, id) {
-  const { Item } = await docClient.send(new GetCommand({
-    TableName: TABLE,
-    Key: { PK: integPK(orgId), SK: integSK(id) },
-  }));
-  return Item || null;
+  return (await repo().getIntegration(orgId, id)) || null;
 }
 
-// Internal: the reverse lookup used when a webhook arrives with only an integrationId and no orgId, via GSI1PK=GITINTEGRATION#<id>.
+// Internal: the reverse lookup used when a webhook arrives with only an integrationId and no orgId.
 async function _getRawIntegrationById(id) {
   if (!id) return null;
-  const { Items } = await docClient.send(new QueryCommand({
-    TableName: TABLE,
-    IndexName: GSI1,
-    KeyConditionExpression: "GSI1PK = :pk",
-    ExpressionAttributeValues: { ":pk": integGsiPK(id) },
-    Limit: 1,
-  }));
-  return (Items && Items[0]) || null;
+  return (await repo().getIntegrationById(id)) || null;
 }
 
 async function listIntegrations(orgId) {
-  const { Items } = await docClient.send(new QueryCommand({
-    TableName: TABLE,
-    KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
-    ExpressionAttributeValues: {
-      ":pk": integPK(orgId),
-      ":sk": "INTEGRATION#",
-    },
-  }));
-  return (Items || []).map(buildPublic);
+  const items = await repo().listIntegrations(orgId);
+  return (items || []).map(buildPublic);
 }
 
 async function getIntegration(orgId, id) {
@@ -237,11 +188,6 @@ async function createIntegration(orgId, input = {}) {
   const id = uuid();
   const ts = nowIso();
   const item = {
-    PK: integPK(orgId),
-    SK: integSK(id),
-    GSI1PK: integGsiPK(id),
-    GSI1SK: integSK(id),
-    type: "GITINTEGRATION",
     orgId,
     id,
     provider,
@@ -258,7 +204,7 @@ async function createIntegration(orgId, input = {}) {
     createdAt: ts,
     updatedAt: ts,
   };
-  await docClient.send(new PutCommand({ TableName: TABLE, Item: item }));
+  await repo().putIntegration(item);
   return buildPublic(item);
 }
 
@@ -281,22 +227,17 @@ async function updateIntegration(orgId, id, patch = {}) {
   if (patch.enabled !== undefined) item.enabled = !!patch.enabled;
   if (patch.secret !== undefined) item.secret = encrypt(patch.secret || null);
   if (patch.token !== undefined) item.token = encrypt(patch.token || null);
-  // Index keys are always kept as derived values, which also repairs legacy records.
-  item.PK = integPK(orgId);
-  item.SK = integSK(id);
-  item.GSI1PK = integGsiPK(id);
-  item.GSI1SK = integSK(id);
+  // The repo re-derives its index keys on every write, which also repairs legacy records.
+  item.orgId = orgId;
+  item.id = id;
   delete item.autoTransitionStatus; // drop the legacy single-value field, superseded by statusMap
   item.updatedAt = nowIso();
-  await docClient.send(new PutCommand({ TableName: TABLE, Item: item }));
+  await repo().putIntegration(item);
   return buildPublic(item);
 }
 
 async function deleteIntegration(orgId, id) {
-  await docClient.send(new DeleteCommand({
-    TableName: TABLE,
-    Key: { PK: integPK(orgId), SK: integSK(id) },
-  }));
+  await repo().deleteIntegration(orgId, id);
 }
 
 // ── Branch creation ──

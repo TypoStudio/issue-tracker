@@ -1,42 +1,23 @@
 // Site widget domain logic — the floating issue-tracker button a customer embeds on their own
 // admin pages with one <script> tag.
 //
-// Storage scheme — DYNAMODB_ISSUES_TABLE (falling back to IssueItems), org-scoped, mirroring
-// gitIntegrationService:
-//   INTEGRATION : PK = ORG#<orgId>#WIDGET,                SK = INTEGRATION#<id>
-//                 GSI1PK = WIDGET#<key>                  (a widget request arrives with only the
-//                 public key and no orgId, so a reverse lookup is required — the same pattern as
-//                 GITINTEGRATION#<id> and LINKTARGET#<id>)
-//   PAGE INDEX  : PK = ORG#<orgId>#WIDGET#<integrationId>, SK = PAGE#<pageKey>#ISSUE#<issueId>
-//   → both sit under the ORG#<orgId># prefix, so the org hard-delete cascade clears them too.
+// Storage goes through widgetRepo (DynamoDB or PostgreSQL, chosen by DB_BACKEND); the key scheme
+// lives in repositories/dynamo/widgetRepo.js. This file keeps the domain rules only.
 //
 // The page index holds pointers only ({ issueId, projectId, reporterId, pageUrl, hostOrigin }).
 // Issue state is read live at query time, so no hook has to be added to the issue update path to
 // keep a denormalized status in sync.
 
 const crypto = require("crypto");
-const {
-  PutCommand,
-  QueryCommand,
-  DeleteCommand,
-  UpdateCommand,
-} = require("@aws-sdk/lib-dynamodb");
-const docClient = require("../config/dynamodb");
+const { getRepos } = require("../repositories");
 const issueSvc = require("./issueManagerService");
 const { t } = require("../i18n");
 
-const TABLE = process.env.DYNAMODB_ISSUES_TABLE || "IssueItems";
-const GSI1 = "GSI1";
+// Lazy repo accessor (backend-agnostic: dynamo or postgres).
+const widgetRepo = () => getRepos().widgetRepo;
 
 const uuid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
-
-// ── Key helpers ──
-const integPK = (orgId) => `ORG#${orgId}#WIDGET`;
-const integSK = (id) => `INTEGRATION#${id}`;
-const integGsiPK = (key) => `WIDGET#${key}`;
-const pagePK = (orgId, integrationId) => `ORG#${orgId}#WIDGET#${integrationId}`;
-const pageSK = (pageKey, issueId) => `PAGE#${pageKey}#ISSUE#${issueId}`;
 
 function badRequest(key, params) {
   const e = new Error(t(key, undefined, params));
@@ -153,34 +134,15 @@ function buildPublic(item) {
 }
 
 async function listIntegrations(orgId) {
-  const { Items } = await docClient.send(new QueryCommand({
-    TableName: TABLE,
-    KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
-    ExpressionAttributeValues: { ":pk": integPK(orgId), ":sk": "INTEGRATION#" },
-  }));
-  return (Items || []).map(buildPublic);
+  return (await widgetRepo().listIntegrations(orgId)).map(buildPublic);
 }
 
-async function _getRaw(orgId, id) {
-  const { Items } = await docClient.send(new QueryCommand({
-    TableName: TABLE,
-    KeyConditionExpression: "PK = :pk AND SK = :sk",
-    ExpressionAttributeValues: { ":pk": integPK(orgId), ":sk": integSK(id) },
-  }));
-  return (Items || [])[0] || null;
-}
+const _getRaw = (orgId, id) => widgetRepo().getIntegration(orgId, id);
 
 // Reverse lookup for requests that carry only the public key.
 async function _getRawByKey(key) {
   if (!key || typeof key !== "string") return null;
-  const { Items } = await docClient.send(new QueryCommand({
-    TableName: TABLE,
-    IndexName: GSI1,
-    KeyConditionExpression: "GSI1PK = :pk",
-    ExpressionAttributeValues: { ":pk": integGsiPK(key) },
-    Limit: 1,
-  }));
-  return (Items || [])[0] || null;
+  return widgetRepo().getIntegrationByKey(key);
 }
 
 async function getIntegration(orgId, id) {
@@ -223,11 +185,6 @@ async function createIntegration(orgId, input = {}, createdBy) {
   const id = uuid();
   const key = mintKey();
   const item = {
-    PK: integPK(orgId),
-    SK: integSK(id),
-    GSI1PK: integGsiPK(key),
-    GSI1SK: integSK(id),
-    type: "WIDGET",
     orgId,
     id,
     key,
@@ -242,8 +199,7 @@ async function createIntegration(orgId, input = {}, createdBy) {
     createdAt: ts,
     updatedAt: ts,
   };
-  await docClient.send(new PutCommand({ TableName: TABLE, Item: item }));
-  return buildPublic(item);
+  return buildPublic(await widgetRepo().putIntegration(orgId, item));
 }
 
 async function updateIntegration(orgId, id, patch = {}) {
@@ -264,8 +220,7 @@ async function updateIntegration(orgId, id, patch = {}) {
   if (patch.defaults !== undefined) next.defaults = normDefaults(patch.defaults);
   if (patch.urlRule !== undefined) next.urlRule = normUrlRule(patch.urlRule);
   if (patch.enabled !== undefined) next.enabled = patch.enabled !== false;
-  await docClient.send(new PutCommand({ TableName: TABLE, Item: next }));
-  return buildPublic(next);
+  return buildPublic(await widgetRepo().putIntegration(orgId, next));
 }
 
 // A new key with the same record: the old <script> tag stops working, everything already filed
@@ -278,9 +233,8 @@ async function rotateKey(orgId, id) {
     throw e;
   }
   const key = mintKey();
-  const next = { ...existing, key, GSI1PK: integGsiPK(key), updatedAt: nowIso() };
-  await docClient.send(new PutCommand({ TableName: TABLE, Item: next }));
-  return buildPublic(next);
+  const next = { ...existing, key, updatedAt: nowIso() };
+  return buildPublic(await widgetRepo().putIntegration(orgId, next));
 }
 
 // Deleting an integration removes its page index but never the issues it filed — those are ordinary
@@ -288,20 +242,7 @@ async function rotateKey(orgId, id) {
 async function deleteIntegration(orgId, id) {
   const existing = await _getRaw(orgId, id);
   if (!existing) return false;
-  let lastKey;
-  do {
-    const page = await docClient.send(new QueryCommand({
-      TableName: TABLE,
-      KeyConditionExpression: "PK = :pk",
-      ExpressionAttributeValues: { ":pk": pagePK(orgId, id) },
-      ExclusiveStartKey: lastKey,
-    }));
-    for (const item of page.Items || []) {
-      await docClient.send(new DeleteCommand({ TableName: TABLE, Key: { PK: item.PK, SK: item.SK } }));
-    }
-    lastKey = page.LastEvaluatedKey;
-  } while (lastKey);
-  await docClient.send(new DeleteCommand({ TableName: TABLE, Key: { PK: integPK(orgId), SK: integSK(id) } }));
+  await widgetRepo().deleteIntegration(orgId, id);
   return true;
 }
 
@@ -309,66 +250,27 @@ async function deleteIntegration(orgId, id) {
 
 async function indexIssue(orgId, integration, issue, pageKeys, context = {}) {
   const ts = nowIso();
-  for (const pageKey of pageKeys) {
-    await docClient.send(new PutCommand({
-      TableName: TABLE,
-      Item: {
-        PK: pagePK(orgId, integration.id),
-        SK: pageSK(pageKey, issue.id),
-        type: "WIDGETPAGE",
-        orgId,
-        integrationId: integration.id,
-        issueId: issue.id,
-        projectId: issue.projectId,
-        reporterId: issue.reporterId || null,
-        pageKey,
-        pageUrl: context.pageUrl || null,
-        hostOrigin: context.hostOrigin || null,
-        createdAt: ts,
-      },
-    }));
-  }
-  await docClient.send(new UpdateCommand({
-    TableName: TABLE,
-    Key: { PK: integPK(orgId), SK: integSK(integration.id) },
-    UpdateExpression: "SET issueCount = if_not_exists(issueCount, :zero) + :one",
-    ExpressionAttributeValues: { ":zero": 0, ":one": 1 },
-  })).catch(err => console.error("위젯 이슈 카운트 갱신 실패(무시):", err?.message || err));
+  await widgetRepo().putPagePointers(orgId, integration.id, pageKeys.map(pageKey => ({
+    pageKey,
+    issueId: issue.id,
+    projectId: issue.projectId,
+    reporterId: issue.reporterId || null,
+    pageUrl: context.pageUrl || null,
+    hostOrigin: context.hostOrigin || null,
+    createdAt: ts,
+  })));
+  await Promise.resolve()
+    .then(() => widgetRepo().incrementIssueCount(orgId, integration.id))
+    .catch(err => console.error("위젯 이슈 카운트 갱신 실패(무시):", err?.message || err));
 }
 
-async function listPagePointers(orgId, integrationId, pageKeys) {
-  const seen = new Map();
-  for (const pageKey of pageKeys) {
-    const { Items } = await docClient.send(new QueryCommand({
-      TableName: TABLE,
-      KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
-      ExpressionAttributeValues: {
-        ":pk": pagePK(orgId, integrationId),
-        ":sk": `PAGE#${pageKey}#ISSUE#`,
-      },
-    }));
-    for (const item of Items || []) if (!seen.has(item.issueId)) seen.set(item.issueId, item);
-  }
-  return [...seen.values()];
-}
+const listPagePointers = (orgId, integrationId, pageKeys) =>
+  widgetRepo().listPagePointers(orgId, integrationId, pageKeys);
 
-// Every pointer this integration ever wrote for one issue. Used to authorize a detail/comment
-// request: an issue is reachable through the widget only if the widget filed it.
-async function issueBelongsToIntegration(orgId, integrationId, issueId) {
-  let lastKey;
-  do {
-    const page = await docClient.send(new QueryCommand({
-      TableName: TABLE,
-      KeyConditionExpression: "PK = :pk",
-      FilterExpression: "issueId = :iid",
-      ExpressionAttributeValues: { ":pk": pagePK(orgId, integrationId), ":iid": issueId },
-      ExclusiveStartKey: lastKey,
-    }));
-    if ((page.Items || []).length) return true;
-    lastKey = page.LastEvaluatedKey;
-  } while (lastKey);
-  return false;
-}
+// Used to authorize a detail/comment request: an issue is reachable through the widget only if the
+// widget filed it.
+const issueBelongsToIntegration = (orgId, integrationId, issueId) =>
+  widgetRepo().issueBelongsToIntegration(orgId, integrationId, issueId);
 
 // ── Viewer relation ──
 //

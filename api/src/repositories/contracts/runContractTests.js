@@ -69,6 +69,8 @@ const REQUIRED_METHODS = {
   // createJobWithCooldown must return { created, reason } rather than writing the cooldown anyway.
   // The single-use rule for an `.itk` import. Each transition must return false on a lost race rather
   // than throw, or a replayed commit could reach the failure path that deletes files.
+  gitIntegrationRepo: ["listRefs", "putRef", "deleteRef", "getIntegration", "getIntegrationById", "listIntegrations", "putIntegration", "deleteIntegration"],
+  widgetRepo: ["listIntegrations", "getIntegration", "getIntegrationByKey", "putIntegration", "deleteIntegration", "incrementIssueCount", "putPagePointers", "listPagePointers", "issueBelongsToIntegration"],
   itkImportRepo: ["upsertPrepared", "claimForCommit", "finish", "release", "beginSweep", "endSweep", "get", "listSweepable", "lockExport", "isLocked", "unlockExport", "createJob", "beginChunk", "endChunk", "reserveBytes", "putPreparedKeys", "putChunk", "getChunk", "deleteChunks", "transitionJob", "findRunning", "listCommittedByExport", "listJobsByProject", "listStaleJobs"],
   agentJobRepo: [
     "listJobs",
