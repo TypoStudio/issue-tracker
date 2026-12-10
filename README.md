@@ -31,7 +31,7 @@ Run it on your own machine with one command. Keep the familiar Jira-style workfl
 - **Git integration and data transfer:** Link PRs, commits, and branches from seven Git services to issues, and export or import issues, projects, document spaces, or a whole organization as `.itk` files.
 - **Optional AWS deploy:** A one-shot script provisions Lambda, API Gateway, CloudFront, S3, and DynamoDB when you want managed hosting.
 
-The full feature catalog is in the [Features](#features) section below.
+The full feature catalog is in the [Features](#features) section below. To use it on your own with no server, or to connect the AI agents on your computer, see [Desktop app and Standalone](#desktop-app-and-standalone).
 
 ## Getting Started
 
@@ -85,6 +85,20 @@ cp deploy.example.env deploy.acme.env   # fill in AWS_PROFILE, region, stage
 ```
 
 The script is idempotent and provisions everything, including a JWT secret in Secrets Manager. Prerequisites, the config reference, custom domains, and rollback are covered in [Deploy to AWS Lambda](#optional-deploy-to-aws-lambda) below.
+
+## Desktop app and Standalone
+
+Installers and packages are not released from this repository but from the two repositories below. All of the source is here.
+
+| | What it is | Where to get it | Source |
+|---|---|---|---|
+| **Simple Issue Tracker**<br>(desktop app) | An app for macOS and Windows. Register several Issue Tracker servers and open them, and connect the coding agents and local models installed on this computer to the tracker. | [issue-tracker-desktop releases](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) | `app/` |
+| **Standalone** | An add-on of the desktop app. It runs the API, an embedded PostgreSQL and the web app on `127.0.0.1`, so you can use the tracker on your own with no server, sign-up or login. Issues, documents and attachments stay on this computer. | Install it from **Manage standalone** in the desktop app. The app downloads it from the [issue-tracker-standalone](https://github.com/TypoStudio/issue-tracker-standalone) releases and verifies its signature. | `server/` |
+
+- Platforms: the desktop app runs on macOS 10.15 or later (Apple Silicon and Intel) and Windows x64; Standalone on macOS (Apple Silicon) and Windows x64.
+- Once installed, the app checks for updates and verifies each download's signature before installing it.
+- Features and install steps are in each repository's README ([desktop app](https://github.com/TypoStudio/issue-tracker-desktop#readme), [Standalone](https://github.com/TypoStudio/issue-tracker-standalone#readme)) and the [Windows install guide](guides/install-windows.ko.md) (Korean). The Standalone README also lists what Standalone leaves out compared with the server edition.
+- To build and release them yourself, see `app/README-release.md` (app) and `server/README.md` (Standalone package).
 
 ## Connect an AI agent
 
@@ -656,7 +670,7 @@ a configured server model or the desktop app, the AI entry point is not offered.
 
 ### Desktop app — Simple Issue Tracker
 - Optional, macOS and Windows. Source in `app/` (Tauri v2 + Rust), installers and
-  updates from the releases of `TypoStudio/issue-tracker-desktop`. An organization owner
+  updates from the [releases of `TypoStudio/issue-tracker-desktop`](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest). An organization owner
   can also put download links in **Organization settings**, which the download screen shows.
 - Windows install guide for first-time users (Korean, with screenshots):
   [guides/install-windows.ko.md](guides/install-windows.ko.md).
@@ -790,6 +804,8 @@ Repository map:
 
 - `api/`: Express backend. Runs as a plain Node server or as a Lambda handler. DynamoDB and PostgreSQL repositories behind one interface.
 - `web/`: Vue 3 + Vite + TypeScript + Pinia frontend. Themes and icon packs are plugins under `web/public/`.
+- `app/`: The Simple Issue Tracker desktop app (Tauri v2 + Rust). Installers are released from `TypoStudio/issue-tracker-desktop`.
+- `server/`: The Standalone server package. Released from `TypoStudio/issue-tracker-standalone`.
 - `cli/`: Onboarding CLI (OAuth device flow). Built into `web/dist/agent/cli.tgz`, not published to npm.
 - `docker-compose.yml`: Full local stack (web, api, DynamoDB Local or PostgreSQL, MinIO, Mailpit).
 - `deploy.example.sh` / `deploy.example.env`: Templates for the optional AWS deploy.
