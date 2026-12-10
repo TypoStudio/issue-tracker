@@ -79,6 +79,12 @@ macOS (Apple Silicon) and Windows (x64; ARM runs it under emulation). Simple Iss
 
 Windows needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) (x64), including on Windows on ARM. If it is missing, the app installs it with Microsoft's official installer when you install or start Standalone. Windows asks for administrator permission once.
 
+## Sponsor
+
+If Simple Issue Tracker helps you, you can support its development.
+
+<a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
+
 ## Included software
 
 Node.js, PostgreSQL (embedded-postgres) and npm packages ship with this add-on under their own licenses: `node/LICENSE`, `server/node_modules/@embedded-postgres/*/LICENSE.md`, and each module's license file. The Pretendard, Outfit and JetBrains Mono fonts are under the SIL Open Font License 1.1, with the full text in `web/fonts/licenses/`. Issue Tracker itself is under `LICENSE` (PolyForm Internal Use 1.0.0).
@@ -163,6 +169,14 @@ Simple Issue Tracker 0.3.7 이상이 필요합니다.
 macOS (Apple Silicon), Windows (x64, ARM 은 에뮬레이션으로 실행). Simple Issue Tracker 0.3.7 이상이 필요하며, 성능·절전 설정은 0.3.10 이상입니다.
 
 Windows 에서는 [Microsoft Visual C++ 재배포 가능 패키지](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)(x64)가 필요합니다. ARM Windows 에서도 x64 용을 설치합니다. 없으면 단독버전을 설치하거나 시작할 때 앱이 Microsoft 공식 설치 파일로 설치합니다. Windows 가 관리자 권한을 한 번 묻습니다.
+
+## 후원
+
+Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해 주세요.
+
+- [fairy.hada.io 에서 후원하기](https://fairy.hada.io/@simple-issue-tracker)
+
+<a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
 
 ## 포함된 소프트웨어
 
