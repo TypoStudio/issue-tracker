@@ -31,7 +31,7 @@
 - **Git 연동과 데이터 이동:** GitHub·GitLab 등 7개 Git 서비스의 PR·커밋·브랜치를 이슈에 연결하고, `.itk` 파일로 이슈·프로젝트·문서·조직 단위를 내보내고 가져옵니다.
 - **선택적 AWS 배포:** 관리형 호스팅이 필요하면 스크립트 한 번으로 Lambda·API Gateway·CloudFront·S3·DynamoDB 를 올립니다.
 
-전체 기능 카탈로그는 아래 [주요 기능](#주요-기능) 절에 있습니다.
+전체 기능 카탈로그는 아래 [주요 기능](#주요-기능) 절에 있습니다. 서버 없이 혼자 쓰거나 내 컴퓨터의 AI 에이전트를 연결하려면 [데스크톱 앱과 단독버전](#데스크톱-앱과-단독버전)을 보세요.
 
 ## 시작하기
 
@@ -85,6 +85,20 @@ cp deploy.example.env deploy.acme.env   # AWS_PROFILE, 리전, 스테이지 기�
 ```
 
 스크립트는 멱등이며 Secrets Manager 의 JWT 시크릿까지 전부 만듭니다. 사전 준비·설정 항목·커스텀 도메인·롤백은 아래 [AWS Lambda 배포](#선택-aws-lambda-배포) 절을 참고하세요.
+
+## 데스크톱 앱과 단독버전
+
+설치 파일과 패키지는 이 저장소가 아니라 아래 두 저장소의 릴리스에서 배포합니다. 소스는 모두 이 저장소에 있습니다.
+
+| | 설명 | 받는 곳 | 소스 |
+|---|---|---|---|
+| **Simple Issue Tracker**<br>(데스크톱 앱) | macOS·Windows 앱. 이슈트래커 서버 여러 개를 등록해 열고, 이 컴퓨터에 설치된 코딩 에이전트와 로컬 모델을 이슈트래커에 연결합니다. | [issue-tracker-desktop 릴리스](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) | `app/` |
+| **단독버전**<br>(Standalone) | 데스크톱 앱의 추가기능. API·내장 PostgreSQL·웹을 `127.0.0.1` 에서 실행해 서버·가입·로그인 없이 혼자 씁니다. 이슈·문서·첨부는 이 컴퓨터에만 저장됩니다. | 데스크톱 앱의 **단독버전 관리**에서 설치합니다. 앱이 [issue-tracker-standalone](https://github.com/TypoStudio/issue-tracker-standalone) 릴리스에서 받아 서명을 확인합니다. | `server/` |
+
+- 지원 환경: 데스크톱 앱은 macOS 10.15 이상(Apple Silicon·Intel)과 Windows x64, 단독버전은 macOS(Apple Silicon)와 Windows x64.
+- 설치한 뒤에는 앱이 업데이트를 확인하고, 내려받은 파일의 서명을 확인한 뒤 설치합니다.
+- 기능과 설치 방법은 각 저장소의 README([데스크톱 앱](https://github.com/TypoStudio/issue-tracker-desktop#readme), [단독버전](https://github.com/TypoStudio/issue-tracker-standalone#readme))와 [Windows 설치 안내](guides/install-windows.ko.md)에 있습니다. 서버 버전과 비교해 단독버전에 없는 기능도 단독버전 README 에 적혀 있습니다.
+- 직접 빌드하고 배포하는 절차는 `app/README-release.md`(앱)와 `server/README.md`(단독버전 패키지)에 있습니다.
 
 ## AI 에이전트 연결
 
@@ -572,7 +586,7 @@ ItWidget.mask('.customer-phone, .ssn')        // 마크업을 못 고칠 때 선
 
 ### 데스크톱 앱 — Simple Issue Tracker
 - 선택 사항이며 macOS·Windows 를 지원합니다. 소스는 `app/`(Tauri v2 + Rust), 설치 파일과 업데이트는
-  `TypoStudio/issue-tracker-desktop` 릴리스에서 받습니다. 조직 owner가 **조직 관리**에 다운로드 링크를
+  [`TypoStudio/issue-tracker-desktop` 릴리스](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest)에서 받습니다. 조직 owner가 **조직 관리**에 다운로드 링크를
   등록하면 다운로드 화면에도 보입니다.
 - **Windows 설치 안내(처음 쓰는 분용, 화면 포함)**: [guides/install-windows.ko.md](guides/install-windows.ko.md) —
   설치, 서버 주소 추가, 단독버전 켜기와 Visual C++ 재배포 가능 패키지 설치까지 단계별로 설명합니다.
@@ -695,6 +709,8 @@ CloudFront 자동 생성은 기본 인증서(`*.cloudfront.net`)를 씁니다. �
 
 - `api/`: Express 백엔드. 일반 Node 서버 또는 Lambda 핸들러로 실행. DynamoDB·PostgreSQL 리포지토리가 하나의 인터페이스 뒤에 있습니다.
 - `web/`: Vue 3 + Vite + TypeScript + Pinia 프론트엔드. 테마·아이콘 팩은 `web/public/` 아래 플러그인.
+- `app/`: 데스크톱 앱 Simple Issue Tracker(Tauri v2 + Rust). 설치 파일은 `TypoStudio/issue-tracker-desktop` 에서 배포합니다.
+- `server/`: 단독버전(Standalone) 서버 패키지. `TypoStudio/issue-tracker-standalone` 에서 배포합니다.
 - `cli/`: 온보딩 CLI(OAuth 디바이스 플로). `web/dist/agent/cli.tgz` 로 빌드되며 npm 에 올리지 않습니다.
 - `docker-compose.yml`: 전체 로컬 스택(web, api, DynamoDB Local 또는 PostgreSQL, MinIO, Mailpit).
 - `deploy.example.sh` / `deploy.example.env`: 선택적 AWS 배포 템플릿.
