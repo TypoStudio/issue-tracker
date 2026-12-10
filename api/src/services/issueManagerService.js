@@ -2968,9 +2968,12 @@ const DEFAULT_TYPE_OPTIONS = [
 // locale wins and this is used only when they have none (see googleChatService).
 const _orgLangCache = new Map();
 const ORG_LANG_TTL_MS = 5 * 60 * 1000;
-async function resolveOrgLang(orgId) {
+
+// { fresh: true } reads the org instead of the cache. For text that is written once and kept (the
+// sample project): another instance may have changed the language since this one cached it.
+async function resolveOrgLang(orgId, { fresh = false } = {}) {
   if (!orgId) return "ko";
-  const hit = _orgLangCache.get(orgId);
+  const hit = fresh ? null : _orgLangCache.get(orgId);
   if (hit && Date.now() - hit.at < ORG_LANG_TTL_MS) return hit.lang;
   let lang = "ko";
   try {
@@ -2979,6 +2982,12 @@ async function resolveOrgLang(orgId) {
   } catch { /* keep default */ }
   _orgLangCache.set(orgId, { at: Date.now(), lang });
   return lang;
+}
+
+// The org's language was just changed (orgService.updateOrg): the next write uses the new one
+// instead of the cached one for the rest of its five minutes.
+function forgetOrgLang(orgId) {
+  _orgLangCache.delete(orgId);
 }
 
 // Seeds the default status and type options into an org. Called automatically only at org creation — never regenerated afterwards.
@@ -3163,7 +3172,7 @@ module.exports = {
   getTriageIssues,
   createRelease, getReleasesByProject, getRelease, getAllReleases, updateRelease, deleteRelease, completeRelease, startRelease,
   getStatusOptions, putStatusOption, deleteStatusOption, categoryResolver,
-  getTypeOptions, putTypeOption, deleteTypeOption, seedDefaultConfig, resolveOrgLang,
+  getTypeOptions, putTypeOption, deleteTypeOption, seedDefaultConfig, resolveOrgLang, forgetOrgLang,
   getResolutionOptions, putResolutionOption, deleteResolutionOption,
   getTaxonomies, getTaxonomy, putTaxonomy, deleteTaxonomy, seedCrmDefaults,
   computeCrmStats,

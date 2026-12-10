@@ -823,6 +823,9 @@ async function updateOrg(orgId, { name, avatarColor, avatarKey, emailLang, passw
   await repo.updateOrgCollection(orgId, patch);
 
   if (avatarKey) _orgAvatarCache.delete(avatarKey);
+  // Stored text (activity lines, the sample project) is written in the org language, which
+  // issueManagerService caches; a change has to show on the very next write.
+  if (patch.emailLang !== undefined) require("./issueManagerService").forgetOrgLang(orgId);
   return await getOrgById(orgId);
 }
 

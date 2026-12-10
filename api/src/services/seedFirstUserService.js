@@ -232,11 +232,12 @@ function isoOffset(days) {
 // project. Reused both by the org-creation option and by the first-install flow.
 //
 // The text is stored, so it is written in the org language: lang ("ko" | "en") when the caller
-// knows it (an org being created), otherwise the org's emailLang. The guide docs follow it too.
+// knows it (an org being created), otherwise the org's emailLang as it is now — read from the org,
+// not from the cached value, so a language changed a moment ago counts. The guide docs follow it too.
 async function seedSampleProject({ orgId, userId, displayName, lang }) {
   const actor = { userId, type: "human" };
   const who = displayName || userId;
-  const locale = (lang === "en" || lang === "ko") ? lang : await issueSvc.resolveOrgLang(orgId);
+  const locale = (lang === "en" || lang === "ko") ? lang : await issueSvc.resolveOrgLang(orgId, { fresh: true });
 
   let project;
   try {
