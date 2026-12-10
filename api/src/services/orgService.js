@@ -149,10 +149,22 @@ async function getSlugIndex(slug) {
   return getRepos().orgRepo.getOrgBySlug(slug);
 }
 
+// A deleted org keeps its record (accounts and the audit trail still point at it) but not its
+// address. One deleted before it gave the slug back is made to do so here, when someone asks for it.
 async function isSlugTaken(slug) {
   const idx = await getSlugIndex(slug);
   if (!idx) return false;
   if (isRedirectExpired(idx)) return false;
+  if (await releaseSlugsIfDeleted(idx.orgId)) return false;
+  return true;
+}
+
+async function releaseSlugsIfDeleted(orgId) {
+  if (!orgId) return false;
+  const repo = getRepos().orgRepo;
+  const org = await repo.getOrg(orgId);
+  if (!org || org.deleted !== true) return false;
+  await repo.releaseSlugs(orgId);
   return true;
 }
 
@@ -1172,13 +1184,15 @@ async function getOrgPurgePreview(orgId) {
   };
 }
 
-// Tombstones the org metadata (deleted=true plus deletedAt), preserving the metadata, collection entry, memberships and slug.
+// Tombstones the org metadata (deleted=true plus deletedAt), preserving the metadata, collection entry and memberships.
 // Deleted orgs are excluded from org lists, the OrgSwitcher and membership lookups — they linger read-only.
+// The slug is given back, so a new org can take the same address (the old one stays in releasedSlug).
 async function tombstoneOrg(orgId) {
   const now = new Date().toISOString();
   const repo = getRepos().orgRepo;
   await repo.updateOrgMeta(orgId, { deleted: true, deletedAt: now });
   await repo.updateOrgCollection(orgId, { deleted: true, deletedAt: now });
+  await repo.releaseSlugs(orgId);
 }
 
 // Deletes the org metadata, collection entry and slug index (the hadProjects===false path). Member cleanup is separate.
