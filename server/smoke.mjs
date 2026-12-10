@@ -5,7 +5,8 @@
 // The token is what the app injects into its window (README "로그인 없음"); scripts/run-package.mjs
 // signs one from the ready line. Checks: web + health/ready → org → seeded guide project → create
 // issue → attachment via presigned PUT/GET → attachment via server-side multipart → editor image →
-// negative checks on the local S3 endpoint and the Host guard.
+// a new org (its creator is owner and master), archived and deleted → negative checks on the local
+// S3 endpoint and the Host guard.
 // Exits non-zero on the first failed step; prints one line per step.
 const BASE = process.argv[2] || "http://127.0.0.1:4310";
 let token = process.env.STANDALONE_TOKEN || null;
@@ -140,7 +141,40 @@ let presignedGetUrl;
     `${put.status}/${view.status} ${r.json.data.viewUrl.replace(BASE, "")}`);
 }
 
-// 6. The local S3 endpoint refuses unsigned or tampered requests.
+// 6. Organizations. The person who installed this runs every org on it: the one they create is
+// theirs (owner and master, not a stand-in), and they can archive it and then delete it for good.
+{
+  const slug = `smoke-${Date.now().toString(36)}`;
+  const c = await api("POST", "/api/orgs", { slug, name: "Smoke org" });
+  const made = c.json?.data;
+  step("POST /api/orgs", c.status === 201 && !!made?.id, `${c.status} ${made?.id || ""}`);
+  const mine = (await api("GET", "/api/orgs/me")).json?.data;
+  const entry = (Array.isArray(mine) ? mine : mine?.orgs || []).find((m) => m.orgId === made.id);
+  step("creator is owner and master of the new org",
+    entry?.orgRole === "owner" && entry?.userRole === "master" && entry?.standIn !== true,
+    `orgRole=${entry?.orgRole} userRole=${entry?.userRole} standIn=${entry?.standIn === true}`);
+  const early = await api("POST", `/api/orgs/${made.id}/purge`, {});
+  step("delete refused before the org is archived", early.status === 400 && early.json?.error?.code === "ORG_NOT_ARCHIVED", `${early.status}`);
+  const a = await api("PATCH", `/api/orgs/${made.id}/archive`, { archived: true });
+  step("PATCH /api/orgs/:id/archive", a.status === 200 && a.json?.data?.archived === true, `${a.status}`);
+  const preview = await api("GET", `/api/orgs/${made.id}/purge-preview`);
+  step("GET /api/orgs/:id/purge-preview", preview.status === 200, `${preview.status}`);
+  let cursor = null;
+  let done = false;
+  for (let i = 0; i < 50 && !done; i++) {
+    const p = await api("POST", `/api/orgs/${made.id}/purge`, cursor ? { cursor } : {});
+    if (p.status !== 200) step("POST /api/orgs/:id/purge", false, `${p.status} ${JSON.stringify(p.json?.error || {})}`);
+    done = p.json?.data?.done === true;
+    cursor = p.json?.data?.cursor || null;
+  }
+  step("POST /api/orgs/:id/purge runs to the end (backup in the local store first)", done);
+  const all = (await api("GET", "/api/orgs")).json?.data || [];
+  step("the deleted org is gone from the list", !all.some((o) => o.id === made.id), `${all.length} org(s) left`);
+  const after = (await api("GET", "/api/orgs/me")).json?.data;
+  step("and from the creator's orgs", !(Array.isArray(after) ? after : after?.orgs || []).some((m) => m.orgId === made.id));
+}
+
+// 7. The local S3 endpoint refuses unsigned or tampered requests.
 {
   const u = new URL(presignedGetUrl);
   const unsigned = await fetch(u.origin + u.pathname);
@@ -152,7 +186,7 @@ let presignedGetUrl;
   step("path traversal refused", traversal.status === 400 || traversal.status === 403, `${traversal.status}`);
 }
 
-// 7. Only the one origin: another Host value (DNS rebinding, localhost alias) is refused.
+// 8. Only the one origin: another Host value (DNS rebinding, localhost alias) is refused.
 {
   const port = new URL(BASE).port;
   const http = await import("node:http");

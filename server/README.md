@@ -7,7 +7,7 @@ Simple Issue Tracker의 추가기능. **데이터(이슈·문서·첨부)는 이
 ```
 start.js        서버 본체 — 아래 실행 계약의 구현
 local-s3.js     같은 오리진의 S3 호환 엔드포인트(/_s3, SigV4 검증, 로컬 디스크). api 는 수정 없이 여기로 업로드한다
-smoke.mjs       떠 있는 서버에 대한 스모크(웹·준비·토큰·이슈·첨부·편집기 이미지·S3 거부·Host 거부)
+smoke.mjs       떠 있는 서버에 대한 스모크(웹·준비·토큰·이슈·첨부·편집기 이미지·조직 생성·보관·삭제·S3 거부·Host 거부)
 scripts/build-package.sh   macOS·Windows 패키지(tar.xz + manifest) 빌드(macOS 에서 실행)
 scripts/run-package.mjs    앱 역할을 대신해 실행 계약을 처음부터 끝까지 확인한다. 앱 쪽 구현의 참고본
 scripts/itk-roundtrip.mjs  .itk 내보내기·가져오기(이슈·프로젝트·문서·CRM·조직 전체)를 단독버전 두 대 사이에서, 선택하면 다른 서버 → 단독버전으로 왕복 확인(IST-89)
@@ -329,6 +329,7 @@ node scripts/itk-roundtrip.mjs --source http://localhost:4000 --source-token <jw
 - **여러 사람 전제인 것**: 사용자 초대·가입 승인·사용자 관리의 가입 경로. `setup-status` 가 `openSignup: true`
   (조직 하나)를 알리므로 이 컴퓨터의 다른 프로그램이 승인 대기 가입을 넣을 수는 있다(승인 전에는 로그인 불가).
 - **배포·운영 전제인 것**: 앱 다운로드 화면과 `desktopApp`·`relayApp` 설정, 조직 환경변수(플랫폼 관리자),
-  조직 보관·삭제, 공개 읽기 프로젝트·공유 링크(주소가 `127.0.0.1` 이라 남에게 의미가 없다).
+  공개 읽기 프로젝트·공유 링크(주소가 `127.0.0.1` 이라 남에게 의미가 없다). 조직 보관·삭제는 숨기지 않는다 —
+  조직을 만들 수 있으니 지울 수도 있어야 한다(보관한 조직만 삭제, 삭제 전 백업은 로컬 저장소의 `org-deletes/`).
 - `.well-known/issue-tracker-agent.json` 의 `host` 가 빈 값(상대 경로)이다 — 에이전트 탐색이 이 파일에 기대면
   서버가 오리진을 채워 서빙해야 한다.
