@@ -499,6 +499,10 @@ pub fn run() {
             #[cfg(feature = "standalone")]
             standalone::commands::standalone_cancel_install,
             #[cfg(feature = "standalone")]
+            standalone::commands::standalone_pick_dev_source,
+            #[cfg(feature = "standalone")]
+            standalone::commands::standalone_clear_dev_source,
+            #[cfg(feature = "standalone")]
             standalone::commands::standalone_open_server,
             #[cfg(feature = "standalone")]
             standalone::commands::standalone_reveal_data,

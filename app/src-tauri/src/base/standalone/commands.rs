@@ -16,6 +16,7 @@ use crate::commands_settings::IpcError;
 use crate::shell::servers;
 use crate::shell::window_login::{self, CommittedDocument, TokenRecord};
 
+use super::dev_source;
 use super::package::{self, PackageError, Progress};
 use super::release::{self, Job, Release, ReleaseInfo};
 use super::resources::{self, Resources};
@@ -33,11 +34,16 @@ pub struct StandaloneView {
     pub installing: bool,
     pub progress: Option<Progress>,
     pub package_dir: String,
+    /// The data folder the server uses now: the source run's own while a source folder is chosen.
     pub data_dir: String,
     pub data_exists: bool,
     /// A debug build, where a local package file may be installed. Never with a release build: that
     /// path has no signature to check.
     pub local_install: bool,
+    /// A debug build, where the server may run from a source folder instead (`dev_source`).
+    pub dev_source_allowed: bool,
+    /// The source folder the server runs from, when one is chosen. Never in a release build.
+    pub dev_source: Option<String>,
     /// What the release location last said, against what is installed.
     pub release: ReleaseInfo,
     /// A deletion is under way, whichever page or window asked for it.
@@ -125,6 +131,7 @@ pub(super) fn view_of(state: &SharedStandalone) -> StandaloneView {
         version.as_deref(),
         env!("CARGO_PKG_VERSION"),
     );
+    let data_dir = dev_source::active_data_dir(&state.layout);
     StandaloneView {
         installed: state.layout.is_installed(),
         version,
@@ -138,9 +145,11 @@ pub(super) fn view_of(state: &SharedStandalone) -> StandaloneView {
         installing: state.installing.load(Ordering::SeqCst),
         progress: *state.progress.lock().expect("standalone lock"),
         package_dir: state.layout.package().display().to_string(),
-        data_dir: state.layout.data().display().to_string(),
-        data_exists: state.layout.data().exists(),
+        data_dir: data_dir.display().to_string(),
+        data_exists: data_dir.exists(),
         local_install: cfg!(debug_assertions),
+        dev_source_allowed: dev_source::allowed(),
+        dev_source: dev_source::chosen(&state.layout).map(|dir| dir.display().to_string()),
         release,
         deleting: state.deleting.load(Ordering::SeqCst),
         last_failure: state.last_failure.lock().expect("standalone lock").clone(),
@@ -174,7 +183,7 @@ fn card_state(installed: bool, installing: bool, deleting: bool, status: &Status
 pub fn standalone_card_state(app: AppHandle) -> Result<&'static str, String> {
     let state = standalone(&app).ok_or("단독버전을 사용할 수 없습니다")?;
     Ok(card_state(
-        state.layout.is_installed(),
+        super::runnable(&state.layout),
         state.installing.load(Ordering::SeqCst),
         state.deleting.load(Ordering::SeqCst),
         &state.supervisor.status(),
@@ -215,7 +224,7 @@ pub async fn standalone_open_server(app: AppHandle, window: tauri::WebviewWindow
 #[tauri::command]
 pub fn standalone_reveal_data(app: AppHandle) -> Result<(), IpcError> {
     app.opener()
-        .reveal_item_in_dir(state_of(&app)?.layout.data())
+        .reveal_item_in_dir(dev_source::active_data_dir(&state_of(&app)?.layout))
         .map_err(|e| IpcError::new("REVEAL_FAILED", e.to_string()))
 }
 
@@ -373,11 +382,20 @@ async fn delete_data(app: &AppHandle, state: &SharedStandalone) -> Result<Standa
             eprintln!("[standalone] 저장된 탭을 정리하지 못했습니다: {e}");
         }
     }
+    // Which folder goes is read under the start lock, where a source folder is chosen or cleared, and
+    // no change can follow it: a change refuses while this deletion is claimed.
+    let _no_switch = state.start_lock.lock().await;
+    let source_run = dev_source::chosen(&state.layout).is_some();
     let layout = state.layout.clone();
-    tauri::async_runtime::spawn_blocking(move || package::delete_data(&layout))
-        .await
-        .map_err(|e| IpcError::new("UNPACK_FAILED", e.to_string()))?
-        .map_err(package_error)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if source_run {
+            dev_source::delete_data(&layout).map_err(|e| package_error(PackageError::Io(e.to_string())))
+        } else {
+            package::delete_data(&layout).map_err(package_error)
+        }
+    })
+    .await
+    .map_err(|e| IpcError::new("UNPACK_FAILED", e.to_string()))??;
     drop(claim);
     Ok(view_of(state))
 }
@@ -422,6 +440,69 @@ pub async fn standalone_stop(app: AppHandle) -> Result<StandaloneView, IpcError>
     let state = state_of(&app)?;
     state.supervisor.stop().await;
     Ok(view_of(&state))
+}
+
+/// 소스 폴더로 실행 (개발용): asks for a repository root with the folder picker and runs the server
+/// from it from now on. Debug builds only. A cancelled picker changes nothing.
+#[tauri::command]
+pub async fn standalone_pick_dev_source(app: AppHandle) -> Result<StandaloneView, IpcError> {
+    use tauri_plugin_dialog::DialogExt;
+    let state = state_of(&app)?;
+    refuse_dev_source_change(&state)?;
+    let title = super::tr("저장소 루트 폴더 선택", "Choose the repository root").to_string();
+    let picker = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        picker.dialog().file().set_title(title).blocking_pick_folder().and_then(|p| p.into_path().ok())
+    })
+    .await
+    .map_err(|e| IpcError::new("PICK_FAILED", e.to_string()))?;
+    let Some(dir) = picked else {
+        return Ok(view_of(&state));
+    };
+    dev_source::looks_like_source(&dir).map_err(|message| IpcError::new("DEV_SOURCE_INVALID", message))?;
+    switch_dev_source(&app, &state, Some(&dir)).await
+}
+
+/// Back to the installed package, and its own data folder. Debug builds only.
+#[tauri::command]
+pub async fn standalone_clear_dev_source(app: AppHandle) -> Result<StandaloneView, IpcError> {
+    let state = state_of(&app)?;
+    refuse_dev_source_change(&state)?;
+    switch_dev_source(&app, &state, None).await
+}
+
+/// Why the source folder may not change now: a release build never has one, and an install or a
+/// deletion is working on the folders the choice decides.
+fn refuse_dev_source_change(state: &Standalone) -> Result<(), IpcError> {
+    if !dev_source::allowed() {
+        return Err(IpcError::new("DEV_SOURCE_DISABLED", "이 빌드에서는 소스 폴더로 실행할 수 없습니다".to_string()));
+    }
+    if let Some(error) = state.start_refused() {
+        return Err(IpcError::new(&error.code, error.message));
+    }
+    Ok(())
+}
+
+/// Saves the choice with no server running, so the two never run at once, and brings the server back
+/// from the new choice when one was running.
+async fn switch_dev_source(app: &AppHandle, state: &SharedStandalone, dir: Option<&Path>) -> Result<StandaloneView, IpcError> {
+    let was_running = state.supervisor.ready().is_some();
+    state.supervisor.stop().await;
+    {
+        // A start already past its check finishes first and is stopped; none begins until it is saved.
+        let _no_start = state.start_lock.lock().await;
+        state.supervisor.stop().await;
+        // A deletion claimed since the check above reads the choice under this same lock.
+        refuse_dev_source_change(state)?;
+        dev_source::save(&state.layout, dir).map_err(|e| IpcError::new("DEV_SOURCE_SAVE_FAILED", e.to_string()))?;
+    }
+    *state.last_failure.lock().expect("standalone lock") = None;
+    if was_running {
+        if let Err(error) = ensure_started(app).await {
+            return Err(IpcError::new(&error.code, super::failure_text(&error.code, &error.message)));
+        }
+    }
+    Ok(view_of(state))
 }
 
 /// Saves the level for the next start. A running server keeps the one it started with: the page

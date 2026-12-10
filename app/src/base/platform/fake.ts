@@ -123,6 +123,8 @@ export function createFakeApi(
     dataDir: 'standalone/data',
     dataExists: true,
     localInstall: true,
+    devSourceAllowed: true,
+    devSource: null,
     deleting: false,
     lastFailure: null,
     resources: { level: 'normal', connections: 4, cacheMb: 32, autoStopMinutes: 10 },
@@ -592,9 +594,19 @@ export function createFakeApi(
       standalone.installing = false
       standalone.progress = null
     },
+    standalonePickDevSource: async () => {
+      record('standalonePickDevSource')
+      standalone = { ...standalone, devSource: '/src/repo', dataDir: 'standalone/data-dev', status: { state: 'stopped' } }
+      return copy(standalone)
+    },
+    standaloneClearDevSource: async () => {
+      record('standaloneClearDevSource')
+      standalone = { ...standalone, devSource: null, dataDir: 'standalone/data', status: { state: 'stopped' } }
+      return copy(standalone)
+    },
     standaloneStart: async () => {
       check()
-      if (!standalone.installed) throw new Error('not_installed')
+      if (!standalone.installed && !standalone.devSource) throw new Error('not_installed')
       standalone.status = { state: 'running', origin: 'http://127.0.0.1:23456', version: standalone.version! }
       standalone.appliedResources = { ...standalone.resources }
       record('standaloneStart')

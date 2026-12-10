@@ -15,6 +15,7 @@
 //! the port. See `is_own_origin`.
 
 pub mod commands;
+pub mod dev_source;
 pub mod package;
 pub mod release;
 pub mod resources;
@@ -262,10 +263,16 @@ fn origin_left(running: &mut Option<String>, now: &Status) -> Option<String> {
     left
 }
 
-/// Whether launching the app brings the server up: installed, and either set to stay up or holding
-/// tokens for outside agents when it last ran. Otherwise the first window that needs it starts it.
+/// Whether there is a server to start: an installed package, or a source folder in a debug build.
+pub(crate) fn runnable(layout: &Layout) -> bool {
+    layout.is_installed() || dev_source::chosen(layout).is_some()
+}
+
+/// Whether launching the app brings the server up: runnable (installed, or a source folder chosen in
+/// a debug build, `dev_source`), and either set to stay up or holding tokens for outside agents when
+/// it last ran. Otherwise the first window that needs it starts it.
 fn starts_with_the_app(layout: &Layout) -> bool {
-    layout.is_installed()
+    runnable(layout)
         && (resources::load(layout.root()).auto_stop_minutes == 0
             || resources::clients_seen(layout.root()).is_some_and(|n| n > 0))
 }
@@ -389,7 +396,11 @@ pub async fn ensure_started(app: &AppHandle) -> Result<Ready, StartError> {
     if let Some(error) = state.start_refused() {
         return Err(error);
     }
-    let spec = build_spec(&state)?;
+    // Finding `node` for a source run may ask a login shell: off the async workers.
+    let for_spec = state.clone();
+    let spec = tauri::async_runtime::spawn_blocking(move || build_spec(&for_spec))
+        .await
+        .map_err(|e| server_error("BOOT_FAILED", e.to_string()))??;
     let mut retries = 0;
     let ready = loop {
         match state.supervisor.start(spec.clone()).await {
@@ -432,6 +443,9 @@ fn package_error(error: PackageError) -> StartError {
 
 fn build_spec(state: &SharedStandalone) -> Result<ServerSpec, StartError> {
     let layout = state.layout.clone();
+    if let Some(dir) = dev_source::chosen(&layout) {
+        return dev_source::spec(&layout, &dir, dev_source::find_node()?);
+    }
     let manifest = package::installed_manifest(&layout).map_err(package_error)?;
     package::check_compatible(&manifest, env!("CARGO_PKG_VERSION")).map_err(package_error)?;
     let node = package::entry_path(&layout.package(), &manifest.entry.node).map_err(package_error)?;
@@ -494,7 +508,7 @@ pub async fn before_restore(app: &AppHandle, session_text: &str) {
     let Some(state) = standalone(app) else {
         return;
     };
-    let wanted = state.layout.is_installed()
+    let wanted = runnable(&state.layout)
         && servers::load(app)
             .await
             .ok()
@@ -585,6 +599,19 @@ mod tests {
         assert!(!starts_with_the_app(&layout));
         resources::save(layout.root(), resources::Resources { auto_stop_minutes: 0, ..Default::default() }).unwrap();
         assert!(starts_with_the_app(&layout), "항상 켜 두기");
+    }
+
+    /// A chosen source folder is a server to start, like an installed package, in debug builds, and
+    /// launching the app starts it under the same rule.
+    #[test]
+    fn launching_the_app_starts_a_source_folder_in_a_debug_build() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path().join("standalone"));
+        dev_source::save(&layout, Some(dir.path())).unwrap();
+        assert_eq!(runnable(&layout), dev_source::allowed(), "no package installed");
+        assert!(!starts_with_the_app(&layout), "waits for a window that needs it");
+        resources::save(layout.root(), resources::Resources { auto_stop_minutes: 0, ..Default::default() }).unwrap();
+        assert_eq!(starts_with_the_app(&layout), dev_source::allowed(), "항상 켜 두기");
     }
 
     #[test]

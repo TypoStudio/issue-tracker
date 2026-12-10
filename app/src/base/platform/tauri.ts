@@ -140,6 +140,8 @@ export function createTauriApi(
     standaloneInstallLocal: (archivePath) => ipc('standalone_install', { archivePath, manifestPath: null }), // Exists today; debug only.
     standaloneCheckUpdate: () => ipc('standalone_check_update', { force: true }), // Exists today.
     standaloneCancelInstall: () => ipc('standalone_cancel_install'), // Exists today.
+    standalonePickDevSource: () => ipc('standalone_pick_dev_source'), // New; debug only, native picker.
+    standaloneClearDevSource: () => ipc('standalone_clear_dev_source'), // New; debug only.
     standaloneStart: () => ipc('standalone_start'), // Exists today; no first-run arguments.
     standaloneStop: () => ipc('standalone_stop'), // Exists today.
     standaloneOpen: () => ipc('standalone_open_server'), // Exists today.

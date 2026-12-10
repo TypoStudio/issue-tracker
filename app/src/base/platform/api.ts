@@ -212,6 +212,10 @@ export interface AppApi {
   standaloneInstallLocal(archivePath: string): Promise<StandaloneView>
   standaloneCheckUpdate(): Promise<StandaloneView>
   standaloneCancelInstall(): Promise<void>
+  /** Debug builds: choose a repository root with the folder picker and run the server from it. */
+  standalonePickDevSource(): Promise<StandaloneView>
+  /** Debug builds: back to the installed package and its own data. */
+  standaloneClearDevSource(): Promise<StandaloneView>
   standaloneStart(): Promise<StandaloneView>
   standaloneStop(): Promise<StandaloneView>
   standaloneOpen(): Promise<void>

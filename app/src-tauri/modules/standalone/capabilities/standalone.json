@@ -16,6 +16,8 @@
     "allow-standalone-install-latest",
     "allow-standalone-check-update",
     "allow-standalone-cancel-install",
+    "allow-standalone-pick-dev-source",
+    "allow-standalone-clear-dev-source",
     "allow-standalone-open-server",
     "allow-standalone-reveal-data",
     "allow-standalone-set-resources"

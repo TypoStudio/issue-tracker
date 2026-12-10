@@ -542,6 +542,31 @@ describe('bundled screen flows', () => {
       cleanup()
     }
   })
+  it('runs from a chosen source folder without a package, and goes back when cleared', async () => {
+    const f = createFakeApi({ lang: 'en', state: 'empty', stepMs: 0 })
+    render(<App api={f.api} lang="en" screen="standalone" />)
+    await screen.findByRole('button', { name: 'Install' })
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+    await click('Run from a source folder (development)')
+    await click('Choose folder')
+    await screen.findByText('Running from source (development)')
+    screen.getByText('Source folder: /src/repo')
+    screen.getByText('A source run uses a data folder of its own: standalone/data-dev')
+    await click('Start')
+    await waitFor(() => expect(f.calls.some((c) => c.name === 'standaloneStart')).toBe(true))
+    await click('Stop')
+    await click('Clear')
+    await screen.findByRole('button', { name: 'Install' })
+    expect(screen.queryByText('Running from source (development)')).toBeNull()
+    expect(f.calls.map((c) => c.name)).toEqual(expect.arrayContaining(['standalonePickDevSource', 'standaloneClearDevSource']))
+  })
+  it('has no source folder section in a release build', async () => {
+    const f = createFakeApi({ lang: 'en', state: 'ready', stepMs: 0 })
+    const api = { ...f.api, standaloneStatus: async () => ({ ...(await f.api.standaloneStatus()), devSourceAllowed: false }) }
+    render(<App api={api} lang="en" screen="standalone" />)
+    await screen.findByRole('heading', { name: 'Standalone server' })
+    expect(screen.queryByRole('button', { name: 'Run from a source folder (development)' })).toBeNull()
+  })
   it('shows the server’s Korean words on a Korean page', async () => {
     const f = createFakeApi({ lang: 'ko', state: 'starting', stepMs: 0 })
     render(<App api={f.api} lang="ko" screen="standalone" />)

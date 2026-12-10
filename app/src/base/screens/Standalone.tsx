@@ -13,7 +13,7 @@ import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList'
 import { Spinner } from '@astryxdesign/core/Spinner'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
-import { Download, ExternalLink, FileUp, FolderOpen, Gauge, HardDrive, Hourglass, History, Play, RefreshCw, RotateCcw, Server, Square, Trash2, X } from 'lucide-react'
+import { Code, Download, ExternalLink, FileUp, FolderOpen, Gauge, HardDrive, Hourglass, History, Play, RefreshCw, RotateCcw, Server, Square, Trash2, X } from 'lucide-react'
 import type { AppApi, StandaloneView } from '../platform/api'
 import type { StandaloneResourceLevel, StandaloneResources } from '../platform/dto'
 import { ErrorNotice, Loading, PageHead, SectionTitle, useAction, useResource, useWords } from '../ui'
@@ -37,13 +37,15 @@ export function Standalone({ api }: { api: AppApi }) {
   const busy =
     action.busy || !!v?.installing || !!v?.deleting || v?.status.state === 'starting' || v?.status.state === 'stopping'
   const running = v?.status.state === 'running'
+  // A debug build may run the server from a source folder, with or without a package installed.
+  const startable = !!v?.installed || !!v?.devSource
   const spins = (key: string) => action.busy && pressed === key
   const work = v ? workOf(v, w, lang) : null
   const phase = v?.deleting
     ? w('삭제 중입니다', 'Deleting')
     : v?.installing
       ? w('설치 중입니다', 'Installing')
-      : !v?.installed
+      : !startable
         ? w('설치되지 않았습니다', 'Not installed')
         : running
           ? w('실행 중입니다', 'Running')
@@ -90,10 +92,11 @@ export function Standalone({ api }: { api: AppApi }) {
           <Card>
             <div className="stack">
               <Badge variant={running ? 'success' : 'neutral'} label={phase} />
+              {v.devSource ? <Badge variant="warning" label={w('소스 폴더에서 실행 (개발용)', 'Running from source (development)')} /> : null}
               <SectionTitle icon={Server}>{w('단독버전 서버', 'Standalone server')}</SectionTitle>
               {v.status.state === 'running' ? (
                 <Text>{v.status.origin}</Text>
-              ) : !v.installed && !work ? (
+              ) : !startable && !work ? (
                 <Text>
                   {w(
                     '설치 후 바로 시작할 수 있습니다. 별도의 계정이나 데이터베이스는 필요하지 않습니다.',
@@ -104,6 +107,11 @@ export function Standalone({ api }: { api: AppApi }) {
               <Text type="supporting">
                 {w('설치 버전', 'Installed version')}: {v.installed ? v.version : '—'}
               </Text>
+              {v.devSource ? (
+                <Text type="supporting">
+                  {w('소스 폴더', 'Source folder')}: {v.devSource}
+                </Text>
+              ) : null}
               {work ? (
                 <div className="stack standalone-work" role="status">
                   <ProgressBar
@@ -116,7 +124,7 @@ export function Standalone({ api }: { api: AppApi }) {
                 </div>
               ) : null}
               <div className="actions">
-                {!v.installed ? (
+                {!startable ? (
                   <Button
                     label={w('설치', 'Install')}
                     icon={<Icon icon={Download} />}
@@ -236,6 +244,11 @@ export function Standalone({ api }: { api: AppApi }) {
                 'Removing Standalone keeps your data. Resetting data cannot be undone.',
               )}
             </Text>
+            {v.devSource ? (
+              <Text type="supporting">
+                {w('소스 폴더 실행은 별도의 데이터 폴더를 씁니다', 'A source run uses a data folder of its own')}: {v.dataDir}
+              </Text>
+            ) : null}
             <div className="actions">
               <Button
                 label={w('데이터 폴더 열기', 'Show data folder')}
@@ -250,6 +263,41 @@ export function Standalone({ api }: { api: AppApi }) {
               />
             </div>
           </section>
+          {v.devSourceAllowed && (
+            <Collapsible
+              defaultIsOpen={!!v.devSource}
+              trigger={w('소스 폴더로 실행 (개발용)', 'Run from a source folder (development)')}
+            >
+              <div className="stack">
+                <Text type="supporting">
+                  {w(
+                    '저장소 루트 폴더의 server/start.js 를 이 컴퓨터의 node 로 실행합니다. 데이터는 설치본과 다른 폴더에 저장됩니다. 바꾸면 실행 중인 서버를 먼저 정지합니다.',
+                    'Runs server/start.js in a repository root with this computer’s node. Its data is kept apart from the installed package’s. Changing it stops the running server first.',
+                  )}
+                </Text>
+                <Text>
+                  <Icon icon={Code} /> {v.devSource ?? w('선택된 폴더가 없습니다 (설치된 패키지로 실행)', 'No folder chosen (runs the installed package)')}
+                </Text>
+                <div className="actions">
+                  <Button
+                    label={w('폴더 선택', 'Choose folder')}
+                    icon={<Icon icon={FolderOpen} />}
+                    isDisabled={busy}
+                    isLoading={spins('devSource')}
+                    onClick={() => void apply('devSource', api.standalonePickDevSource)}
+                  />
+                  <Button
+                    label={w('해제', 'Clear')}
+                    icon={<Icon icon={X} />}
+                    variant="ghost"
+                    isDisabled={busy || !v.devSource}
+                    isLoading={spins('devSourceClear')}
+                    onClick={() => void apply('devSourceClear', api.standaloneClearDevSource)}
+                  />
+                </div>
+              </div>
+            </Collapsible>
+          )}
           {v.localInstall && (
             <Collapsible
               defaultIsOpen={false}

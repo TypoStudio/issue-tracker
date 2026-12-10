@@ -104,6 +104,10 @@ export interface StandaloneView {
   dataExists: boolean
   /** A debug build: a local package file may be installed. A release build has no such path. */
   localInstall: boolean
+  /** A debug build: the server may run from a source folder (repository root) instead of the package. */
+  devSourceAllowed: boolean
+  /** The source folder the server runs from, when one is chosen; `dataDir` is then its own folder. */
+  devSource: string | null
   /** What the release location last said. */
   release: StandaloneRelease
   /** A deletion is under way. Held by the app, so it is true on a page opened again during one. */
