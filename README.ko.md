@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE-PolyForm-Internal-Use.md">
+  <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-555" alt="License">
   </a>
   <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
@@ -761,6 +761,6 @@ Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해
 
 ## 라이선스
 
-이슈트래커에는 [PolyForm Internal Use License 1.0.0](./LICENSE-PolyForm-Internal-Use.md)가 적용됩니다. 개인과 조직은 이 소프트웨어를 자체 내부 운영 목적으로 사용하고 수정할 수 있습니다. 배포·서브라이선스·재판매·제3자 제공은 별도 라이선스가 필요합니다.
+이슈트래커에는 [PolyForm Internal Use License 1.0.0](./LICENSE)가 적용됩니다. 개인과 조직은 이 소프트웨어를 자체 내부 운영 목적으로 사용하고 수정할 수 있습니다. 배포·서브라이선스·재판매·제3자 제공은 별도 라이선스가 필요합니다.
 
-아리베이스에서 가져온 파일에는 [아리베이스 라이선스 1.0](./LICENSE)이 적용됩니다.
+[아리베이스](https://github.com/TypoStudio/ari-base)에서 가져온 부분(주로 이슈트래커 자체 폴더를 뺀 `app/`, `packages/`, `protocol/tracker/` 를 뺀 `protocol/`, `scripts/`)에는 [아리베이스 라이선스 1.0](./LICENSE-Ari-Base)이 대신 적용됩니다([한국어 번역](./LICENSE-Ari-Base.ko.md)).

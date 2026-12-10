@@ -2,12 +2,14 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import licenseOriginal from '../../../LICENSE?raw'
 import licenseKorean from '../../../LICENSE.ko.md?raw'
+import baseLicenseOriginal from '../../../LICENSE-Ari-Base?raw'
+import baseLicenseKorean from '../../../LICENSE-Ari-Base.ko.md?raw'
 import termsOriginal from '../../../TERMS.md?raw'
 import termsKorean from '../../../TERMS.ko.md?raw'
 import { App } from '../../src/base/App'
 import { createFakeApi } from '../../src/base/platform/fake'
 
-const licenseText = `${licenseKorean}\n---\n${licenseOriginal}`
+const licenseText = [licenseKorean, licenseOriginal, baseLicenseKorean, baseLicenseOriginal].join('\n---\n')
 const termsText = `${termsKorean}\n---\n${termsOriginal}`
 const brand = __BRAND__
 const setBrand = (patch: Partial<typeof brand>) => {

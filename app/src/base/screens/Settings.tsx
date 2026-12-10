@@ -1,5 +1,7 @@
 import licenseOriginal from '../../../../LICENSE?raw'
 import licenseKorean from '../../../../LICENSE.ko.md?raw'
+import baseLicenseOriginal from '../../../../LICENSE-Ari-Base?raw'
+import baseLicenseKorean from '../../../../LICENSE-Ari-Base.ko.md?raw'
 import termsOriginal from '../../../../TERMS.md?raw'
 import termsKorean from '../../../../TERMS.ko.md?raw'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -148,7 +150,8 @@ function GeneralForm({ api, initial }: { api: AppApi; initial: SettingsView }) {
   )
 }
 // The translation first, then the original it defers to — for the license and the terms alike.
-const licenseText = `${licenseKorean.trim()}\n\n---\n\n${licenseOriginal}`
+// The license is the product's own, then the one of the Ari Base parts, which asks for its notice in every copy.
+const licenseText = [licenseKorean, licenseOriginal, baseLicenseKorean, baseLicenseOriginal].map((t) => t.trim()).join('\n\n---\n\n')
 const termsText = `${termsKorean.trim()}\n\n---\n\n${termsOriginal}`
 // Legal files are hard-wrapped for a terminal. The lines of a paragraph are joined so the dialog
 // wraps them at its own width; a line that starts a list item stays on its own line.

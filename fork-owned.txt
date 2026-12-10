@@ -3,6 +3,10 @@ web/
 README.md
 CLAUDE.md
 AGENTS.md
+# The product's own license. Upstream's files are kept as LICENSE-Ari-Base and LICENSE-Ari-Base.ko.md:
+# when upstream changes its LICENSE or LICENSE.ko.md, copy the change into those two by hand.
+LICENSE
+LICENSE.ko.md
 # The app's own feature (a window nothing opens: the app launches into its servers), which replaced the template's sample.
 app/src/tracker/
 app/test/tracker/

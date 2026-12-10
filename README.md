@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE-PolyForm-Internal-Use.md">
+  <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-555" alt="License">
   </a>
   <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
@@ -870,6 +870,6 @@ If Simple Issue Tracker helps you, you can support its development.
 
 ## License
 
-Issue Tracker uses the [PolyForm Internal Use License 1.0.0](./LICENSE-PolyForm-Internal-Use.md). Individuals and organizations may use and modify this software for their own internal operations. Distribution, sublicensing, resale, and providing it to third parties require a separate license.
+Issue Tracker uses the [PolyForm Internal Use License 1.0.0](./LICENSE). Individuals and organizations may use and modify this software for their own internal operations. Distribution, sublicensing, resale, and providing it to third parties require a separate license.
 
-Files from Ari Base are covered by the [Ari Base License 1.0](./LICENSE).
+The parts that come from [Ari Base](https://github.com/TypoStudio/ari-base) — mainly `app/` outside the tracker's own folders, `packages/`, `protocol/` outside `protocol/tracker/`, and `scripts/` — are covered by the [Ari Base License 1.0](./LICENSE-Ari-Base) instead.
