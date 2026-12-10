@@ -849,6 +849,8 @@ Contributions are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_O
 
 If Simple Issue Tracker helps you, you can support its development.
 
+- [Sponsor on GitHub](https://github.com/sponsors/TypoStudio)
+
 <a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
 
 ## License

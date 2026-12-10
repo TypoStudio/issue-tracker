@@ -755,6 +755,7 @@ yarn build           # type-check + vite build + well-known 매니페스트 + �
 Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해 주세요.
 
 - [fairy.hada.io 에서 후원하기](https://fairy.hada.io/@simple-issue-tracker)
+- [GitHub Sponsors 에서 후원하기](https://github.com/sponsors/TypoStudio)
 
 <a href="https://buymeacoffee.com/typ0s2d10"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44"></a>
 
