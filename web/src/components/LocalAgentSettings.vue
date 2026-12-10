@@ -2129,9 +2129,11 @@ const scannedEmpty = computed(
     !probedCandidates.value.length,
 )
 
-// Fixed Korean on purpose: the guide docs are seeded in Korean only, and docs search matches the
-// title and body text, so this must stay words from the "AI 에이전트" page in seedGuideDocs.js.
-const AGENT_INSTALL_DOCS_SEARCH = { path: '/docs', query: { q: '에이전트 설치' } }
+// A product name on purpose: the guide docs are seeded in Korean or English by org language, the
+// page cannot tell which, and docs search matches the title and body text. So this must stay words
+// the install section has in both languages and in every version shipped (seedGuideDocs.js,
+// seedGuideDocsEn.js), and no other guide page has.
+const AGENT_INSTALL_DOCS_SEARCH = { path: '/docs', query: { q: 'OpenAI Codex CLI' } }
 
 /**
  * Connecting fixes the very thing the page was complaining about, so the page re-reads itself

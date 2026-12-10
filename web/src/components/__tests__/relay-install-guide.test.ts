@@ -37,7 +37,7 @@ function expectLink(wrapper: VueWrapper) {
   const side = wrapper.find('.la-page-side')
   const link = side.find(LINK)
   expect(link.exists()).toBe(true)
-  expect(link.findComponent(RouterLinkStub).props('to')).toEqual({ path: '/docs', query: { q: '에이전트 설치' } })
+  expect(link.findComponent(RouterLinkStub).props('to')).toEqual({ path: '/docs', query: { q: 'OpenAI Codex CLI' } })
   // Last in the panel, so it does not move when the states above it change.
   expect(side.element.lastElementChild?.contains(link.element)).toBe(true)
 }
@@ -112,11 +112,16 @@ describe('the install guide in 자동 탐지', () => {
     const wrapper = await mountPage()
     await flush(wrapper)
     const { q } = wrapper.find(LINK).findComponent(RouterLinkStub).props('to').query
-    const { GUIDE_DOCS } = createRequire(import.meta.url)('../../../../api/src/services/seedGuideDocs.js')
+    const { GUIDE_DOCS, GUIDE_DOCS_EN, AGENT_INSTALL_SHIPPED } = createRequire(import.meta.url)('../../../../api/src/services/seedGuideDocs.js')
 
-    // Docs search matches the title and body only, so a tag or summary would not find it.
-    const hits = GUIDE_DOCS.filter((d: { title: string; body: string }) => `${d.title} ${d.body}`.includes(q))
-    expect(hits.map((d: { key: string }) => d.key)).toEqual(['agent'])
+    // Docs search matches the title and body only, so a tag or summary would not find it. An org
+    // has the Korean pages or the English ones, and the page cannot tell which.
+    for (const pages of [GUIDE_DOCS, GUIDE_DOCS_EN]) {
+      const hits = pages.filter((d: { title: string; body: string }) => `${d.title} ${d.body}`.includes(q))
+      expect(hits.map((d: { key: string }) => d.key)).toEqual(['agent'])
+    }
+    // Copies of an older version that were edited are never refreshed, so they have to match too.
+    for (const shipped of AGENT_INSTALL_SHIPPED) expect(shipped).toContain(q)
   })
 
   it('keeps only the link before the first scan has run', async () => {

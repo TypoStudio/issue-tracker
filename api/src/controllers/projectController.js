@@ -1,5 +1,5 @@
 const svc = require("../services/issueManagerService");
-const { seedSampleProject, SAMPLE_PROJECT } = require("../services/seedFirstUserService");
+const { seedSampleProject, isSampleProject } = require("../services/seedFirstUserService");
 const auditSvc = require("../services/auditService");
 const { getUserScope } = require("../middleware/roleMiddleware");
 const { t, resolveRequestLocale } = require("../i18n");
@@ -103,7 +103,7 @@ exports.createProject = async (req, res, next) => {
 exports.createSampleProject = async (req, res, next) => {
   try {
     const existing = await svc.getProjects(req.activeOrgId);
-    if (existing.find(p => p.prefix === SAMPLE_PROJECT.prefix || p.name === SAMPLE_PROJECT.name)) {
+    if (existing.find(isSampleProject)) {
       const e = new Error(t("errors.project.sample_exists", resolveRequestLocale(req))); e.statusCode = 409; throw e;
     }
     const userId = req.currentUser?.userId || req.user?.sub || null;

@@ -6,7 +6,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 
-const { GUIDE_DOCS } = require("../src/services/seedGuideDocs");
+const { GUIDE_DOCS, GUIDE_DOCS_EN, AGENT_INSTALL, AGENT_INSTALL_EN } = require("../src/services/seedGuideDocs");
 
 const agentPage = () => GUIDE_DOCS.find((d) => d.key === "agent");
 const installSection = () => agentPage().body.split("### 에이전트 설치")[1] || "";
@@ -45,4 +45,39 @@ test("it lists the other supported agents with a description and an https link e
     assert.match(l, / — .+\[[^\]]+\]\(https:\/\/[^)]+\)$/, l);
   }
   assert.doesNotMatch(section, /Plandex/);
+});
+
+// ── The English pages (seedGuideDocsEn.js): the same manual for an English org ─────────────────
+
+test("the English set has the same pages in the same tree, with no Korean left in it", () => {
+  assert.deepStrictEqual(GUIDE_DOCS_EN.map((d) => [d.key, d.parent]), GUIDE_DOCS.map((d) => [d.key, d.parent]));
+  for (const d of GUIDE_DOCS_EN) {
+    assert.ok(d.title && d.summary && d.body && d.tags.length, d.key);
+    assert.ok(d.summary.length <= 300, `${d.key}: summary over the 300-character field limit`);
+    assert.doesNotMatch(`${d.title}\n${d.summary}\n${d.body}\n${d.tags.join(" ")}`, /[\u3131-\u318E\uAC00-\uD7A3]/, d.key);
+  }
+  assert.strictEqual(new Set(GUIDE_DOCS_EN.map((d) => d.title)).size, GUIDE_DOCS_EN.length);
+});
+
+test("each English page keeps the structure of its Korean page", () => {
+  const count = (body, re) => (body.match(re) || []).length;
+  for (let i = 0; i < GUIDE_DOCS.length; i++) {
+    const [ko, en] = [GUIDE_DOCS[i].body, GUIDE_DOCS_EN[i].body];
+    const key = GUIDE_DOCS[i].key;
+    assert.strictEqual(count(en, /^#{2,3} /gm), count(ko, /^#{2,3} /gm), `${key}: headings`);
+    assert.strictEqual(count(en, /^\|/gm), count(ko, /^\|/gm), `${key}: table rows`);
+    assert.strictEqual(count(en, /^\s*(-|\d+\.) /gm), count(ko, /^\s*(-|\d+\.) /gm), `${key}: list items`);
+    assert.strictEqual(count(en, /```/g), count(ko, /```/g), `${key}: code fences`);
+  }
+});
+
+test("the English install section lists the same agents with the same links", () => {
+  const agent = GUIDE_DOCS_EN.find((d) => d.key === "agent");
+  assert.ok(agent.body.endsWith(AGENT_INSTALL_EN));
+  assert.match(AGENT_INSTALL_EN, /^### Installing an agent\n/);
+  const names = (text) => text.split("\n").filter((l) => l.startsWith("- **")).map((l) => l.match(/^- \*\*([^*]+)\*\*/)[1]);
+  const links = (text) => [...text.matchAll(/\]\((https:[^)]+)\)/g)].map((m) => m[1]);
+  assert.deepStrictEqual(names(AGENT_INSTALL_EN), names(AGENT_INSTALL));
+  assert.deepStrictEqual(links(AGENT_INSTALL_EN), links(AGENT_INSTALL));
+  assert.ok(AGENT_INSTALL_EN.includes("`npm install -g @openai/codex`"));
 });

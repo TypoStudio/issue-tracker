@@ -1,4 +1,4 @@
-// Guide documents seeded into the sample ("시작하기") project.
+// Guide documents seeded into the sample ("시작하기" / "Getting started") project.
 //
 // The sample project's issues are a guided tour read top-to-bottom; these docs are the
 // reference manual that sits next to it — one page per area, linked from a home page.
@@ -6,6 +6,9 @@
 // a usable set of docs from the first login. Deleting the sample project removes them too.
 //
 // Bodies are markdown (bodyFormat: "markdown"); the doc renderer handles GFM tables.
+//
+// The pages here are the Korean ones. seedGuideDocsEn.js holds the same pages in English, which
+// an English org gets (seedGuideDocs's lang).
 
 const HOME = `여기는 **시작하기(GUIDE) 프로젝트의 문서**입니다. 트래커를 쓰면서 필요한 사용법을
 주제별로 정리해 두었습니다. 왼쪽 문서 트리에서 원하는 항목을 고르거나, 아래 목록에서 바로 이동하세요.
@@ -584,18 +587,23 @@ const GUIDE_DOCS = [
   { key: "admin", parent: "home", title: "설치와 운영", tags: ["가이드", "운영"], summary: "도커 설치·데이터베이스 선택·백업 대상 등 셀프호스팅 운영 요약.", body: ADMIN },
 ];
 
+const { GUIDE_DOCS_EN, AGENT_INSTALL_EN } = require("./seedGuideDocsEn");
+const guideDocsFor = (lang) => (lang === "en" ? GUIDE_DOCS_EN : GUIDE_DOCS);
+
 // Creates the guide pages in the sample project. Requires an org (documents
 // are org-scoped), so legacy global sample projects are skipped. Never throws — a failed
-// page is logged and the rest continue, exactly like the issue seed.
-async function seedGuideDocs({ orgId, project, userId, displayName }) {
+// page is logged and the rest continue, exactly like the issue seed. lang ("ko" | "en") is the
+// language the sample project was written in; anything else means Korean.
+async function seedGuideDocs({ orgId, project, userId, displayName, lang }) {
   if (!orgId || !project || !project.id) return 0;
+  const pages = guideDocsFor(lang);
   const docSvc = require("./documentService");
   const viewer = { userId, userName: displayName || userId, isManager: true, teamId: "" };
   const idByKey = new Map();
   let created = 0;
 
-  for (let i = 0; i < GUIDE_DOCS.length; i++) {
-    const d = GUIDE_DOCS[i];
+  for (let i = 0; i < pages.length; i++) {
+    const d = pages[i];
     try {
       const doc = await docSvc.createDoc(orgId, viewer, {
         spaceId: project.id,
@@ -627,8 +635,26 @@ async function seedGuideDocs({ orgId, project, userId, displayName }) {
 // so a user who deletes the result does not get it back. A newer version replaces an older copy only
 // while that copy is still byte-identical to what was shipped; an edited copy is left alone.
 const AGENT_INSTALL_FLAG = "agentInstallGuide"; // { version, at, result }
-const AGENT_INSTALL_TITLE = "에이전트 설치";
-const INSTALL_HEADING = /(^|\n)#{1,6}[ \t]*에이전트 설치|<h[1-6][^>]*>\s*에이전트 설치/;
+// The section, and the org document made from it, in each language. Only the Korean text has older
+// shipped versions; an English copy is either the current text or one the user changed.
+const INSTALL_TEXT = {
+  ko: {
+    section: AGENT_INSTALL,
+    title: "에이전트 설치",
+    summary: "자동 탐지에 에이전트가 없을 때 — Claude Code·Codex·Antigravity·Ollama 설치 안내.",
+    tags: ["가이드", "ai", "에이전트"],
+  },
+  en: {
+    section: AGENT_INSTALL_EN,
+    title: "Installing an agent",
+    summary: "When Auto-detect finds no agent — installing Claude Code, Codex, Antigravity or Ollama.",
+    tags: ["guide", "ai", "agent"],
+  },
+};
+const INSTALL_TITLES = Object.values(INSTALL_TEXT).map((x) => x.title);
+const INSTALL_HEADING = new RegExp(INSTALL_TITLES.map((x) => `(^|\\n)#{1,6}[ \\t]*${x}|<h[1-6][^>]*>\\s*${x}`).join("|"));
+// Title of the seeded agent page per language; it also tells which language a found page is in.
+const agentPageTitle = (lang) => guideDocsFor(lang).find((d) => d.key === "agent").title;
 // The org document carries the section without its heading; the title already says it.
 const asOrgDocBody = (section) => section.replace(/^### .*\n/, "");
 
@@ -641,14 +667,13 @@ async function markAgentInstallGuide(orgId, result) {
 // The seeded page: titled as seeded, inside the sample project (matched by its seeded prefix or
 // name, since either can be renamed). No seed key is stored on documents.
 async function findSeededAgentPage(orgId) {
-  const { SAMPLE_PROJECT } = require("./seedFirstUserService");
+  const { isSampleProject } = require("./seedFirstUserService");
   const issueSvc = require("./issueManagerService");
   const { documentRepo } = require("../repositories").getRepos();
-  const title = GUIDE_DOCS.find((d) => d.key === "agent").title;
-  const projects = ((await issueSvc.getProjects(orgId)) || [])
-    .filter((p) => p.prefix === SAMPLE_PROJECT.prefix || p.name === SAMPLE_PROJECT.name);
+  const titles = [agentPageTitle("ko"), agentPageTitle("en")];
+  const projects = ((await issueSvc.getProjects(orgId)) || []).filter(isSampleProject);
   for (const p of projects) {
-    const page = (await documentRepo.listBySpace(orgId, p.id)).find((d) => d.title === title);
+    const page = (await documentRepo.listBySpace(orgId, p.id)).find((d) => titles.includes(d.title));
     if (page) return { ...page, spaceId: p.id };
   }
   return null;
@@ -658,7 +683,7 @@ async function findSeededAgentPage(orgId) {
 // text and version), "edited" (a section, but not one we shipped) or "none".
 function sectionState(doc, asText) {
   const body = String(doc.bodyHtml || "");
-  if (body.includes(asText(AGENT_INSTALL))) return { state: "current" };
+  if (Object.values(INSTALL_TEXT).some((x) => body.includes(asText(x.section)))) return { state: "current" };
   for (let v = AGENT_INSTALL_VERSION - 1; v >= 1; v--) {
     const text = asText(AGENT_INSTALL_SHIPPED[v - 1]);
     if (body.includes(text)) return { state: "old", text, version: v };
@@ -685,7 +710,7 @@ async function ensureAgentInstallGuide(orgId, { dryRun = false } = {}) {
 
   const page = await findSeededAgentPage(orgId);
   const orgDoc = (await documentRepo.listBySpace(orgId, docSvc.ORG_SPACE))
-    .filter((d) => d.title === AGENT_INSTALL_TITLE).map((d) => ({ ...d, spaceId: docSvc.ORG_SPACE }))[0] || null;
+    .filter((d) => INSTALL_TITLES.includes(d.title)).map((d) => ({ ...d, spaceId: docSvc.ORG_SPACE }))[0] || null;
   const info = (d) => ({ spaceId: d.spaceId, docId: d.id, code: d.code || null });
   // Edited as the document's author, the identity the seed or an earlier run wrote it with.
   const authorOf = (d) => ({ userId: d.createdBy, userName: d.createdByName || d.createdBy, isManager: true, teamId: "" });
@@ -713,17 +738,19 @@ async function ensureAgentInstallGuide(orgId, { dryRun = false } = {}) {
     // An earlier version was written and the user removed it.
     result = { orgId, action: "removed" };
   } else if (!result && page && page.bodyFormat === "markdown") {
-    // Appended as-is; everything the user wrote stays where it was. updateDoc snapshots the old
-    // body as a version, as any edit does.
+    // Appended as-is, in the page's language; everything the user wrote stays where it was.
+    // updateDoc snapshots the old body as a version, as any edit does.
+    const text = INSTALL_TEXT[page.title === agentPageTitle("en") ? "en" : "ko"];
     result = { orgId, action: "append", ...info(page) };
     if (!dryRun) {
       await docSvc.updateDoc(orgId, page.spaceId, page.id, authorOf(page), {
-        bodyHtml: `${String(page.bodyHtml || "").trimEnd()}\n\n${AGENT_INSTALL}`,
+        bodyHtml: `${String(page.bodyHtml || "").trimEnd()}\n\n${text.section}`,
       });
     }
   } else if (!result) {
     // No seeded page, or one the web editor saved as HTML (the section is markdown and the api
-    // has no converter): a separate org document, which the "에이전트 설치" search finds by title.
+    // has no converter): a separate org document in the org language, which the settings page's
+    // docs search finds by its body.
     // Same author as the seed: the installing user, who owns the org. Orgs made without an owner
     // record (platform-created) fall back to one of their managers.
     const authorId = org.ownerUserId || ((await require("./orgService").getOrgManagers(orgId))[0] || {}).userId;
@@ -732,14 +759,15 @@ async function ensureAgentInstallGuide(orgId, { dryRun = false } = {}) {
     if (!dryRun) {
       const author = await userRepo.getById(authorId).catch(() => null);
       const viewer = { userId: authorId, userName: (author && author.name) || authorId, isManager: true, teamId: "" };
+      const text = INSTALL_TEXT[org.emailLang === "en" ? "en" : "ko"];
       const doc = await docSvc.createDoc(orgId, viewer, {
         spaceId: docSvc.ORG_SPACE,
-        title: AGENT_INSTALL_TITLE,
-        summary: "자동 탐지에 에이전트가 없을 때 — Claude Code·Codex·Antigravity·Ollama 설치 안내.",
-        bodyHtml: asOrgDocBody(AGENT_INSTALL),
+        title: text.title,
+        summary: text.summary,
+        bodyHtml: asOrgDocBody(text.section),
         bodyFormat: "markdown",
         visibility: "org",
-        tags: ["가이드", "ai", "에이전트"],
+        tags: text.tags,
       });
       Object.assign(result, { docId: doc.id, code: doc.code });
     }
@@ -748,4 +776,4 @@ async function ensureAgentInstallGuide(orgId, { dryRun = false } = {}) {
   return result;
 }
 
-module.exports = { seedGuideDocs, ensureAgentInstallGuide, GUIDE_DOCS, AGENT_INSTALL, AGENT_INSTALL_SHIPPED, AGENT_INSTALL_VERSION, AGENT_INSTALL_FLAG };
+module.exports = { seedGuideDocs, ensureAgentInstallGuide, GUIDE_DOCS, GUIDE_DOCS_EN, AGENT_INSTALL, AGENT_INSTALL_EN, AGENT_INSTALL_SHIPPED, AGENT_INSTALL_VERSION, AGENT_INSTALL_FLAG };
