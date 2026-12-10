@@ -9,6 +9,11 @@
 // unsigned GETs under upload/editor-images/ (the AWS bucket policy makes that prefix public-read).
 //
 // Not covered (spike scope): aws-chunked streaming uploads, multipart uploads, versioning.
+//
+// A server deployment mounts this too (api/src/config/localStorage.js), reachable from the
+// internet. So nothing here may trust a request before its signature: the body is read only after
+// the signature holds, a key cannot step out of its prefix with "..", and an unsigned read cannot
+// choose its own Content-Type.
 const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
@@ -44,8 +49,16 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
   const objectsRoot = path.join(root, "objects");
   const metaRoot = path.join(root, "meta");
 
+  // A bucket is one path segment, and neither it nor a key may hold a "." or ".." segment: the
+  // public-read test below looks at the key's prefix, and "upload/editor-images/../../x" would
+  // pass it and then resolve to a private object. Backslashes count as separators (Windows).
+  const dotSegment = (name) => name.split(/[\\/]/).some((seg) => seg === "." || seg === "..");
+  const validBucket = (bucket) => !!bucket && !/[\\/\x00]/.test(bucket) && !dotSegment(bucket);
+  const validKey = (key) => !key.includes("\x00") && !dotSegment(key);
+
   // Resolve bucket/key to a path inside root; refuse anything that escapes it.
   function filePaths(bucket, key) {
+    if (!validBucket(bucket) || !validKey(key)) return null;
     const rel = keyToRelPath(key);
     const obj = path.resolve(objectsRoot, bucket, rel);
     const meta = path.resolve(metaRoot, bucket, rel + ".json");
@@ -66,19 +79,19 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
     return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null;
   }
 
-  // Rebuild the request the SDK signed and compare signatures (constant time).
-  async function verify(req, rawPath, body) {
-    const host = req.headers.host;
-    const query = {};
-    for (const [k, v] of new URLSearchParams(req.originalUrl.split("?")[1] || "")) query[k] = v;
+  // Rebuild the request the SDK signed and compare signatures (constant time). Needs no body: a
+  // header-signed request carries the hash of its body in a signed header, which is returned for
+  // the caller to hold the body to once it has read it. Null when the signature does not hold.
+  async function verify(req, rawPath, query) {
+    const host = req.headers.host || "";
 
     if (query["X-Amz-Signature"]) {
       const given = query["X-Amz-Signature"];
       const date = parseAmzDate(query["X-Amz-Date"]);
       const expires = Number(query["X-Amz-Expires"]);
-      if (!date || !expires) return false;
-      if (Date.now() > date.getTime() + expires * 1000) return false;
-      if (!String(query["X-Amz-Credential"] || "").startsWith(accessKeyId + "/")) return false;
+      if (!date || !expires) return null;
+      if (Date.now() > date.getTime() + expires * 1000) return null;
+      if (!String(query["X-Amz-Credential"] || "").startsWith(accessKeyId + "/")) return null;
       const signedHeaders = String(query["X-Amz-SignedHeaders"] || "host").split(";");
       const headers = {};
       for (const h of signedHeaders) headers[h] = h === "host" ? host : req.headers[h];
@@ -91,20 +104,18 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
         { method: req.method, protocol: "http:", hostname: host.split(":")[0], path: rawPath, query: unsignedQuery, headers },
         { signingDate: date, expiresIn: expires }
       );
-      return safeEqual(signed.query["X-Amz-Signature"], given);
+      return safeEqual(signed.query["X-Amz-Signature"], given) ? { payloadHash: null } : null;
     }
 
     const auth = req.headers.authorization || "";
     const m = /^AWS4-HMAC-SHA256 Credential=([^/]+)\/[^,]+, ?SignedHeaders=([^,]+), ?Signature=([0-9a-f]+)$/.exec(auth);
-    if (!m || m[1] !== accessKeyId) return false;
+    if (!m || m[1] !== accessKeyId) return null;
     const date = parseAmzDate(req.headers["x-amz-date"]);
-    if (!date || Math.abs(Date.now() - date.getTime()) > 15 * 60 * 1000) return false;
+    if (!date || Math.abs(Date.now() - date.getTime()) > 15 * 60 * 1000) return null;
     const payloadHash = req.headers["x-amz-content-sha256"];
-    if (!payloadHash || payloadHash.startsWith("STREAMING-")) return false;
-    if (payloadHash !== "UNSIGNED-PAYLOAD") {
-      const actual = crypto.createHash("sha256").update(body || Buffer.alloc(0)).digest("hex");
-      if (actual !== payloadHash) return false;
-    }
+    if (!payloadHash || payloadHash.startsWith("STREAMING-")) return null;
+    // The hash only binds the body if it is itself under the signature.
+    if (!m[2].split(";").includes("x-amz-content-sha256")) return null;
     const headers = {};
     for (const h of m[2].split(";")) headers[h] = h === "host" ? host : req.headers[h];
     const signed = await signer.sign(
@@ -112,7 +123,8 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
       { signingDate: date }
     );
     const sig = /Signature=([0-9a-f]+)/.exec(signed.headers.authorization || "");
-    return !!sig && safeEqual(sig[1], m[3]);
+    if (!sig || !safeEqual(sig[1], m[3])) return null;
+    return { payloadHash: payloadHash === "UNSIGNED-PAYLOAD" ? null : payloadHash };
   }
 
   function safeEqual(a, b) {
@@ -146,30 +158,48 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
   return async function localS3(req, res) {
     try {
       const rawPath = req.originalUrl.split("?")[0];
+      // One reading of the query for both the signature and the handling below: a repeated
+      // parameter must not verify as one value and act as another.
+      const query = {};
+      for (const [k, v] of new URLSearchParams(req.originalUrl.split("?")[1] || "")) query[k] = v;
       const rel = req.path.replace(/^\/+/, "");
       const slash = rel.indexOf("/");
-      const bucket = decodeURIComponent(slash < 0 ? rel : rel.slice(0, slash));
-      const key = slash < 0 ? "" : decodeURIComponent(rel.slice(slash + 1));
-      if (!bucket) return sendError(res, 400, "InvalidBucketName");
-
-      const needsBody = req.method === "PUT" || req.method === "POST";
-      const body = needsBody ? await readBody(req) : null;
+      let bucket, key;
+      try {
+        bucket = decodeURIComponent(slash < 0 ? rel : rel.slice(0, slash));
+        key = slash < 0 ? "" : decodeURIComponent(rel.slice(slash + 1));
+      } catch {
+        return sendError(res, 400, "InvalidURI");
+      }
+      if (!validBucket(bucket)) return sendError(res, 400, "InvalidBucketName");
+      if (!validKey(key)) return sendError(res, 400, "InvalidKey");
 
       const publicRead = (req.method === "GET" || req.method === "HEAD") && key.startsWith(PUBLIC_READ_PREFIX)
-        && !req.query["X-Amz-Signature"] && !req.headers.authorization;
-      if (!publicRead && !(await verify(req, rawPath, body))) {
-        return sendError(res, 403, "SignatureDoesNotMatch");
+        && !query["X-Amz-Signature"] && !req.headers.authorization;
+      // The signature first, the body after: an unsigned request is turned away without this
+      // process holding a byte of what it sends.
+      let payloadHash = null;
+      if (!publicRead) {
+        const checked = await verify(req, rawPath, query);
+        if (!checked) return sendError(res, 403, "SignatureDoesNotMatch");
+        payloadHash = checked.payloadHash;
+      }
+      const needsBody = req.method === "PUT" || req.method === "POST";
+      const body = needsBody ? await readBody(req) : null;
+      if (payloadHash) {
+        const actual = crypto.createHash("sha256").update(body || Buffer.alloc(0)).digest("hex");
+        if (actual !== payloadHash) return sendError(res, 403, "XAmzContentSHA256Mismatch");
       }
 
       // Bucket-level calls.
       if (!key) {
-        if (req.method === "GET" && req.query["list-type"] === "2") {
-          const prefix = String(req.query.prefix || "");
+        if (req.method === "GET" && query["list-type"] === "2") {
+          const prefix = String(query.prefix || "");
           const all = [];
           await listKeys(path.join(objectsRoot, bucket), "", all);
           const keys = all.filter((k) => k.startsWith(prefix)).sort();
-          const max = Math.min(Number(req.query["max-keys"] || 1000), 1000);
-          const start = req.query["continuation-token"] ? keys.indexOf(String(req.query["continuation-token"])) : 0;
+          const max = Math.min(Number(query["max-keys"] || 1000), 1000);
+          const start = query["continuation-token"] ? keys.indexOf(String(query["continuation-token"])) : 0;
           const page = keys.slice(Math.max(start, 0), Math.max(start, 0) + max);
           const next = keys[Math.max(start, 0) + max];
           const contents = await Promise.all(page.map(async (k) => {
@@ -183,7 +213,7 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
             `${contents.join("")}</ListBucketResult>`
           );
         }
-        if (req.method === "POST" && "delete" in req.query) {
+        if (req.method === "POST" && "delete" in query) {
           const keys = [...body.toString("utf8").matchAll(/<Key>([\s\S]*?)<\/Key>/g)].map((m) => m[1]
             .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&"));
           for (const k of keys) {
@@ -217,8 +247,11 @@ function createLocalS3({ root, accessKeyId, secretAccessKey, region, apiRequire 
         const st = await fh.stat();
         let meta = {};
         try { meta = JSON.parse(await fsp.readFile(p.meta, "utf8")); } catch { /* no sidecar */ }
-        res.set("Content-Type", String(req.query["response-content-type"] || meta.contentType || "application/octet-stream"));
-        if (req.query["response-content-disposition"]) res.set("Content-Disposition", String(req.query["response-content-disposition"]));
+        // The response-* overrides are the signer's to choose. An unsigned (public) read gets the
+        // stored type only, or anyone could have an uploaded image served as text/html here.
+        const overrides = publicRead ? {} : query;
+        res.set("Content-Type", String(overrides["response-content-type"] || meta.contentType || "application/octet-stream"));
+        if (overrides["response-content-disposition"]) res.set("Content-Disposition", String(overrides["response-content-disposition"]));
         res.set("Content-Length", String(st.size));
         res.set("Last-Modified", st.mtime.toUTCString());
         res.set("X-Content-Type-Options", "nosniff");

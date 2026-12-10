@@ -7,9 +7,10 @@
 #   API_UPSTREAM     where the api is, host:port. Default api:4000.
 #   TRUSTED_PROXIES  address ranges of the proxy in front of this container, if there is one.
 #                    Only from these is the client address read out of X-Real-IP / X-Forwarded-For.
-#                    "private_ranges" for a proxy on the same Docker network (Coolify);
-#                    "0.0.0.0/0 ::/0" where nothing but the platform's proxy can reach this
-#                    container (Railway). Leave unset when this container faces the internet.
+#                    "private_ranges" for a proxy on the same host or Docker network (Coolify);
+#                    add the platform's internal range where it is not a private one
+#                    ("private_ranges 100.64.0.0/10"). Leave unset when this container faces
+#                    the internet itself.
 #   MAX_FILE_BODY    largest file upload passed on to /_s3. Default 64MB.
 {
 	admin off

@@ -8,7 +8,7 @@ const os = require('node:os')
 const path = require('node:path')
 const http = require('node:http')
 const express = require('express')
-const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } = require('@aws-sdk/client-s3')
+const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } = require('@aws-sdk/client-s3')
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner')
 
 const { validateEnv } = require('../src/config/env')
@@ -189,6 +189,39 @@ test('files round-trip through /_s3: the SDK over loopback, a browser through th
   assert.deepEqual(listed.Contents.map((c) => c.Key).sort(), ['upload/projects/p1/a.txt', 'upload/projects/p1/b.bin'])
   await internal.send(new DeleteObjectCommand({ Bucket, Key: 'upload/projects/p1/a.txt' }))
   assert.equal(fs.existsSync(path.join(dir, 'objects', Bucket, 'upload/projects/p1/a.txt')), false)
+
+  // The public prefix cannot be used to step out to a private object, raw or percent-encoded.
+  for (const escape of ['../../upload/projects/p1/b.bin', '..%2F..%2Fupload%2Fprojects%2Fp1%2Fb.bin', '%2E%2E/%2e%2e/upload/projects/p1/b.bin', '..%5C..%5Cupload%5Cprojects%5Cp1%5Cb.bin']) {
+    const res = await request(port, { pathAndQuery: `/_s3/uploads/upload/editor-images/${escape}`, host: 'tracker.example.com' })
+    assert.equal(res.status, 400, escape)
+    assert.doesNotMatch(res.body.toString(), /abc/)
+  }
+  assert.equal((await request(port, { pathAndQuery: '/_s3/..%2F..%2Fetc/passwd', host: 'tracker.example.com' })).status, 400)
+
+  // An unsigned read cannot pick how the file is served; a signed link can.
+  const asHtml = await request(port, { pathAndQuery: '/_s3/uploads/upload/editor-images/x.png?response-content-type=text/html&response-content-disposition=inline', host: 'tracker.example.com' })
+  assert.equal(asHtml.status, 200)
+  assert.equal(asHtml.headers['content-type'], 'image/png')
+  assert.equal(asHtml.headers['content-disposition'], undefined)
+  const textUrl = new URL(await getSignedUrl(presign, new GetObjectCommand({ Bucket, Key: 'upload/projects/p1/b.bin', ResponseContentType: 'text/plain; charset=utf-8' }), { expiresIn: 300 }))
+  const asText = await request(port, { pathAndQuery: textUrl.pathname + textUrl.search, host: textUrl.host })
+  assert.equal(asText.headers['content-type'], 'text/plain; charset=utf-8')
+  // The same signed link with a second, different override in front of the signed one.
+  const doubled = await request(port, { pathAndQuery: textUrl.pathname + '?response-content-type=text/html&' + textUrl.search.slice(1), host: textUrl.host })
+  assert.notEqual(doubled.headers['content-type'], 'text/html')
+
+  // No signature: refused, and nothing is written.
+  const unsignedPut = await request(port, {
+    method: 'PUT', pathAndQuery: '/_s3/uploads/upload/editor-images/evil.html', host: 'tracker.example.com',
+    headers: { 'content-type': 'text/html', 'content-length': '5' }, body: Buffer.from('<p>x>'),
+  })
+  assert.equal(unsignedPut.status, 403)
+  assert.equal(fs.existsSync(path.join(dir, 'objects', Bucket, 'upload/editor-images/evil.html')), false)
+  assert.equal((await request(port, { pathAndQuery: '/_s3/uploads?list-type=2', host: 'tracker.example.com' })).status, 403)
+
+  // Several keys at once (what deleting an issue or an org does), signed with the body's hash.
+  await internal.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: [{ Key: 'upload/projects/p1/b.bin' }] } }))
+  assert.equal(fs.existsSync(path.join(dir, 'objects', Bucket, 'upload/projects/p1/b.bin')), false)
 
   // Everything else still reaches the api.
   const health = await request(port, { pathAndQuery: '/health' })
