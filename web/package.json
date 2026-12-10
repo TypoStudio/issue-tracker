@@ -1,6 +1,6 @@
 {
   "name": "issue-manager",
-  "license": "PolyForm-Internal-Use-1.0.0",
+  "license": "FSL-1.1-ALv2",
   "version": "0.21.150",
   "private": true,
   "type": "module",

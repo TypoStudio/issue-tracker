@@ -4,7 +4,7 @@ Simple Issue Tracker 라이선스 안내 (한국어)
 
 Copyright (c) 2026 TypoStudio
 
-이 저장소에는 PolyForm Internal Use License 1.0.0 이 적용됩니다. 개인과 조직은 이 소프트웨어를 자체 내부 운영 목적으로 사용하고 수정할 수 있습니다. 배포·서브라이선스·재판매·제3자 제공은 별도 라이선스가 필요합니다. 전문은 LICENSE 파일에 영어로 있으며, 한국어 번역은 제공하지 않습니다.
+이 저장소에는 Functional Source License 1.1, ALv2 Future License(FSL-1.1-ALv2)가 적용됩니다. 누구나 이 소프트웨어를 사용·복사·수정·재배포할 수 있습니다. 다만 이 소프트웨어를 대체하거나 같거나 거의 같은 기능을 제공하는 상업적 제품·서비스로 남에게 제공하는 것(경쟁 용도)은 허용되지 않습니다. 각 버전은 공개된 날부터 2년이 지나면 Apache License 2.0 으로도 쓸 수 있습니다. 전문은 LICENSE 파일에 영어로 있으며, 한국어 번역은 제공하지 않습니다.
 
 아리베이스 <https://github.com/TypoStudio/ari-base> 에서 가져온 부분에는 아리베이스 라이선스 1.0 이 대신 적용됩니다. 전문은 LICENSE-Ari-Base 파일에, 한국어 번역은 LICENSE-Ari-Base.ko.md 파일에 있습니다. 이 저장소가 아리베이스와 함께 가진 파일들이며, 주로 다음 위치에 있습니다.
 

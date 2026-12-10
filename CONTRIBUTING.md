@@ -142,5 +142,5 @@ flow instead. We will acknowledge receipt within a few business days.
 ## License
 
 By contributing to Issue Tracker, you agree that your contributions will be licensed under the
-[PolyForm Internal Use License 1.0.0](./LICENSE). The parts that come from Ari Base carry the
+[Functional Source License, Version 1.1, ALv2 Future License](./LICENSE) (FSL-1.1-ALv2). The parts that come from Ari Base carry the
 [Ari Base License 1.0](./LICENSE-Ari-Base).

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-555" alt="License">
+    <img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="License">
   </a>
   <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
   <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20+">
@@ -870,6 +870,6 @@ If Simple Issue Tracker helps you, you can support its development.
 
 ## License
 
-Issue Tracker uses the [PolyForm Internal Use License 1.0.0](./LICENSE). Individuals and organizations may use and modify this software for their own internal operations. Distribution, sublicensing, resale, and providing it to third parties require a separate license.
+Issue Tracker uses the [Functional Source License, Version 1.1, ALv2 Future License](./LICENSE) (FSL-1.1-ALv2). You may use, copy, modify and redistribute it for any purpose other than a competing use: making it available to others in a commercial product or service that substitutes for it or offers the same or substantially similar functionality. Each version also becomes available under the Apache License 2.0 two years after it is released.
 
 The parts that come from [Ari Base](https://github.com/TypoStudio/ari-base) — mainly `app/` outside the tracker's own folders, `packages/`, `protocol/` outside `protocol/tracker/`, and `scripts/` — are covered by the [Ari Base License 1.0](./LICENSE-Ari-Base) instead.

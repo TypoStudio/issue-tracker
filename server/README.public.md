@@ -89,7 +89,7 @@ If Simple Issue Tracker helps you, you can support its development.
 
 ## Included software
 
-Node.js, PostgreSQL (embedded-postgres) and npm packages ship with this add-on under their own licenses: `node/LICENSE`, `server/node_modules/@embedded-postgres/*/LICENSE.md`, and each module's license file. The Pretendard, Outfit and JetBrains Mono fonts are under the SIL Open Font License 1.1, with the full text in `web/fonts/licenses/`. Issue Tracker itself is under `LICENSE` (PolyForm Internal Use 1.0.0).
+Node.js, PostgreSQL (embedded-postgres) and npm packages ship with this add-on under their own licenses: `node/LICENSE`, `server/node_modules/@embedded-postgres/*/LICENSE.md`, and each module's license file. The Pretendard, Outfit and JetBrains Mono fonts are under the SIL Open Font License 1.1, with the full text in `web/fonts/licenses/`. Issue Tracker itself is under `LICENSE` (FSL-1.1-ALv2).
 
 <a id="korean"></a>
 
@@ -183,4 +183,4 @@ Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해
 
 ## 포함된 소프트웨어
 
-Node.js, PostgreSQL(embedded-postgres) 과 npm 패키지가 함께 배포되며, 각각의 라이선스는 패키지 안의 `node/LICENSE`, `server/node_modules/@embedded-postgres/*/LICENSE.md`, 각 모듈의 라이선스 파일을 따릅니다. 글꼴 Pretendard, Outfit, JetBrains Mono 는 SIL Open Font License 1.1 이며 라이선스 전문은 `web/fonts/licenses/` 에 있습니다. 이슈트래커 자체의 라이선스는 `LICENSE`(PolyForm Internal Use 1.0.0)입니다.
+Node.js, PostgreSQL(embedded-postgres) 과 npm 패키지가 함께 배포되며, 각각의 라이선스는 패키지 안의 `node/LICENSE`, `server/node_modules/@embedded-postgres/*/LICENSE.md`, 각 모듈의 라이선스 파일을 따릅니다. 글꼴 Pretendard, Outfit, JetBrains Mono 는 SIL Open Font License 1.1 이며 라이선스 전문은 `web/fonts/licenses/` 에 있습니다. 이슈트래커 자체의 라이선스는 `LICENSE`(FSL-1.1-ALv2)입니다.

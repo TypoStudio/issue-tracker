@@ -1,6 +1,6 @@
 {
   "name": "dynamodb-auth-api",
-  "license": "PolyForm-Internal-Use-1.0.0",
+  "license": "FSL-1.1-ALv2",
   "version": "1.13.56",
   "description": "Node.js signup/login API using AWS DynamoDB",
   "main": "src/server.js",
