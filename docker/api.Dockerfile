@@ -11,13 +11,18 @@
 
 ARG NODE_VERSION=22
 
-FROM node:${NODE_VERSION}-alpine AS deps
+# Plain JavaScript only, so the dependencies are installed on the machine doing the build even
+# when the image is for another CPU (docker buildx --platform).
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS deps
 WORKDIR /app/api
 COPY api/package.json api/package-lock.json ./
 # Production dependencies only; none of them needs an install script.
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:${NODE_VERSION}-alpine
+LABEL org.opencontainers.image.title="Simple Issue Tracker (api)" \
+      org.opencontainers.image.description="API server of Simple Issue Tracker. PostgreSQL, files on a volume." \
+      org.opencontainers.image.source="https://github.com/TypoStudio/issue-tracker"
 ENV NODE_ENV=production \
     STAGE=prod \
     PORT=4000 \

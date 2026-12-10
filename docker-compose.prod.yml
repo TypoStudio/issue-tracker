@@ -1,7 +1,12 @@
 # Production stack: web (Caddy) + api + PostgreSQL, on one address.
 #
 #   cp docker/env.example .env.prod      # then set APP_URL, POSTGRES_PASSWORD, JWT_SECRET
-#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+#
+# This file and docker/env.example are all a server needs: the two images are pulled from
+# ghcr.io. To build them from this repository instead, add docker-compose.build.yml:
+#
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build
 #
 # Guide: docs/public/deploy-docker.md (Coolify and Railway are covered there too).
 # docker-compose.yml, without ".prod", is the development stack and is not meant for production.
@@ -31,10 +36,8 @@ services:
       start_period: 5s
 
   api:
-    build:
-      context: .
-      dockerfile: docker/api.Dockerfile
-    image: ${API_IMAGE:-issue-tracker-api}
+    # IMAGE_TAG pins both images to one release (default: latest).
+    image: ${API_IMAGE:-ghcr.io/typostudio/issue-tracker-api:${IMAGE_TAG:-latest}}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -89,20 +92,17 @@ services:
       - app-data:/data
 
   web:
-    build:
-      context: .
-      dockerfile: docker/web.Dockerfile
-      args:
-        VITE_SITE_NAME: ${SITE_NAME:-Simple Issue Tracker}
-        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-        VITE_SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
-    image: ${WEB_IMAGE:-issue-tracker-web}
+    image: ${WEB_IMAGE:-ghcr.io/typostudio/issue-tracker-web:${IMAGE_TAG:-latest}}
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
     environment:
       APP_URL: ${APP_URL}
+      # Read by the page when it loads, so a change takes a restart of web and nothing else.
+      SITE_NAME: ${SITE_NAME:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
       # ":80" serves plain HTTP for a proxy in front of this stack that ends TLS.
       # A host name ("tracker.example.com") makes Caddy get a certificate for it itself.
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}

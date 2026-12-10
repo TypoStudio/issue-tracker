@@ -505,6 +505,7 @@ import AgentToasts from "@/components/AgentToasts.vue";
 import WindowArrangeBar from "@/components/WindowArrangeBar.vue";
 import { isTauri, invoke, openExternal, toggleTabOverview, isMacDesktop, checkAppUpdate, installAppUpdate, type LinkTarget } from "@/utils/tauri";
 import { linkTargetForEvent } from "@/utils/linkOpen";
+import { runtimeSetting } from "@/utils/runtimeConfig";
 import { canOpenInDesktopApp, openInDesktopApp } from "@/utils/desktopHandoff";
 import { isStandalone } from "@/utils/standalone";
 import { sanitizeHtml } from "@/utils/jiraMarkup";
@@ -1306,7 +1307,7 @@ const apiDocsUrl = computed(() => {
 });
 const appVersion = __APP_VERSION__;
 const copyrightYear = new Date().getFullYear();
-const deployLogUrl = (import.meta.env.VITE_DEPLOY_LOG_URL as string | undefined) || "";
+const deployLogUrl = runtimeSetting("deployLogUrl", import.meta.env.VITE_DEPLOY_LOG_URL as string | undefined);
 const hasNewDeploy = ref(false);
 try {
   hasNewDeploy.value =

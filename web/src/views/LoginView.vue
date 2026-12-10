@@ -158,6 +158,7 @@ import { checkApiHealth, get } from '@/api/client'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/authStore'
 import { isStandalone } from '@/utils/standalone'
+import { runtimeSetting } from '@/utils/runtimeConfig'
 import { useIssueStore } from '@/stores/issueStore'
 import { useOrgStore, SYSTEM_ORG_SLUG } from '@/stores/orgStore'
 import OrgSelectModal from '@/components/OrgSelectModal.vue'
@@ -179,8 +180,8 @@ function onLocaleChange(e: Event) {
   setLocale(v)
 }
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
-const SLACK_CLIENT_ID = import.meta.env.VITE_SLACK_CLIENT_ID || ''
+const GOOGLE_CLIENT_ID = runtimeSetting('googleClientId', import.meta.env.VITE_GOOGLE_CLIENT_ID)
+const SLACK_CLIENT_ID = runtimeSetting('slackClientId', import.meta.env.VITE_SLACK_CLIENT_ID)
 const SLACK_STATE_KEY = 'slack-oauth-state'
 
 const isInstalled = window.matchMedia('(display-mode: standalone)').matches || (('standalone' in navigator) && (navigator as any).standalone)

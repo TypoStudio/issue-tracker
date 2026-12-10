@@ -82,10 +82,10 @@ The stack above is for development. For a real deployment, three containers (web
 
 ```bash
 cp docker/env.example .env.prod      # set APP_URL, POSTGRES_PASSWORD, JWT_SECRET
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
 ```
 
-Coolify deploys `docker-compose.coolify.yml` straight from the repository, and Railway runs the same two images. Steps, settings and backups are in [docs/public/deploy-docker.md](docs/public/deploy-docker.md).
+The two images are pulled from ghcr.io, so a server needs only `docker-compose.prod.yml` and `docker/env.example`. To build them from the repository instead, add `-f docker-compose.build.yml` and `--build`. Coolify uses `docker-compose.coolify.yml` (published images) or `docker-compose.coolify.build.yml` (built from a fork), and Railway can run the same two images. Steps, settings and backups are in [docs/public/deploy-docker.md](docs/public/deploy-docker.md).
 
 ### AWS Lambda (optional)
 
@@ -819,7 +819,7 @@ Repository map:
 - `server/`: The Standalone server package. Released from `TypoStudio/issue-tracker-standalone`.
 - `cli/`: Onboarding CLI (OAuth device flow). Built into `web/dist/agent/cli.tgz`, not published to npm.
 - `docker-compose.yml`: Full local stack (web, api, DynamoDB Local or PostgreSQL, MinIO, Mailpit).
-- `docker-compose.prod.yml` / `docker-compose.coolify.yml` / `docker/`: Production deployment with Docker, Coolify or Railway ([guide](docs/public/deploy-docker.md)).
+- `docker-compose.prod.yml` / `docker-compose.coolify.yml` / `docker/`: Production deployment with Docker, Coolify or Railway, using images from ghcr.io ([guide](docs/public/deploy-docker.md)). `docker-compose.build.yml` and `docker-compose.coolify.build.yml` build them from the repository instead; `docker/publish-images.sh` publishes them.
 - `deploy.example.sh` / `deploy.example.env`: Templates for the optional AWS deploy.
 
 ### Desktop app and Ari Base

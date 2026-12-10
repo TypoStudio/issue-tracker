@@ -80,6 +80,9 @@ export default defineConfig({
   },
   build: {
     emptyOutDir: false,
+    // public/ was copied by the main build, which also put the site name into manifest.json;
+    // copying it again here would put the file back without the name.
+    copyPublicDir: false,
 
     // The tag customers paste is `/widget.js`, so the name must not be content-hashed. The deploy
     // script uploads it with no-cache for the same reason.

@@ -1,7 +1,8 @@
-# Coolify stack: web (Caddy) + api + PostgreSQL, built from this repository.
+# Coolify stack: web (Caddy) + api + PostgreSQL, from the images published on ghcr.io.
 #
-# In Coolify: New Resource → from a Git repository → Build Pack "Docker Compose", and set the
-# compose file location to /docker-compose.coolify.yml. Guide: docs/public/deploy-docker.md
+# In Coolify: New Resource → Docker Compose Empty, and paste this file. Or from a Git repository
+# with Build Pack "Docker Compose" and the compose file location /docker-compose.coolify.yml.
+# Nothing is built on the server. Guide: docs/public/deploy-docker.md
 #
 # SERVICE_URL_* and SERVICE_PASSWORD_* are Coolify's magic variables: generated on the first
 # deploy and kept across later ones. `SERVICE_URL_WEB_80`, listed without a value on the web
@@ -10,7 +11,8 @@
 # /_s3 on to the api.
 #
 # No host port is published: Coolify's proxy reaches the containers over the Docker network.
-# For plain Docker Compose use docker-compose.prod.yml instead.
+# To build the images from a fork instead: docker-compose.coolify.build.yml.
+# For plain Docker Compose: docker-compose.prod.yml.
 
 services:
   postgres:
@@ -30,9 +32,7 @@ services:
       start_period: 5s
 
   api:
-    build:
-      context: .
-      dockerfile: docker/api.Dockerfile
+    image: ${API_IMAGE:-ghcr.io/typostudio/issue-tracker-api:latest}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -71,13 +71,7 @@ services:
       - app-data:/data
 
   web:
-    build:
-      context: .
-      dockerfile: docker/web.Dockerfile
-      args:
-        VITE_SITE_NAME: ${SITE_NAME:-Simple Issue Tracker}
-        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-        VITE_SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+    image: ${WEB_IMAGE:-ghcr.io/typostudio/issue-tracker-web:latest}
     restart: unless-stopped
     depends_on:
       api:
@@ -85,6 +79,10 @@ services:
     environment:
       - SERVICE_URL_WEB_80
       - APP_URL=${SERVICE_URL_WEB}
+      # Read by the page when it loads: a change takes a restart of web and nothing else.
+      - SITE_NAME=${SITE_NAME:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - SLACK_CLIENT_ID=${SLACK_CLIENT_ID:-}
       # Coolify's proxy ends TLS and is on the same Docker network.
       - SITE_ADDRESS=:80
       - TRUSTED_PROXIES=private_ranges

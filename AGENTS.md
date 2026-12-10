@@ -22,7 +22,9 @@ Packages:
   `server/README.md`.
 - `docs/public/`: public developer guides and the Standalone run contract.
 - `docker/`, `docker-compose.prod.yml`, `docker-compose.coolify.yml`: production deployment with
-  Docker, Coolify or Railway (`docs/public/deploy-docker.md`). The root `docker-compose.yml` and
+  Docker, Coolify or Railway (`docs/public/deploy-docker.md`) from images on ghcr.io. The `*.build.yml`
+  files (`docker-compose.build.yml`, `docker-compose.coolify.build.yml`) build them from source;
+  `docker/publish-images.sh` publishes them. The root `docker-compose.yml` and
   `api/Dockerfile`, `web/Dockerfile` are the development stack.
 
 ## Build, Test, and Development Commands

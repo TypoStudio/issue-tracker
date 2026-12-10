@@ -16,21 +16,30 @@ servers, DynamoDB Local). Do not run it in production. The files for production 
 
 | File | For |
 |---|---|
-| `docker-compose.prod.yml` | Docker Compose on your own server |
-| `docker-compose.coolify.yml` | Coolify |
+| `docker-compose.prod.yml` | Docker Compose on your own server. Pulls the published images. |
+| `docker-compose.build.yml` | Override for `docker-compose.prod.yml` that builds the images from the repository |
+| `docker-compose.coolify.yml` | Coolify. Uses the published images. |
+| `docker-compose.coolify.build.yml` | The Coolify stack built from the repository (for a fork) |
 | `docker/env.example` | Settings template for `docker-compose.prod.yml` |
 | `docker/api.Dockerfile`, `docker/web.Dockerfile` | The two images (build context: the repository root) |
+| `docker/publish-images.sh` | Builds and pushes the images (see [Publishing the images](#publishing-the-images)) |
+
+The images are `ghcr.io/typostudio/issue-tracker-api` and `ghcr.io/typostudio/issue-tracker-web`,
+both with the tag `latest` unless you pin another.
 
 Whatever the platform, **the first account to sign up becomes the master user**. Sign up right
 after the first deploy, before sharing the address.
 
 ## Docker Compose
 
+A server needs two files and no clone of the repository: `docker-compose.prod.yml` and
+`docker/env.example`. Put them in one folder and copy the template:
+
 ```bash
-git clone https://github.com/TypoStudio/issue-tracker.git
-cd issue-tracker
-cp docker/env.example .env.prod
+cp env.example .env.prod
 ```
+
+(If you did clone the repository, run `cp docker/env.example .env.prod` from its root.)
 
 Set the three required values in `.env.prod`:
 
@@ -40,10 +49,17 @@ Set the three required values in `.env.prod`:
 | `POSTGRES_PASSWORD` | `openssl rand -hex 24` |
 | `JWT_SECRET` | `openssl rand -hex 32`. Signs logins and encrypts stored integration secrets: do not change it once the instance is in use. |
 
-Then build and start:
+Then start. The two images are pulled from ghcr.io:
 
 ```bash
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+```
+
+To build the images from a clone of the repository instead (a fork, or changes of your own),
+add the override file:
+
+```bash
+docker compose --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build
 ```
 
 The stack listens on port 80 (plain HTTP). Choose one of these for HTTPS:
@@ -60,8 +76,18 @@ The stack listens on port 80 (plain HTTP). Choose one of these for HTTPS:
 ### Updating
 
 ```bash
-git pull
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.prod -f docker-compose.prod.yml pull
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+```
+
+To stay on one release, set `IMAGE_TAG` in `.env.prod` to its release tag, a date such as
+`2026.12.10` that both images carry. Without it the tag is `latest`. `API_IMAGE` and `WEB_IMAGE`
+take full image names instead, for images of your own.
+
+When you build from source, update with `git pull` and then:
+
+```bash
+docker compose --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build
 ```
 
 The api applies new database migrations when it starts. Back up first.
@@ -85,15 +111,24 @@ Keep `.env.prod` too: without the same `JWT_SECRET`, stored integration secrets 
 
 ## Coolify
 
-1. **New Resource → Public or Private Repository**, pick this repository, and choose the
-   **Docker Compose** build pack.
-2. Set **Docker Compose Location** to `/docker-compose.coolify.yml`.
-3. Deploy. Coolify builds the two images and generates the database password and the signing
+`docker-compose.coolify.yml` uses the published images, so nothing is built on the Coolify
+server. Two ways to use it:
+
+- **Paste it**: create a resource of type **Docker Compose Empty** and paste the file.
+- **From a Git repository**: choose the **Docker Compose** build pack and set **Docker Compose
+  Location** to `/docker-compose.coolify.yml`.
+
+Then:
+
+1. Deploy. Coolify pulls the two images and generates the database password and the signing
    secret itself (`SERVICE_PASSWORD_*`), so there is nothing to fill in.
-4. Coolify gives the `web` service a generated domain. To use your own, edit the domain of the
+2. Coolify gives the `web` service a generated domain. To use your own, edit the domain of the
    `web` service and redeploy. `api` and `postgres` need no domain.
 
-Optional settings (mail, Google sign-in, sign-up policy) go in **Environment Variables**; the
+For a fork or changes of your own, use `/docker-compose.coolify.build.yml` from a Git repository
+instead. It is the same stack, built from the repository.
+
+Optional settings (site name, mail, Google sign-in, sign-up policy) go in **Environment Variables**; the
 names are the ones in `docker/env.example`.
 
 Coolify's proxy ends TLS and sits on the same Docker network, which is why the compose file
@@ -104,15 +139,17 @@ sets `SITE_ADDRESS=:80` and `TRUSTED_PROXIES=private_ranges` and publishes no po
 > These steps follow how Railway is documented to work. They have not been run on Railway yet:
 > treat the first deploy as a trial and adjust where the dashboard differs.
 
-Create one project with three services.
+Create one project with three services. Each of the two app services can be created in either
+of two ways: from the published image (below), or from this repository with a Dockerfile path.
 
 **1. PostgreSQL**: add Railway's PostgreSQL database to the project.
 
-**2. `api`**: a service from this GitHub repository, with these variables:
+**2. `api`**: create the service from a Docker image, `ghcr.io/typostudio/issue-tracker-api:latest`
+(the package must be public, see [Publishing the images](#publishing-the-images)). With these
+variables:
 
 | Variable | Value |
 |---|---|
-| `RAILWAY_DOCKERFILE_PATH` | `docker/api.Dockerfile` |
 | `PORT` | `4000` |
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
 | `JWT_SECRET` | a generated 64-character secret |
@@ -120,19 +157,26 @@ Create one project with three services.
 | `IT_SELF_HOST` | `http://127.0.0.1:4000` |
 | `RAILWAY_RUN_UID` | `0` (the image runs as a non-root user, and a Railway volume is owned by root) |
 
-Attach a **volume** mounted at `/data`. Do not give this service a public domain.
+Add the optional api settings from [Settings](#settings) as needed. Attach a **volume** mounted
+at `/data`. Do not give this service a public domain.
 
-**3. `web`**: a second service from the same repository:
+**3. `web`**: a second service from the image `ghcr.io/typostudio/issue-tracker-web:latest`:
 
 | Variable | Value |
 |---|---|
-| `RAILWAY_DOCKERFILE_PATH` | `docker/web.Dockerfile` |
 | `PORT` | `80` |
 | `APP_URL` | `https://<this service's public domain>` |
 | `API_UPSTREAM` | `api.railway.internal:4000` |
 | `TRUSTED_PROXIES` | `private_ranges 100.64.0.0/10` |
 
 Generate a public domain for `web` (target port 80), or attach your own.
+
+`SITE_NAME`, `GOOGLE_CLIENT_ID` and `SLACK_CLIENT_ID` are read by both services, so set them on
+`web` as well as on `api`. On `web` they take effect when the service restarts.
+
+**Building from the repository instead**: create each service from this GitHub repository and
+add the variable `RAILWAY_DOCKERFILE_PATH`: `docker/api.Dockerfile` for `api`,
+`docker/web.Dockerfile` for `web`. The other variables are the same.
 
 Railway's storage buckets are not used: they have no public-read prefix, which the images
 pasted into issue bodies rely on. Files stay on the api's volume.
@@ -155,7 +199,9 @@ The compose files pass these to the containers. On Railway, set them as service 
 | `PUBLIC_SIGNUP` | `true` | `false` = invitation only (after the first account). |
 | `MAX_UPLOAD_MB` | `50` | Largest attachment a project may allow. |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `SMTP_SECURE` `MAIL_FROM` | none | Outgoing mail. Without `SMTP_HOST`, mail is written to the log only. |
-| `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | none | Google sign-in. |
+| `SITE_NAME` | `Simple Issue Tracker` | Shown in mail. Set the same value on `web`. |
+| `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | none | Google sign-in. Set `GOOGLE_CLIENT_ID` on `web` too. |
+| `SLACK_CLIENT_ID` `SLACK_CLIENT_SECRET` | none | Slack sign-in. Set `SLACK_CLIENT_ID` on `web` too. |
 | `ANTHROPIC_API_KEY` | none | AI features. |
 | `RELAY_AGENT_ENABLED` | `false` | The desktop app's agent connection. |
 | `DB_AUTO_INIT` | `true` | `false` stops the api from migrating at start (run `npx knex migrate:latest` yourself). |
@@ -171,9 +217,15 @@ The image sets `NODE_ENV=production`, `STAGE=prod` and `DB_BACKEND=postgres`.
 | `API_UPSTREAM` | `api:4000` | Where the api is. |
 | `TRUSTED_PROXIES` | none | Address ranges of a proxy in front of this container. |
 | `MAX_FILE_BODY` | `64MB` | Largest upload passed on to `/_s3`. Raise it together with `MAX_UPLOAD_MB`. |
+| `SITE_NAME` | none | Site name in the browser tab, the intro logo and the web app manifest. |
+| `GOOGLE_CLIENT_ID` | none | Shows the Google sign-in button. Same value as on the api. |
+| `SLACK_CLIENT_ID` | none | Shows the Slack sign-in button. Same value as on the api. |
+| `DEPLOY_LOG_URL` | none | Optional. A link to this deployment's change log, shown in the app's menu. |
 
-Build arguments (they are compiled into the bundle, so changing one takes a rebuild):
-`VITE_SITE_NAME`, `VITE_GOOGLE_CLIENT_ID`, `VITE_SLACK_CLIENT_ID`.
+The last four are read when the container starts (`docker/web-entrypoint.sh` writes
+`/runtime-config.js`, the page title and the manifest). Changing one takes a restart of the web
+container (`docker compose ... up -d`), not a rebuild. The compose files pass `SITE_NAME`,
+`GOOGLE_CLIENT_ID` and `SLACK_CLIENT_ID` to both containers from the same setting.
 
 ## Files on S3
 
@@ -206,3 +258,22 @@ The signing key pair is derived from `JWT_SECRET` unless `AWS_ACCESS_KEY_ID` and
 
 Run a single api instance per volume. For several instances, use S3 and set
 `DB_AUTO_INIT=false` on all but the one that migrates.
+
+## Publishing the images
+
+For maintainers. `docker/publish-images.sh` builds the api and web images for `linux/amd64` and
+`linux/arm64` with `docker buildx` and pushes them to `ghcr.io/typostudio`.
+
+```bash
+docker login ghcr.io        # once; the account needs the write:packages scope
+docker/publish-images.sh
+```
+
+Each image gets three tags: its own version (from `api/package.json` and `web/package.json`,
+which differ), the release (today's date such as `2026.12.10`, the same on both images, which is
+what `IMAGE_TAG` pins) and `latest`. Settings, all optional: `REGISTRY`, `PLATFORMS`, `RELEASE`,
+`TAGS` (further tags), `ONLY` (`api` or `web`), and `DRY_RUN=1` to build without pushing.
+
+A package pushed to ghcr.io for the first time is private, and servers cannot pull it. Make it
+public once on GitHub: Packages, the package, Package settings, Change visibility. Do this for
+both packages.

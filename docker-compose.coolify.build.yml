@@ -1,0 +1,89 @@
+# Coolify stack built from this repository (a fork, or changes of your own). The same stack as
+# docker-compose.coolify.yml, which pulls the published images and is the one to use otherwise.
+#
+# In Coolify: New Resource → from a Git repository → Build Pack "Docker Compose", and set the
+# compose file location to /docker-compose.coolify.build.yml. Guide: docs/public/deploy-docker.md
+#
+# Keep the two files the same below the image/build lines.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: issuetracker
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+      POSTGRES_DB: issuetracker
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U issuetracker -d issuetracker"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FRONT_URL: ${SERVICE_URL_WEB}
+      # Signs logins and encrypts stored integration secrets. Generated once; do not change it.
+      JWT_SECRET: ${SERVICE_PASSWORD_64_JWT}
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: issuetracker
+      PGPASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+      PGDATABASE: issuetracker
+      IT_SELF_HOST: http://127.0.0.1:4000
+      # The first account to sign up becomes the master. Afterwards: "false" = invitation only.
+      PUBLIC_SIGNUP: ${PUBLIC_SIGNUP:-true}
+      DEFAULT_ORG_SLUG: ${DEFAULT_ORG_SLUG:-}
+      SITE_NAME: ${SITE_NAME:-Simple Issue Tracker}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+      # Mail (password reset, invitations). Without SMTP_HOST mail is only written to the log.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RELAY_AGENT_ENABLED: ${RELAY_AGENT_ENABLED:-false}
+      RELAY_LONGPOLL: ${RELAY_LONGPOLL:-}
+    # Uploaded files (/data/files).
+    volumes:
+      - app-data:/data
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      - SERVICE_URL_WEB_80
+      - APP_URL=${SERVICE_URL_WEB}
+      # Read by the page when it loads: a change takes a restart of web and nothing else.
+      - SITE_NAME=${SITE_NAME:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - SLACK_CLIENT_ID=${SLACK_CLIENT_ID:-}
+      # Coolify's proxy ends TLS and is on the same Docker network.
+      - SITE_ADDRESS=:80
+      - TRUSTED_PROXIES=private_ranges
+      - MAX_FILE_BODY=${MAX_FILE_BODY:-64MB}
+
+volumes:
+  postgres-data:
+  app-data:

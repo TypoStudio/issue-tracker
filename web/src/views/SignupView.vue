@@ -125,6 +125,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { useOrgStore } from '@/stores/orgStore'
 import { useDialog } from '@/stores/dialogStore'
 import { isStrongPassword } from '@/utils/password'
+import { runtimeSetting } from '@/utils/runtimeConfig'
 import { get, post } from '@/api/client'
 import { resetInitialNav } from '@/router'
 import StarfieldBackground from '@/components/StarfieldBackground.vue'
@@ -258,8 +259,8 @@ const goToOrg = () => {
   router.push({ name: 'dashboard', params: { orgSlug: joinSlug.value } })
 }
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
-const SLACK_CLIENT_ID = import.meta.env.VITE_SLACK_CLIENT_ID || ''
+const GOOGLE_CLIENT_ID = runtimeSetting('googleClientId', import.meta.env.VITE_GOOGLE_CLIENT_ID)
+const SLACK_CLIENT_ID = runtimeSetting('slackClientId', import.meta.env.VITE_SLACK_CLIENT_ID)
 
 const handleSignup = async () => {
   error.value = ''
