@@ -245,10 +245,26 @@ async function changeSlug({ orgId, oldSlug, newSlug, now: ts = now(), expiresAt 
   );
 }
 
+// Gives back every slug the org holds (the active one and its redirects) while the records stay, for
+// a deleted org. As in postgres the org takes a placeholder no slug can equal ("~" is not a slug
+// character) and the old one is kept in releasedSlug. Safe to repeat.
+async function releaseSlugs(orgId) {
+  const org = await getOrg(orgId);
+  if (!org) return;
+  await batchDelete(await slugIndexKeys(orgId));
+  if (String(org.slug).startsWith("~")) return;
+  await applyUpdate(orgMetaKey(orgId), { slug: `~${orgId}`, releasedSlug: org.slug });
+  await applyUpdate(orgCollKey(orgId), { slug: `~${orgId}` }, { autoUpdatedAt: false, returnValues: "NONE" });
+}
+
 // Removes the org metadata, collection entry and slug indexes (active and redirect) from the org table. The multi-table cascade belongs to the service.
 async function deleteOrgRecord(orgId) {
-  const keys = [orgMetaKey(orgId), orgCollKey(orgId)];
-  // Slug indexes (active and redirect), identified by the orgId attribute.
+  await batchDelete([orgMetaKey(orgId), orgCollKey(orgId), ...(await slugIndexKeys(orgId))]);
+}
+
+// Slug indexes (active and redirect), identified by the orgId attribute.
+async function slugIndexKeys(orgId) {
+  const keys = [];
   let slugStart;
   do {
     const res = await docClient.send(
@@ -262,7 +278,7 @@ async function deleteOrgRecord(orgId) {
     for (const it of res.Items || []) keys.push({ PK: it.PK, SK: it.SK });
     slugStart = res.LastEvaluatedKey;
   } while (slugStart);
-  await batchDelete(keys);
+  return keys;
 }
 
 // BatchWrite delete in groups of 25 against an arbitrary table, using only the {PK,SK} keys.
@@ -532,6 +548,7 @@ module.exports = {
   updateOrgMeta,
   updateOrgCollection,
   changeSlug,
+  releaseSlugs,
   deleteOrgRecord,
   // org-scoped bulk operations (cascade / backup / count)
   snapshotOrgScoped,

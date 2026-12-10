@@ -137,6 +137,23 @@ async function changeSlug({ orgId, oldSlug, newSlug, now: ts = now(), expiresAt 
   });
 }
 
+// Gives back every slug the org holds (the active one and its redirects) while the row stays, for a
+// deleted org. orgs.slug is NOT NULL UNIQUE, so the row takes a placeholder no slug can equal ("~" is
+// not a slug character) and the old one is kept in data.releasedSlug. Safe to repeat.
+async function releaseSlugs(orgId) {
+  await knex.transaction(async (trx) => {
+    const row = await trx("orgs").where({ id: orgId }).first();
+    if (!row) return;
+    await trx("org_slug_redirects").where({ org_id: orgId }).delete();
+    if (String(row.slug).startsWith("~")) return;
+    await trx("orgs").where({ id: orgId }).update({
+      slug: `~${orgId}`,
+      data: knex.raw("data || ?::jsonb", [JSON.stringify({ releasedSlug: row.slug })]),
+      updated_at: knex.fn.now(),
+    });
+  });
+}
+
 // DELETEs the orgs row; FK ON DELETE CASCADE clears redirects, teams and projects, so the database owns the multi-table cascade.
 async function deleteOrgRecord(orgId) {
   await knex("orgs").where({ id: orgId }).delete();
@@ -399,6 +416,7 @@ module.exports = {
   updateOrgMeta,
   updateOrgCollection,
   changeSlug,
+  releaseSlugs,
   deleteOrgRecord,
   // org-scoped bulk operations (cascade / backup / count)
   snapshotOrgScoped,
