@@ -19,6 +19,10 @@
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server">
 </p>
 
+<p align="center">
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives"></a>
+</p>
+
 <p align="center">A self-hosted issue tracker for teams and their AI agents. Issues, releases, docs, and customer support in one place — with an MCP endpoint so agents work inside it, approval-first.</p>
 
 <p align="center">

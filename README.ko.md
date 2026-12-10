@@ -19,6 +19,10 @@
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server">
 </p>
 
+<p align="center">
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives"></a>
+</p>
+
 <p align="center">팀과 AI 에이전트가 함께 쓰는 자체 호스팅 이슈 트래커. 이슈·배포·문서·고객지원을 한곳에서 다루고, MCP 엔드포인트로 에이전트가 승인 우선 방식으로 안에서 일합니다.</p>
 
 명령 한 줄로 내 컴퓨터에서 띄웁니다. Jira 식의 익숙한 흐름은 유지하되 덩치는 키우지 않았습니다.
