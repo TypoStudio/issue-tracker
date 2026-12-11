@@ -16,6 +16,7 @@
 #   TAGS        further tags, by spaces   (default: latest)
 #   ONLY        "api" or "web" to publish just one
 #   REVISION    the commit to record on the images, when not run from a git checkout
+#   SOURCE      the repository the packages are linked to (default https://github.com/TypoStudio/issue-tracker)
 #   DRY_RUN=1   build without pushing
 #
 # A package pushed to ghcr.io for the first time is private: make it public once, on GitHub under
@@ -30,6 +31,7 @@ RELEASE="${RELEASE:-$(date -u +%Y.%m.%d)}"
 TAGS="${TAGS-latest}"
 ONLY="${ONLY:-}"
 BUILDER="${BUILDER:-issue-tracker-publish}"
+SOURCE="${SOURCE:-https://github.com/TypoStudio/issue-tracker}"
 
 version_of() {
   node -p "require('./$1/package.json').version"
@@ -60,6 +62,10 @@ publish() {
   local tag
   for tag in $RELEASE $TAGS; do args+=(-t "$image:$tag"); done
   args+=(--label "org.opencontainers.image.version=$version")
+  # The Dockerfile's source label sits on each platform's image. A two-platform push is an index,
+  # and ghcr.io links a package to its repository (so it shows under the repository's Packages)
+  # only from the index's own annotation.
+  args+=(--annotation "index:org.opencontainers.image.source=$SOURCE")
   if [ -n "$revision" ]; then args+=(--label "org.opencontainers.image.revision=$revision"); fi
   if [ "${DRY_RUN:-}" = "1" ]; then
     echo "building $image:$version for $PLATFORMS (not pushed)"
