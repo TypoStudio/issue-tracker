@@ -3,6 +3,16 @@
 버전마다 `## <버전>` 하나, 그 아래 `### ko` 와 `### en`. 최신 버전이 위에 온다. `build-package.sh` 가 이 파일에서 최근 몇 개
 버전을 manifest 의 `notes` 에 넣고, 앱은 그대로 글자로 보여 준다. 사용자에게 보이는 글이므로 쓰는 사람의 말로 적는다.
 
+## 0.1.15
+
+### ko
+- 조직 언어를 바꾼 직후에 만든 '시작하기' 샘플 프로젝트가 새 언어로 만들어집니다. 전에는 몇 분 동안 이전 언어로 만들어졌습니다.
+- 첨부 파일과 편집기 이미지를 내어 주는 로컬 파일 저장소가 주소를 더 엄격하게 확인합니다. 경로에 `.` 이나 `..` 이 들어간 요청은 받지 않고, 서명 없는 요청은 내용을 읽기 전에 거절합니다.
+
+### en
+- A "Getting started" sample project created right after changing the organization's language is written in the new language. It used to come out in the old language for a few minutes.
+- The local file store that serves attachments and editor images checks addresses more strictly. A request whose path has a `.` or `..` part is refused, and an unsigned request is turned away before its body is read.
+
 ## 0.1.14
 
 ### ko
