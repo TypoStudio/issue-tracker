@@ -2,7 +2,7 @@
   "name": "@ari/app",
   "license": "SEE LICENSE IN ../LICENSE",
   "private": true,
-  "version": "0.3.13",
+  "version": "0.3.14",
   "type": "module",
   "description": "The desktop app (Tauri v2): app windows and a tray-resident host for local AI agents.",
   "scripts": {
