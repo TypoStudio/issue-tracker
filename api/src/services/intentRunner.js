@@ -6,6 +6,7 @@
 //   scope: string | string[]
 //   costClass: "cheap" | "medium" | "expensive"
 //   dryRunSupported: boolean
+//   writes?: true            — see isWriteIntent
 //   description: { what, when, returns, pitfalls? }
 //   validate(params): cleaned params (or throw)
 //   run({ params, req, dryRun }): result
@@ -41,6 +42,7 @@ function getCatalog() {
     scope: m.scope || null,
     costClass: m.costClass || "medium",
     dryRunSupported: !!m.dryRunSupported,
+    writes: isWriteIntent(m.intent),
     description: m.description || null,
     inputSchema: m.inputSchema || null,
   }));
@@ -73,6 +75,23 @@ function getToolDefinitions({ scopes = null } = {}) {
         input_schema: m.inputSchema,
       };
     });
+}
+
+// Whether an intent changes something, and so must stop at a proposal wherever one is required
+// (agentAskService, agentController.runIntent with a run id) and show as a change on the
+// permissions screen (toolScopeService).
+//
+// The scope used to be the only signal — "…:write" — which holds for the issue surface. The
+// operations-setup writes carry `triggers:me`, the personal-trigger scope their REST routes
+// require, and that name says nothing about writing; reading it as a read would have let the chat
+// install agent triggers without asking. So an executor may also declare `writes: true`. The flag
+// can only make an intent stricter: a `:write` scope is a write whatever the module says.
+function isWriteIntent(intentName) {
+  loadAll();
+  const m = REGISTRY.get(intentName);
+  if (!m) return false;
+  const scopes = Array.isArray(m.scope) ? m.scope : (m.scope ? [m.scope] : []);
+  return m.writes === true || scopes.some(s => String(s).includes(":write"));
 }
 
 // Whether an intent exists — lets callers reject a hallucinated tool name before dispatch.
@@ -142,4 +161,4 @@ async function dispatch(intentName, params, { req, dryRun = false } = {}) {
   return exec.run({ params: resolveSelfRefs(params || {}, req), req, dryRun });
 }
 
-module.exports = { loadAll, getCatalog, getToolDefinitions, has, dispatch, resolveSelfRefs };
+module.exports = { loadAll, getCatalog, getToolDefinitions, has, isWriteIntent, dispatch, resolveSelfRefs };

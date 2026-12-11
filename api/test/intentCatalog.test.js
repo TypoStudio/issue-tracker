@@ -63,7 +63,9 @@ test("every intent declares a scope", () => {
 test("every write intent supports dry-run", () => {
   // This is the load-bearing one. "Nothing changes before approval" is only provable if every
   // intent that can change something can also be asked what it *would* change.
-  const writeIntents = catalog.filter(c => String(c.scope).includes(":write"));
+  // `writes` is intentRunner.isWriteIntent: a ":write" scope or an executor's `writes: true` (the
+  // operations setup writes under `triggers:me`), so neither kind can slip past this.
+  const writeIntents = catalog.filter(c => c.writes);
   const noDryRun = writeIntents.filter(c => !c.dryRunSupported).map(c => c.intent);
   assert.deepEqual(noDryRun, [], `write intents without dryRun: ${noDryRun.join(", ")}`);
 });

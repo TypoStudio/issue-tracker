@@ -87,7 +87,13 @@ function toolReversibility(toolName, access = []) {
 }
 
 function accessOf(scope, toolName) {
-  const base = SCOPE_ACCESS[scope] || [ACCESS.READ];
+  let base = SCOPE_ACCESS[scope] || [ACCESS.READ];
+  // A scope whose name does not say "write" can still carry a write (the operations setup under
+  // `triggers:me`). The executor's own declaration adds it — never removes it — so the screen
+  // cannot show a change as a read, and the approval card's reversibility applies to it.
+  if (intentRunner.isWriteIntent(toolName) && !base.includes(ACCESS.WRITE)) {
+    base = [...base, ACCESS.WRITE];
+  }
   if (EXTERNAL_TOOLS.has(toolName) && !base.includes(ACCESS.EXTERNAL)) {
     return [...base, ACCESS.EXTERNAL];
   }
@@ -138,7 +144,10 @@ function describeScopes({ grantedScopes = null } = {}) {
         tools: [],
       });
     }
-    byScope.get(t.scope).tools.push(t.tool);
+    const entry = byScope.get(t.scope);
+    // The scope permits whatever its strongest tool does: `triggers:me` holds reads and writes.
+    if (t.changesData && !entry.access.includes(ACCESS.WRITE)) entry.access = [...entry.access, ACCESS.WRITE];
+    entry.tools.push(t.tool);
   }
   // Scopes with no tool behind them still appear: a token can carry one, and a screen that omits
   // it makes the token look narrower than it is.

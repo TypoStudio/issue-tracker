@@ -58,11 +58,20 @@ const SYSTEM_PROMPT = `당신은 이슈 트래커의 업무 보조 에이전트�
 // The model never gets a path to a real write. That is the difference between "we ask before
 // writing" and "writing is impossible without an approval" — only the second survives a model
 // that decides the user already agreed.
-const READ_SCOPES = ["issues:read"];
+//
+// `triggers:me` is here for the operations-setup lookups (templates, preview, status), which the
+// REST routes hold to that scope. The same scope also carries the two operations-setup writes, so
+// a scope alone no longer says "read": the read-only tool list drops every write intent by
+// intentRunner.isWriteIntent as well, and a write that is offered is still only ever a dry run.
+const READ_SCOPES = ["issues:read", "triggers:me"];
 
 function isWriteTool(name) {
-  const entry = intentRunner.getCatalog().find(c => c.intent === name);
-  return String(entry?.scope || "").includes(":write");
+  return intentRunner.isWriteIntent(name);
+}
+
+function toolsFor({ allowWrites }) {
+  if (allowWrites) return intentRunner.getToolDefinitions();
+  return intentRunner.getToolDefinitions({ scopes: READ_SCOPES }).filter(t => !isWriteTool(t.name));
 }
 
 // AIW-7-4 — team and personal instructions.
@@ -110,8 +119,7 @@ async function ask({ question, req, context = {}, history = [], allowWrites = fa
     throw e;
   }
 
-  const scopes = allowWrites ? null : READ_SCOPES;
-  const tools = intentRunner.getToolDefinitions({ scopes });
+  const tools = toolsFor({ allowWrites });
 
   const messages = [...history];
   const instructions = buildInstructionMessage({
@@ -226,4 +234,4 @@ async function ask({ question, req, context = {}, history = [], allowWrites = fa
   }
 }
 
-module.exports = { ask, SYSTEM_PROMPT, buildInstructionMessage };
+module.exports = { ask, SYSTEM_PROMPT, buildInstructionMessage, READ_SCOPES };

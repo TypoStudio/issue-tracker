@@ -187,8 +187,7 @@ exports.runIntent = async (req, res, next) => {
     // is the same client running the model, so trusting it would mean the gate holds only while
     // the loop behaves. The proposal is stored on the run and applied later by /runs/:id/approve,
     // which the model cannot call.
-    const isWrite = String(runner.getCatalog().find(c => c.intent === intent)?.scope || "")
-      .includes(":write");
+    const isWrite = runner.isWriteIntent(intent);
     const gated = !!runId && isWrite;
     const effectiveDryRun = gated ? true : !!dryRun;
 
