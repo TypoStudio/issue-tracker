@@ -25,6 +25,7 @@ const ALLOWED_JS_HOSTS = new Map([
   ["hooks.slack.com", "a placeholder in the webhook form"],
   ["api.anthropic.com", "an AI agent's provider, exempt"],
   ["accounts.google.com", "Google sign-in, on the login screen the Standalone router never shows"],
+  ["slack.com", "Slack sign-in, on the login and sign-up screens the Standalone router never shows"],
   ["view.officeapps.live.com", "the Office preview, turned off on the Standalone server (ImageLightbox)"],
 ]);
 const isPlaceholder = (host) => /^\.+$/.test(host) || host === "example.com" || host.endsWith(".example.com");
