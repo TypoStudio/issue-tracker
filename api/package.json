@@ -1,7 +1,7 @@
 {
   "name": "dynamodb-auth-api",
   "license": "FSL-1.1-ALv2",
-  "version": "1.13.56",
+  "version": "1.14.0",
   "description": "Node.js signup/login API using AWS DynamoDB",
   "main": "src/server.js",
   "type": "commonjs",
