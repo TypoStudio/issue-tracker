@@ -139,8 +139,9 @@ test("GET /orgs/me returns the stand-ins", async (t) => {
   app.use(express.json());
   app.use("/api/orgs", orgRoutes);
   app.use(errorHandler);
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}/api/orgs`;
 
   CURRENT.UserID = "u_pa";

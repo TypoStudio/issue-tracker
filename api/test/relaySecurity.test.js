@@ -125,7 +125,7 @@ const logged = [];
 const realConsole = { log: console.log, error: console.error, warn: console.warn, info: console.info };
 
 test.before(async () => {
-  server = app.listen(0);
+  server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const level of Object.keys(realConsole)) {

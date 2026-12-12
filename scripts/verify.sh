@@ -7,7 +7,7 @@
 # The configuration is `node scripts/modules.mjs`: ARI_MODULES when set, else brand.json `modules`.
 # Cargo gets the matching `--features`; the "all modules" build uses its own target directory so the
 # two configurations do not rebuild each other. Rust compiler warnings fail the run (dev guide §7 rule 1).
-# Needs `yarn install` at the root, and `npm ci --ignore-scripts` in server/ when standalone is on.
+# Needs `yarn install` at the root, and `npm ci --ignore-scripts` in server/ and api/ when standalone is on.
 # The server/ and web/ slots are reached by folder, not by package name: whatever a product puts
 # there, server/ answers `npm test` and web/ answers `yarn test`.
 set -euo pipefail
@@ -41,8 +41,11 @@ yarn workspace @ari/agent-client type-check
 yarn workspace @ari/agent-ui test
 
 if has standalone; then
-  step "standalone module: server and web"
+  step "standalone module: server, api and web"
   (cd server && npm test)
+  # The api the standalone package runs. Its Postgres round trips (*.pg.test.js) skip unless
+  # TEST_DATABASE_URL is set.
+  (cd api && npm test)
   yarn --cwd web test
 fi
 

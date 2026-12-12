@@ -114,6 +114,9 @@ change reaches `main` with the release that follows its merge.
    in `README.md`.
 3. **Run the checks** that apply to your change:
    - `cd web && yarn build` — must pass (runs `vue-tsc --build` + `vite build`).
+   - `cd api && npm test` — must pass (`node --test`; the `*.pg.test.js` files
+     skip unless `TEST_DATABASE_URL` points at a migrated Postgres).
+   - `cd web && yarn test` — must pass (vitest).
    - `cd api && npm run dev` — starts the server; sanity-check the endpoints you
      touched, ideally via `api/postman/` collections.
 4. **Commit** with a clear, present-tense message in the style the history uses

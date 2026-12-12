@@ -68,5 +68,10 @@ jobs:
         working-directory: server
         run: npm ci --ignore-scripts
 
+      - name: Install api/ dependencies (standalone module)
+        if: matrix.modules == 'all'
+        working-directory: api
+        run: npm ci --ignore-scripts
+
       - name: Every check of this configuration
         run: bash scripts/verify.sh
