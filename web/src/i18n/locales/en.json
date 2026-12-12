@@ -3964,8 +3964,8 @@
         "default": "Follows the CLI default. Calls needing permission may be denied.",
         "plan": "Investigates and plans without making changes.",
         "acceptEdits": "Auto-approves file edits. Other calls, such as running commands, may still be denied.",
-        "auto": "The CLI decides per action. It may edit files and run commands without asking. Issue changes you can undo, like a new status or assignee, go through without asking; ones you can't undo, like comments or new issues, still ask.",
-        "dontAsk": "Never prompts. Issue changes you can undo go through, but a call that is not already allowed is denied rather than asked. Pick \"Allow everything\" to let it run anything.",
+        "auto": "The CLI decides per action. It may edit files and run commands without asking. Everyday issue work (changing fields, comments, creating issues, starting work) runs without asking; deletes, account creation, ops setup, settings and anything sent outside still ask.",
+        "dontAsk": "Never prompts. Everyday issue work (changing fields, comments, creating issues, starting work) runs without asking; deletes, account creation, ops setup, settings and anything sent outside are denied rather than asked. Pick \"Allow everything\" to let it run anything.",
         "bypassPermissions": "Skips every permission check. Use only in repositories you trust."
       },
       "asksDuringRun": "This runner asks for approval as it works, so there is nothing to set up front."
