@@ -86,6 +86,46 @@ function toolReversibility(toolName, access = []) {
   return reason ? { reversible: false, reason } : { reversible: true, reason: null };
 }
 
+// Whether an agent's call may run without a person approving it first, in the desktop app's
+// "자동 판단" conversations (the app reads this from the MCP listing, src/mcp/tools.js). This server is
+// the only place that decides it: the app trusts the level listed here and never one a caller
+// supplies.
+//
+// `low` is earned, never assumed: a write is low only when it is named below AND the reversibility
+// table above still calls it reversible AND nothing of it leaves the product. Anything else that
+// writes — irreversible, external, an account or agent created, the operations setup, a delete, a
+// setting — is `high`, and so is a name this server does not know.
+const RISK = Object.freeze({ LOW: "low", HIGH: "high" });
+
+// The writes that only change issue data the caller may already edit (each executor checks the
+// edit right), and that the product can put back: field changes through 되돌리기, a link by deleting
+// it. `highIf` lists parameter values that widen a call beyond that — update_issue_fields with
+// workloadConfirm "apply" also moves other people's issues to make room, a plan the person is meant
+// to see first — so such a call is high whatever its intent's level.
+const LOW_RISK_WRITES = {
+  update_issue_fields: { highIf: { workloadConfirm: ["apply"] } },
+  link_issues: {},
+};
+
+/**
+ * One intent's risk: `{ level, highIf? }`. Reads are low (they change nothing); a write is low only
+ * as described above; an intent this server does not know is high.
+ */
+function intentRisk(intentName) {
+  if (!intentRunner.has(intentName)) return { level: RISK.HIGH };
+  if (!intentRunner.isWriteIntent(intentName)) return { level: RISK.LOW };
+  const low = Object.prototype.hasOwnProperty.call(LOW_RISK_WRITES, intentName) ? LOW_RISK_WRITES[intentName] : null;
+  if (!low) return { level: RISK.HIGH };
+  const access = accessOf(intentRunner.getCatalog().find((c) => c.intent === intentName)?.scope || null, intentName);
+  if (access.includes(ACCESS.EXTERNAL) || !toolReversibility(intentName, access).reversible) return { level: RISK.HIGH };
+  return low.highIf ? { level: RISK.LOW, highIf: low.highIf } : { level: RISK.LOW };
+}
+
+/** Every known intent's risk, by name — what the MCP listing carries for apply_intent. */
+function intentRisks() {
+  return Object.fromEntries(intentRunner.getCatalog().map((c) => [c.intent, intentRisk(c.intent)]));
+}
+
 function accessOf(scope, toolName) {
   let base = SCOPE_ACCESS[scope] || [ACCESS.READ];
   // A scope whose name does not say "write" can still carry a write (the operations setup under
@@ -122,6 +162,7 @@ function describeTools({ grantedScopes = null } = {}) {
       ...(({ reversible, reason }) => ({ reversible, irreversibleReason: reason }))(
         toolReversibility(c.intent, access),
       ),
+      risk: intentRisk(c.intent).level,
       costClass: c.costClass || "medium",
       what: c.description?.what || null,
       consequence: CONSEQUENCE[scope] || null,
@@ -164,4 +205,4 @@ function describeScopes({ grantedScopes = null } = {}) {
   return [...byScope.values()].sort((a, b) => a.scope.localeCompare(b.scope));
 }
 
-module.exports = { ACCESS, describeTools, describeScopes, toolReversibility, SCOPE_ACCESS };
+module.exports = { ACCESS, RISK, describeTools, describeScopes, toolReversibility, intentRisk, intentRisks, SCOPE_ACCESS };

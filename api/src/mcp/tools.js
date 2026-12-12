@@ -3,6 +3,7 @@
 const { t } = require("../i18n");
 const attachmentRefs = require("../services/agentAttachmentRefs");
 const intentRunner = require("../services/intentRunner");
+const toolScope = require("../services/toolScopeService");
 const { PERMISSIONS: PLUGIN_PERMISSIONS, UPDATABLE_FIELDS: PLUGIN_UPDATE_FIELDS } = require("../services/pluginService");
 
 // Every inputSchema below stays inside the JSON Schema subset of Ari Base's tool gate (the app
@@ -1141,6 +1142,17 @@ const READ_ONLY_TOOLS = new Set([
   "find_my_overdue_issues",
 ]);
 for (const tool of TOOLS) if (READ_ONLY_TOOLS.has(tool.name)) tool.annotations = { readOnlyHint: true };
+
+// The risk of each tool's call, in `_meta.risk`, for the desktop app's "자동 판단" conversations: a
+// write listed `low` runs there without a 허용/거부 prompt, every other write still asks. Decided
+// here and in toolScopeService alone — the app believes the listing, never a caller's arguments.
+// A read-only tool is low; every other tool here is high, except that apply_intent's call takes the
+// level of the intent it names (`_meta.risk.intents`, toolScopeService.intentRisk): an intent missing
+// from that map is high. test/toolRisk.test.js holds the classification.
+for (const tool of TOOLS) {
+  const level = READ_ONLY_TOOLS.has(tool.name) ? "low" : "high";
+  tool._meta = { risk: tool.name === "apply_intent" ? { level, intents: toolScope.intentRisks() } : { level } };
+}
 
 // What an agent needs back from a plugin upload: whether a person still has to approve it, and
 // what the static checks found.
