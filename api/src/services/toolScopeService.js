@@ -91,21 +91,63 @@ function toolReversibility(toolName, access = []) {
 // the only place that decides it: the app trusts the level listed here and never one a caller
 // supplies.
 //
-// `low` is earned, never assumed: a write is low only when it is named below AND the reversibility
-// table above still calls it reversible AND nothing of it leaves the product. Anything else that
-// writes — irreversible, external, an account or agent created, the operations setup, a delete, a
-// setting — is `high`, and so is a name this server does not know.
+// `low` is routine everyday tracker work, named on purpose below: changing issue fields, linking,
+// commenting, creating issues, starting agent work. Being undoable is NOT the test — a comment or a
+// new issue is not undone by 되돌리기 and is still low. What is never low is decided first, by
+// NEVER_LOW and by anything external: deletes, accounts and contacts, agent accounts, the
+// operations setup, settings, taxonomy, statuses, permissions, password resets, anything that
+// leaves the product. Those are `high`, and so is a name this server does not know — even one
+// added to the list below by mistake.
 const RISK = Object.freeze({ LOW: "low", HIGH: "high" });
 
-// The writes that only change issue data the caller may already edit (each executor checks the
-// edit right), and that the product can put back: field changes through 되돌리기, a link by deleting
-// it. `highIf` lists parameter values that widen a call beyond that — update_issue_fields with
+// Never low, whatever else says so. Checked before the list, so a mistaken entry in
+// LOW_RISK_WRITES still comes out high. Covers both intent names and direct MCP tool names.
+const NEVER_LOW = new Set([
+  // Leaves the product (also caught by EXTERNAL_TOOLS / the webhooks scope).
+  "attach_run_result", "create_ticket",
+  // Accounts, contacts, agent accounts.
+  "create_account", "create_contact", "create_ops_agents",
+  // Operations setup.
+  "apply_ops_setup", "remove_ops_setup",
+  // Deletes.
+  "delete_issue", "delete_comment", "delete_doc", "delete_account", "delete_contact",
+  // Settings, taxonomy, statuses, permissions, credentials, plugins, docs.
+  "create_taxonomy", "create_status", "update_settings", "set_desktop_app", "set_permissions",
+  "get_password_reset_link", "reset_password",
+  "install_plugin", "update_plugin_bundle", "save_plugin_draft",
+  "create_doc", "update_doc", "add_doc_comment",
+]);
+
+// The writes that count as routine everyday tracker work (each executor checks the edit right).
+// `highIf` lists parameter values that widen a call beyond that — update_issue_fields with
 // workloadConfirm "apply" also moves other people's issues to make room, a plan the person is meant
 // to see first — so such a call is high whatever its intent's level.
 const LOW_RISK_WRITES = {
   update_issue_fields: { highIf: { workloadConfirm: ["apply"] } },
   link_issues: {},
+  add_comment: {},
+  create_issue_with_setup: {},
+  propose_breakdown: {},
+  start_issue_work: {},
+  start_issues_work: {},
 };
+
+// Direct MCP write tools (not apply_intent) that are routine issue work. Same guard applies.
+const LOW_RISK_TOOLS = new Set(["create_issue", "add_comment"]);
+
+function neverLow(name, access = []) {
+  return NEVER_LOW.has(name) || EXTERNAL_TOOLS.has(name) || access.includes(ACCESS.EXTERNAL);
+}
+
+/**
+ * Risk of a direct MCP write tool (anything that is not an intent): low only when named in
+ * LOW_RISK_TOOLS and not caught by the never-low guard.
+ */
+function toolRisk(toolName, scope = null) {
+  if (!LOW_RISK_TOOLS.has(toolName)) return { level: RISK.HIGH };
+  if (neverLow(toolName, accessOf(scope, toolName))) return { level: RISK.HIGH };
+  return { level: RISK.LOW };
+}
 
 /**
  * One intent's risk: `{ level, highIf? }`. Reads are low (they change nothing); a write is low only
@@ -113,11 +155,11 @@ const LOW_RISK_WRITES = {
  */
 function intentRisk(intentName) {
   if (!intentRunner.has(intentName)) return { level: RISK.HIGH };
+  const access = accessOf(intentRunner.getCatalog().find((c) => c.intent === intentName)?.scope || null, intentName);
+  if (neverLow(intentName, access)) return { level: RISK.HIGH };
   if (!intentRunner.isWriteIntent(intentName)) return { level: RISK.LOW };
   const low = Object.prototype.hasOwnProperty.call(LOW_RISK_WRITES, intentName) ? LOW_RISK_WRITES[intentName] : null;
   if (!low) return { level: RISK.HIGH };
-  const access = accessOf(intentRunner.getCatalog().find((c) => c.intent === intentName)?.scope || null, intentName);
-  if (access.includes(ACCESS.EXTERNAL) || !toolReversibility(intentName, access).reversible) return { level: RISK.HIGH };
   return low.highIf ? { level: RISK.LOW, highIf: low.highIf } : { level: RISK.LOW };
 }
 
@@ -205,4 +247,4 @@ function describeScopes({ grantedScopes = null } = {}) {
   return [...byScope.values()].sort((a, b) => a.scope.localeCompare(b.scope));
 }
 
-module.exports = { ACCESS, RISK, describeTools, describeScopes, toolReversibility, intentRisk, intentRisks, SCOPE_ACCESS };
+module.exports = { ACCESS, RISK, describeTools, describeScopes, toolReversibility, intentRisk, intentRisks, toolRisk, NEVER_LOW, LOW_RISK_WRITES, LOW_RISK_TOOLS, SCOPE_ACCESS };

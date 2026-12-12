@@ -1,7 +1,7 @@
 // The risk level the desktop app reads to let a write run unasked in its "자동 판단" conversations
 // (toolScopeService.intentRisk, `_meta.risk` in the MCP listing). Low is the exception that has to
-// be earned; these tests hold every intent's level, so a new intent or a changed reversibility shows
-// up here before it reaches anyone's conversation.
+// be earned (routine everyday tracker work only); these tests hold every intent's level, so a new
+// intent or a changed classification shows up here before it reaches anyone's conversation.
 
 const test = require('node:test')
 const assert = require('node:assert')
@@ -16,15 +16,15 @@ const { TOOLS } = require('../src/mcp/tools')
 const WRITE_LEVELS = {
   update_issue_fields: 'low',
   link_issues: 'low',
-  add_comment: 'high', // a comment is not undone by 되돌리기
+  add_comment: 'low', // routine everyday work, though not undone by 되돌리기
+  create_issue_with_setup: 'low',
+  propose_breakdown: 'low', // creates sub-issues
+  start_issue_work: 'low',
+  start_issues_work: 'low',
   attach_run_result: 'high', // external: a comment.added trigger can carry it out of the product
-  create_issue_with_setup: 'high', // a created issue is not undone by 되돌리기
-  propose_breakdown: 'high', // creates sub-issues
   create_ticket: 'high',
   create_account: 'high',
   create_contact: 'high',
-  start_issue_work: 'high', // starts an agent on a checkout
-  start_issues_work: 'high',
   apply_ops_setup: 'high',
   remove_ops_setup: 'high',
   create_ops_agents: 'high', // creates agent accounts
@@ -49,13 +49,26 @@ test('an intent this server does not know is high', () => {
   }
 })
 
-test('an irreversible or external write is never low', () => {
-  for (const t of toolScope.describeTools()) {
-    if (!t.changesData) continue
-    if (!t.reversible || t.sendsExternally) assert.equal(t.risk, 'high', t.tool)
+test('the never-low set and external writes are never low, even if added to the list', () => {
+  const names = [...toolScope.NEVER_LOW, 'attach_run_result']
+  for (const name of names) {
+    const had = Object.prototype.hasOwnProperty.call(toolScope.LOW_RISK_WRITES, name)
+    toolScope.LOW_RISK_WRITES[name] = {}
+    toolScope.LOW_RISK_TOOLS.add(name)
+    try {
+      assert.equal(toolScope.intentRisk(name).level, 'high', `intent ${name}`)
+      assert.equal(toolScope.toolRisk(name).level, 'high', `tool ${name}`)
+    } finally {
+      if (!had) delete toolScope.LOW_RISK_WRITES[name]
+      toolScope.LOW_RISK_TOOLS.delete(name)
+    }
   }
-  // The one external write today: whatever its scope says, it is high.
+  for (const t of toolScope.describeTools()) {
+    if (t.sendsExternally) assert.equal(t.risk, 'high', t.tool)
+  }
+  // An external access class alone is enough, with no name in the set.
   assert.equal(toolScope.intentRisk('attach_run_result').level, 'high')
+  assert.equal(toolScope.intentRisk('create_ticket').level, 'high')
 })
 
 test('moving other issues to make room is high even for a low intent', () => {
@@ -66,11 +79,19 @@ test('moving other issues to make room is high even for a low intent', () => {
 })
 
 test('the MCP listing carries each tool\'s level', () => {
+  const LOW_TOOLS = ['create_issue', 'add_comment']
   for (const tool of TOOLS) {
     const risk = tool._meta && tool._meta.risk
     assert.ok(risk, `${tool.name}: no _meta.risk`)
-    // A read-only tool is low; every other one is high — apply_intent's call takes its intent's.
-    assert.equal(risk.level, tool.annotations && tool.annotations.readOnlyHint ? 'low' : 'high', tool.name)
+    // A read-only tool is low; a write is low only if it is routine issue work — apply_intent's
+    // call takes its intent's.
+    const low = (tool.annotations && tool.annotations.readOnlyHint) || LOW_TOOLS.includes(tool.name)
+    assert.equal(risk.level, low ? 'low' : 'high', tool.name)
+  }
+  for (const name of ['get_password_reset_link', 'create_ticket', 'create_account', 'create_contact', 'create_taxonomy',
+    'create_status', 'create_doc', 'update_doc', 'add_doc_comment', 'install_plugin', 'update_plugin_bundle',
+    'save_plugin_draft', 'set_desktop_app', 'attach_file', 'hand_to_developer', 'create_suggestion']) {
+    assert.equal(TOOLS.find((t) => t.name === name)._meta.risk.level, 'high', name)
   }
   const applyIntent = TOOLS.find((t) => t.name === 'apply_intent')
   assert.deepEqual(applyIntent._meta.risk.intents, toolScope.intentRisks())
@@ -78,6 +99,7 @@ test('the MCP listing carries each tool\'s level', () => {
   // the app's "missing means high" by accident.
   assert.deepEqual(Object.keys(applyIntent._meta.risk.intents).sort(), [...applyIntent.inputSchema.properties.intent.enum].sort())
   assert.equal(applyIntent._meta.risk.intents.update_issue_fields.level, 'low')
-  assert.equal(applyIntent._meta.risk.intents.add_comment.level, 'high')
+  assert.equal(applyIntent._meta.risk.intents.add_comment.level, 'low')
+  assert.equal(applyIntent._meta.risk.intents.start_issue_work.level, 'low')
   assert.equal(applyIntent._meta.risk.intents.apply_ops_setup.level, 'high')
 })

@@ -1146,11 +1146,13 @@ for (const tool of TOOLS) if (READ_ONLY_TOOLS.has(tool.name)) tool.annotations =
 // The risk of each tool's call, in `_meta.risk`, for the desktop app's "자동 판단" conversations: a
 // write listed `low` runs there without a 허용/거부 prompt, every other write still asks. Decided
 // here and in toolScopeService alone — the app believes the listing, never a caller's arguments.
-// A read-only tool is low; every other tool here is high, except that apply_intent's call takes the
+// A read-only tool is low; a write is low only when it is routine issue work (create_issue,
+// add_comment: toolScopeService.toolRisk, behind its never-low guard); every other tool here is
+// high, except that apply_intent's call takes the
 // level of the intent it names (`_meta.risk.intents`, toolScopeService.intentRisk): an intent missing
 // from that map is high. test/toolRisk.test.js holds the classification.
 for (const tool of TOOLS) {
-  const level = READ_ONLY_TOOLS.has(tool.name) ? "low" : "high";
+  const level = READ_ONLY_TOOLS.has(tool.name) ? "low" : toolScope.toolRisk(tool.name).level;
   tool._meta = { risk: tool.name === "apply_intent" ? { level, intents: toolScope.intentRisks() } : { level } };
 }
 
