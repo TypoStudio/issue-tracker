@@ -79,7 +79,10 @@ into it:
 - Commands must reach the app in `seq` order: the app rejects a lower `seq` with
   `403 frame-seq-replay`, which the web client reads as a blocked origin. Send concurrent commands
   through `RelayClient.postCommand`'s sealing queue.
-- Release: bump with `bash app/scripts/bump-version.sh` so `app/package.json`,
+- Web/API release: raise `web/package.json`, and `api/package.json` when api changed, with
+  `npm version <v> --no-git-tag-version` in that folder so `api/package-lock.json` follows (web has no
+  lockfile of its own; it installs from the root `yarn.lock`).
+- App release: bump with `bash app/scripts/bump-version.sh` so `app/package.json`,
   `app/src-tauri/Cargo.toml`, and `app/src-tauri/tauri.conf.json` stay equal; upload
   with `app/scripts/publish-github.sh` (it does not update the org `desktopApp` setting); build
   Windows in a Parallels VM (`app/README-release.md`, "Windows (Parallels VM)"). The app's screen

@@ -40,5 +40,7 @@ __screenshots__/
 
 # OMC / yarn
 .omc
+# web is a workspace of the root package.json; its only lockfile is the root yarn.lock.
 yarn.lock
+package-lock.json
 ruvector.db

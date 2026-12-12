@@ -2,8 +2,8 @@
 // The relay files web vendors from packages/agent-client must stay byte-identical (IST-122 W1), and
 // so must the tracker's page types it vendors from protocol/tracker (IST-122 L).
 //
-// They are copied rather than imported because the web's Docker build context is `./web` alone and
-// cannot see `../packages` — the same reason the v1 app's `theme.css` was a copy. A product change does
+// They are copied rather than imported because the web's Docker images copy `web/` alone (plus the
+// workspace manifests for the install) and cannot see `../packages` — the same reason the v1 app's `theme.css` was a copy. A product change does
 // not belong in these files: put it in a web-owned module (`transportShared.ts`, `appWindow.ts`,
 // `relay/tracker/`) so this check keeps meaning "same as the package".
 //

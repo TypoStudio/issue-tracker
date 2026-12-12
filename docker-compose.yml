@@ -199,9 +199,10 @@ services:
         exec npx nodemon --legacy-watch src/server.js
 
   web:
+    # Built from the repository root: web is a Yarn workspace and installs from the root yarn.lock.
     build:
-      context: ./web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: web/Dockerfile
     container_name: it-web
     depends_on:
       - api
@@ -220,8 +221,11 @@ services:
     ports:
       - "${WEB_PORT:-5173}:5173"
     volumes:
-      - ./web:/app
-      - web-node-modules:/app/node_modules
+      - ./web:/repo/web
+      # Most packages are hoisted to /repo/node_modules in the image; web/node_modules keeps the few
+      # that are not (and the dev-server cache), shielded from the host's copy by this anonymous
+      # volume. After a dependency change: docker compose up -d --build -V web
+      - /repo/web/node_modules
     command: ["yarn", "dev", "--host", "0.0.0.0"]
 
 volumes:
@@ -229,5 +233,4 @@ volumes:
   minio-data:
   postgres-data:
   api-node-modules:
-  web-node-modules:
   jwt-secret:

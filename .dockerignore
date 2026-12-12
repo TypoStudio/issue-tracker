@@ -1,5 +1,6 @@
-# For the production images (docker/*.Dockerfile), which build from the repository root.
-# The development images build from api/ and web/ and do not read this file.
+# For the images that build from the repository root: the production images (docker/*.Dockerfile)
+# and the development web image (web/Dockerfile). The development api image builds from api/ and
+# does not read this file.
 
 .git
 **/node_modules
