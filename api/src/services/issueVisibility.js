@@ -66,8 +66,11 @@ function filterIssues(issues, viewer, confidentialProjectIds) {
 //   any member of the project's team (project.teamId)       → edit every issue in that project
 //   leader of the project's team                            → also delete every issue in that project
 //   assignee (main or secondary) or reporter               → edit + delete that issue
-// In a confidential project the assignee/reporter must also belong to the project's team, so a
-// relation alone is not enough once the project is closed to its team.
+// In a confidential project a relation alone is not enough once the project is closed to its team:
+// the assignee/reporter must also belong to the project's team. The one exception is the reporter,
+// who may still edit their own report — it is the only issue an off-team member sees there, and a
+// report its author cannot correct is of no use to the team either. Deleting it stays with the team,
+// because that also removes sub-issues the reporter cannot see.
 // Team members may take over and reschedule each other's issues (IST-95), but deleting someone
 // else's issue — which also removes its sub-issues — stays with the leader.
 // Comments, sub-issues, reactions and suggestions are deliberately not gated by this.
@@ -100,7 +103,7 @@ function canModify(issue, editor, project, action) {
     || idList(issue.assigneeId).includes(uid)
     || idList(issue.assigneeIds).includes(uid);
   if (!related) return false;
-  if (project && project.confidential) return onProjectTeam;
+  if (project && project.confidential) return onProjectTeam || (action === "edit" && issue.reporterId === uid);
   return true;
 }
 

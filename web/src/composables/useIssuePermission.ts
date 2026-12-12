@@ -5,7 +5,8 @@
 //   any member of the project's team                        → edit every issue in that project
 //   leader of the project's team                            → also delete every issue in that project
 //   assignee (main or secondary) or reporter               → edit + delete that issue
-// In a confidential project the assignee/reporter must also be on the project's team.
+// In a confidential project the assignee/reporter must also be on the project's team — except that
+// the reporter may still edit (not delete) their own report.
 // Comments, sub-issues and watching yourself stay open to everyone who can see the issue.
 
 import { useAuthStore } from '@/stores/authStore'
@@ -41,7 +42,8 @@ export function useIssuePermission() {
       || issue.assigneeId === uid
       || (Array.isArray(issue.assigneeIds) && issue.assigneeIds.includes(uid))
     if (!related) return false
-    return project.confidential ? onProjectTeam : true
+    if (!project.confidential) return true
+    return onProjectTeam || (action === 'edit' && issue.reporterId === uid)
   }
 
   const canEditIssue = (issue: IssueLike | null | undefined) => canModify(issue, 'edit')

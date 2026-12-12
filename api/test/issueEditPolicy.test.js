@@ -57,6 +57,20 @@ test("confidential project: relation counts only on the project's team", () => {
   assert.equal(canEdit(i, editor({ userId: "lead", userRole: "leader", teamId: "team_a" }), secret), true);
 });
 
+test("confidential project: an off-team reporter edits their own report but does not delete it", () => {
+  const i = { ...issue, projectId: "p2" };
+  assert.equal(canEdit(i, editor({ userId: "rep", teamId: "team_b" }), secret), true);
+  assert.equal(canEdit(i, editor({ userId: "rep" }), secret), true);
+  assert.equal(canDelete(i, editor({ userId: "rep", teamId: "team_b" }), secret), false);
+  // A confidential project with no team has no team members at all; the reporter still edits.
+  assert.equal(canEdit(i, editor({ userId: "rep" }), { ...secret, teamId: "" }), true);
+  assert.equal(canEdit(i, editor({ userId: "main" }), { ...secret, teamId: "" }), false);
+  // On the team, the reporter keeps both.
+  assert.equal(canDelete(i, editor({ userId: "rep", teamId: "team_a" }), secret), true);
+  // Someone else's report stays closed to an off-team member.
+  assert.equal(canEdit({ ...i, reporterId: "other" }, editor({ userId: "rep", teamId: "team_b" }), secret), false);
+});
+
 test("a view-only user may add or remove only themselves as a watcher", () => {
   assert.equal(isSelfWatchToggle(issue, { watcherIds: ["w1", "me"] }, "me"), true);
   assert.equal(isSelfWatchToggle({ ...issue, watcherIds: ["w1", "me"] }, { watcherIds: ["w1"] }, "me"), true);
