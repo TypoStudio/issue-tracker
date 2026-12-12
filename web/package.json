@@ -12,9 +12,10 @@
     "type-check": "vue-tsc --build",
     "icon-pack:phosphor": "node scripts/build-phosphor-pack.mjs",
     "icon-pack:lucide": "node scripts/build-lucide-pack.mjs",
-    "test": "node scripts/check-vendored-agent-client.mjs && vitest run",
-    "test:relay": "node scripts/check-vendored-agent-client.mjs && vitest run",
+    "test": "node scripts/check-vendored-agent-client.mjs && node scripts/check-vitest-include.mjs && vitest run",
+    "test:relay": "node scripts/check-vendored-agent-client.mjs && node scripts/check-vitest-include.mjs && vitest run",
     "check-vendored": "node scripts/check-vendored-agent-client.mjs",
+    "check-vitest-include": "node scripts/check-vitest-include.mjs",
     "check-uno-collisions": "node scripts/check-uno-collisions.mjs",
     "check-uno-border-sides": "node scripts/check-uno-border-sides.mjs"
   },

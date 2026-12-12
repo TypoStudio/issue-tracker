@@ -19,6 +19,8 @@ export default defineConfig({
     // RLY-2-10 adds the component side of the same feature: the dialogs mounted against a relay
     // target. Still a narrow glob -- `relay-*` only, so this does not become a component suite by
     // accident. Those files declare `happy-dom` in their own docblock; the default stays node.
+    // Every `src/**/*.test.ts` must match an entry here: `scripts/check-vitest-include.mjs` runs
+    // before `yarn test` and fails on a test file that would otherwise be silently skipped (IST-3).
     include: [
       'src/agent/relay/**/*.test.ts',
       'src/agent/transport/**/*.test.ts',
@@ -89,6 +91,10 @@ export default defineConfig({
       'src/router/__tests__/standaloneGuard.test.ts',
       // IST-105: copy buttons on code blocks in the agent dialogs. Named on its own as well.
       'src/utils/__tests__/codeCopy.test.ts',
+      // IST-3: the settings menu shared by the sidebar panel and App.vue's Settings button.
+      'src/utils/__tests__/settingsMenu.test.ts',
+      // IST-3: recognising the ops "assigned to me" trigger condition in its stored shape.
+      'src/utils/__tests__/assignedWorkFilter.test.ts',
     ],
     // Node's WebCrypto is the same API surface as the browser's. Browser-only behaviour
     // (non-extractable key persistence in IndexedDB) is checked by hand per
