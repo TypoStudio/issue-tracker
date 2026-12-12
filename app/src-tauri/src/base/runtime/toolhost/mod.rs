@@ -91,6 +91,17 @@ pub trait ToolHost: Send + Sync {
         Box::pin(async { None })
     }
 
+    /// Whether this write call is low-risk, by the host's own reckoning: it changes only what the
+    /// conversation's account could change by hand, and the product can put it back. The gate asks
+    /// this only for an attended conversation whose mode lets low-risk writes through without a
+    /// prompt ([`gate::LOW_RISK_MODES`]); everywhere else a write asks as before. `spec` is the tool
+    /// as this host listed it (its [`ToolSpec::meta`] is the listing's), `args` the validated
+    /// arguments of this call. Must change nothing, and must answer `false` whenever it cannot tell —
+    /// the default for every host.
+    fn low_risk(&self, _caller: &ToolCaller<'_>, _spec: &ToolSpec, _args: &Value) -> bool {
+        false
+    }
+
     /// Runs one tool. Reached only through the gate, which has already checked the name, the
     /// arguments, the limits and the approval, and races this with the turn's cancel and the
     /// tool's timeout.
@@ -153,7 +164,11 @@ mod fake {
         list_error: Mutex<Option<ToolError>>,
         calls: Mutex<Vec<FakeCall>>,
         lists: AtomicUsize,
+        low_risk: Mutex<Option<LowRisk>>,
     }
+
+    /// A test's answer to [`ToolHost::low_risk`]: from the tool's name and the call's arguments.
+    type LowRisk = Box<dyn Fn(&str, &Value) -> bool + Send + Sync>;
 
     impl FakeToolHost {
         pub fn new(tools: Vec<ToolSpec>) -> Arc<FakeToolHost> {
@@ -185,6 +200,11 @@ mod fake {
             self.calls.lock().expect("calls").clone()
         }
 
+        /// What [`ToolHost::low_risk`] answers from now on (`false` for every call until set).
+        pub fn set_low_risk(&self, judge: impl Fn(&str, &Value) -> bool + Send + Sync + 'static) {
+            *self.low_risk.lock().expect("low risk") = Some(Box::new(judge));
+        }
+
         /// How many times `list` was asked.
         pub fn lists(&self) -> usize {
             self.lists.load(Ordering::SeqCst)
@@ -200,6 +220,10 @@ mod fake {
                     None => Ok(self.tools.lock().expect("tools").clone()),
                 }
             })
+        }
+
+        fn low_risk(&self, _caller: &ToolCaller<'_>, spec: &ToolSpec, args: &Value) -> bool {
+            self.low_risk.lock().expect("low risk").as_ref().is_some_and(|judge| judge(spec.name.as_str(), args))
         }
 
         fn call<'a>(

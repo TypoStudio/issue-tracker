@@ -161,6 +161,20 @@ fn only_an_explicit_boolean_read_only_hint_allows_reads() {
     assert!(!project_tool(&entry).unwrap().write);
 }
 
+/// A listing's `_meta` object reaches the admitted tool as it came, for its host; anything that is
+/// not an object, or is too large, is dropped.
+#[test]
+fn a_listings_meta_object_is_kept_for_the_host() {
+    let mut entry = tool();
+    assert_eq!(project_tool(&entry).unwrap().admit().unwrap().meta, Value::Null);
+    entry["_meta"] = json!({"risk": {"level": "low"}});
+    assert_eq!(project_tool(&entry).unwrap().admit().unwrap().meta, json!({"risk": {"level": "low"}}));
+    for meta in [json!("low"), json!([1]), json!({"pad": "x".repeat(17 * 1024)})] {
+        entry["_meta"] = meta;
+        assert_eq!(project_tool(&entry).unwrap().admit().unwrap().meta, Value::Null);
+    }
+}
+
 #[test]
 fn invalid_names_and_schemas_are_not_projected_and_descriptions_are_bounded() {
     for name in [

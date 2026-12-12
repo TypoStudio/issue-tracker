@@ -16,6 +16,8 @@ pub(crate) struct ListedTool {
     pub write: bool,
     /// App-owned; never read from a server's list.
     pub timeout: Duration,
+    /// The entry's `_meta`, as it came (`Null` without one); bounded by [`ToolSpec::with_meta`].
+    pub meta: Value,
 }
 
 impl ListedTool {
@@ -23,7 +25,7 @@ impl ListedTool {
     pub(crate) fn admit(&self) -> Result<ToolSpec, ListRefusal> {
         let mut spec = ToolSpec::admit(self.name.as_str(), &self.description, &self.input_schema, self.write)?;
         spec.timeout = self.timeout;
-        Ok(spec)
+        Ok(spec.with_meta(self.meta.clone()))
     }
 }
 
@@ -52,5 +54,6 @@ pub(super) fn project_tool(entry: &Value) -> Option<ListedTool> {
         input_schema: Value::Object(schema.clone()),
         write: entry["annotations"]["readOnlyHint"] != true,
         timeout: Duration::from_secs(60),
+        meta: entry.get("_meta").cloned().unwrap_or(Value::Null),
     })
 }

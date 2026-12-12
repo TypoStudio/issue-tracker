@@ -42,6 +42,11 @@ pub struct ToolSpec {
     pub write: bool,
     /// App-owned; never read from a server's list.
     pub timeout: Duration,
+    /// What the host's listing said about the tool beyond the above — an MCP listing's `_meta`
+    /// object — kept as it came, for the host's own use ([`ToolHost::low_risk`](super::ToolHost::low_risk)).
+    /// The base never reads it and never sends it to a model. `Null` when there was none, when it was
+    /// not an object, or when it was larger than [`limits::SCHEMA_BYTES`].
+    pub meta: Value,
 }
 
 /// Why a listed tool is not offered. Logged once by the gate; the model never sees it.
@@ -76,7 +81,15 @@ impl ToolSpec {
             input_schema: schema,
             write,
             timeout: limits::TOOL_TIMEOUT,
+            meta: Value::Null,
         })
+    }
+
+    /// The listing's own description of the tool ([`ToolSpec::meta`]): kept when it is an object of
+    /// at most [`limits::SCHEMA_BYTES`], else `Null`.
+    pub fn with_meta(mut self, meta: Value) -> ToolSpec {
+        self.meta = if meta.is_object() && meta.to_string().len() <= limits::SCHEMA_BYTES { meta } else { Value::Null };
+        self
     }
 
     /// A whole list: each entry admitted or refused, and nothing after the 64th offered tool. A

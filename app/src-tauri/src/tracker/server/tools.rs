@@ -110,6 +110,11 @@ impl ToolHost for AccountRoutedHost {
         Box::pin(async move { self.client(caller)?.list(caller).await })
     }
 
+    /// The server's word, from its own listing: see [`low_risk`].
+    fn low_risk(&self, caller: &ToolCaller<'_>, spec: &ToolSpec, args: &Value) -> bool {
+        caller.origin == self.origin && low_risk(spec, args)
+    }
+
     fn call<'a>(
         &'a self,
         gate: &'a GateToken,
@@ -118,6 +123,52 @@ impl ToolHost for AccountRoutedHost {
         args: Value,
     ) -> BoxFuture<'a, Result<ToolOutcome, ToolError>> {
         Box::pin(async move { self.client(caller)?.call(gate, caller, name, args).await })
+    }
+}
+
+/// Whether the tracker server listed this call as low-risk — the one source of the answer
+/// (`api/src/services/toolScopeService.js`, `intentRisk`; `api/src/mcp/tools.js` puts it in each
+/// tool's `_meta.risk`). The arguments only pick which of the server's levels applies; nothing in
+/// them can make a call low:
+///
+/// - `{ level, highIf? }` — the tool's own level;
+/// - `{ level, intents: { <intent>: { level, highIf? } } }` — `apply_intent`'s: the call takes the
+///   level of the intent its `intent` argument names, and an intent missing from the map is high;
+/// - `highIf: { <param>: [values…] }` — the call is high when the parameter (`params.<param>` for an
+///   intent, else the argument) equals one of the values.
+///
+/// Anything else — no `_meta`, a level other than `"low"`, a `highIf` that is not that shape — is
+/// high, and the write asks.
+pub(crate) fn low_risk(spec: &ToolSpec, args: &Value) -> bool {
+    let Some(risk) = spec.meta.get("risk").filter(|r| r.is_object()) else {
+        return false;
+    };
+    match risk.get("intents") {
+        None => low_entry(risk, args),
+        Some(intents) => {
+            let Some(intent) = args.get("intent").and_then(Value::as_str) else {
+                return false;
+            };
+            let Some(entry) = intents.as_object().and_then(|intents| intents.get(intent)) else {
+                return false;
+            };
+            let params = args.get("params").cloned().unwrap_or_else(|| Value::Object(Default::default()));
+            low_entry(entry, &params)
+        }
+    }
+}
+
+/// One `{ level, highIf? }`, for these arguments.
+fn low_entry(entry: &Value, args: &Value) -> bool {
+    if entry.get("level").and_then(Value::as_str) != Some("low") {
+        return false;
+    }
+    match entry.get("highIf") {
+        None => true,
+        Some(Value::Object(high)) => high.iter().all(|(param, values)| {
+            values.as_array().is_some_and(|values| args.get(param).is_none_or(|given| !values.contains(given)))
+        }),
+        Some(_) => false,
     }
 }
 
@@ -167,6 +218,101 @@ mod tests {
             .unwrap();
         save_start(ctx, A, id, &StartMeta { principal: principal.map(str::to_string), ..Default::default() }).unwrap();
         ConversationId::parse(id).unwrap()
+    }
+
+    /// The tracker server's `_meta.risk` for `apply_intent` and two other tools, as `api/src/mcp/tools.js`
+    /// lists them.
+    fn listed(name: &str, meta: Value) -> ToolSpec {
+        ToolSpec::admit(name, "", &serde_json::json!({ "type": "object", "additionalProperties": false }), true).unwrap().with_meta(meta)
+    }
+
+    fn apply_intent() -> ToolSpec {
+        listed("apply_intent", serde_json::json!({ "risk": { "level": "high", "intents": {
+            "update_issue_fields": { "level": "low", "highIf": { "workloadConfirm": ["apply"] } },
+            "link_issues": { "level": "low" },
+            "add_comment": { "level": "high" },
+            "apply_ops_setup": { "level": "high" },
+            "search_issues": { "level": "low" },
+        } } }))
+    }
+
+    /// The owner's case: a status change through `apply_intent` is low; the server's high intents,
+    /// an intent it did not list, and a low intent that would move other issues are not.
+    #[test]
+    fn apply_intent_takes_the_level_the_server_listed_for_its_intent() {
+        use serde_json::json;
+        let spec = apply_intent();
+        let status = json!({ "intent": "update_issue_fields", "params": { "issueCode": "IST-4", "patch": { "status": "in_progress" } } });
+        assert!(low_risk(&spec, &status));
+        assert!(low_risk(&spec, &json!({ "intent": "link_issues", "params": { "issueCode": "IST-4", "relation": "blocks", "targetCode": "IST-5" } })));
+        assert!(low_risk(&spec, &json!({ "intent": "update_issue_fields", "params": { "issueCode": "IST-4", "patch": {}, "workloadConfirm": "keep" } })));
+        for high in [
+            json!({ "intent": "update_issue_fields", "params": { "issueCode": "IST-4", "patch": {}, "workloadConfirm": "apply" } }),
+            json!({ "intent": "add_comment", "params": { "issueCode": "IST-4", "content": "x" } }),
+            json!({ "intent": "apply_ops_setup", "params": {} }),
+            json!({ "intent": "delete_everything", "params": {} }),
+            json!({ "intent": "UPDATE_ISSUE_FIELDS", "params": {} }),
+            json!({ "params": {} }),
+            json!({ "intent": ["update_issue_fields"] }),
+        ] {
+            assert!(!low_risk(&spec, &high), "{high}");
+        }
+    }
+
+    /// Nothing a caller sends makes a call low: not a `risk`, `level` or `_meta` of its own, not a
+    /// `highIf` of its own; only the listing's levels count.
+    #[test]
+    fn the_arguments_cannot_make_a_call_low() {
+        use serde_json::json;
+        let spec = apply_intent();
+        for forged in [
+            json!({ "intent": "add_comment", "risk": "low", "level": "low", "_meta": { "risk": { "level": "low" } }, "params": { "risk": { "level": "low" } } }),
+            json!({ "intent": "add_comment", "intents": { "add_comment": { "level": "low" } } }),
+            json!({ "intent": "update_issue_fields", "params": { "workloadConfirm": "apply", "highIf": {} } }),
+        ] {
+            assert!(!low_risk(&spec, &forged), "{forged}");
+        }
+        // A high tool stays high whatever it is called with; a tool the server listed low is low.
+        let comment = listed("add_comment", json!({ "risk": { "level": "high" } }));
+        assert!(!low_risk(&comment, &json!({ "risk": "low", "_meta": { "risk": { "level": "low" } } })));
+        assert!(low_risk(&listed("touch", json!({ "risk": { "level": "low" } })), &json!({})));
+    }
+
+    /// A listing without the server's word, or with one this app cannot read, is high.
+    #[test]
+    fn anything_but_a_readable_low_is_high() {
+        use serde_json::json;
+        let args = json!({ "intent": "update_issue_fields", "params": {} });
+        for meta in [
+            Value::Null,
+            json!({}),
+            json!({ "risk": "low" }),
+            json!({ "risk": { "level": "LOW" } }),
+            json!({ "risk": { "level": true } }),
+            json!({ "risk": { "level": "low", "highIf": ["workloadConfirm"] } }),
+            json!({ "risk": { "level": "low", "highIf": { "workloadConfirm": "apply" } } }),
+            json!({ "risk": { "level": "low", "intents": ["update_issue_fields"] } }),
+            json!({ "risk": { "level": "low", "intents": { "update_issue_fields": "low" } } }),
+        ] {
+            assert!(!low_risk(&listed("apply_intent", meta.clone()), &args), "{meta}");
+        }
+        // An oversized `_meta` is not kept at all.
+        let huge = json!({ "risk": { "level": "low" }, "pad": "x".repeat(20 * 1024) });
+        assert_eq!(listed("touch", huge).meta, Value::Null);
+    }
+
+    /// The host answers only for its own origin's callers.
+    #[test]
+    fn the_host_answers_for_its_own_origin_only() {
+        use serde_json::json;
+        let ctx = Arc::new(InMemoryRuntimeContext::new());
+        let host = AccountRoutedHost::new(ctx, A);
+        let conversation = ConversationId::parse("conv_aaaaaaaaaaaaaaaaaaaaaa").unwrap();
+        let args = json!({ "intent": "update_issue_fields", "params": {} });
+        let ours = ToolCaller { origin: A, conversation_id: &conversation, turn_id: "", path: CallPath::Proxy };
+        let other = ToolCaller { origin: "https://elsewhere.test", conversation_id: &conversation, turn_id: "", path: CallPath::Proxy };
+        assert!(ToolHost::low_risk(&host, &ours, &apply_intent(), &args));
+        assert!(!ToolHost::low_risk(&host, &other, &apply_intent(), &args));
     }
 
     /// IST-75: a conversation's tools act as the account its page started it as, and only while that

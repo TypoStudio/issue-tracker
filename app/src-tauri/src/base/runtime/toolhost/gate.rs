@@ -12,8 +12,10 @@
 //!    asked about a call that could not run;
 //! 6. approval of a write tool: an ordinary prompt through [`PermissionTable::raise`] as
 //!    [`Gate::Elevated`], so who may approve is `PermissionTable::decide`'s answer and nobody
-//!    else's (review §4.1: no second gate). Skipped only when the conversation's mode is exactly
-//!    `bypassPermissions` **and** this computer granted [`Elevation::Bypass`] (owner question Q2).
+//!    else's (review §4.1: no second gate). Skipped when the conversation's mode is exactly
+//!    `bypassPermissions` **and** this computer granted [`Elevation::Bypass`] (owner question Q2);
+//!    and, for a write its host calls low-risk ([`ToolHost::low_risk`]), when an attended
+//!    conversation's mode is one of [`LOW_RISK_MODES`] with the elevation that mode needs.
 //!    For [`EXTERNAL_ORIGIN`] — agents on this computer the app did not launch, which have no
 //!    conversation and no permission box — the question is this computer's confirmation window
 //!    instead (`approve_here`), never skipped;
@@ -68,6 +70,14 @@ const RATE_WINDOW: Duration = Duration::from_secs(60);
 /// native bypass grant. Not `permissions::mode_needs(..) == Bypass`, which also answers for
 /// `dontAsk`, `manual` and any unknown name.
 pub(crate) const BYPASS_MODE: &str = "bypassPermissions";
+/// The modes under which a write its host calls low-risk ([`ToolHost::low_risk`]) runs without a
+/// prompt in an attended conversation — every other write still asks. `auto` ("자동 판단") is the
+/// mode that leaves each step to judgement, and a write the product can put back is the step it is
+/// for; `dontAsk` ("묻지 않음") is not to ask at all, and a low-risk write is the kind it would allow.
+/// Not `acceptEdits`: it lets file edits through, and a tool host's write is not one. Not `default`,
+/// `plan` or any other name. Either mode is set only with [`Elevation::Bypass`]
+/// (`permissions::mode_needs`), and the gate checks that grant again at every call.
+pub(crate) const LOW_RISK_MODES: [&str; 2] = ["auto", "dontAsk"];
 /// A prompt's summary: each argument's value clipped to this many characters…
 const SUMMARY_VALUE_CHARS: usize = 500;
 /// …and all of them together to this many.
@@ -216,7 +226,7 @@ impl ToolGate {
         // prompt can wait minutes, during which the standalone may have stopped or moved. An
         // external agent's write is asked in the confirmation window, always.
         let external = caller.origin == EXTERNAL_ORIGIN;
-        if spec.write && (external || !self.runs_unasked(caller).await) {
+        if spec.write && (external || !self.runs_unasked(&host, caller, &spec, &args).await) {
             let approved = if external {
                 self.approve_here(&host, caller, &spec, &args, cancel).await
             } else {
@@ -337,16 +347,25 @@ impl ToolGate {
             .ok_or_else(|| tools.iter().map(|t| t.name.as_str().to_string()).collect())
     }
 
-    /// Whether this conversation runs writes without asking: its mode is exactly
-    /// `bypassPermissions` and this computer granted bypass for it (in its current folder).
-    async fn runs_unasked(&self, caller: &ToolCaller<'_>) -> bool {
+    /// Whether this write runs without asking: the conversation's mode is exactly
+    /// `bypassPermissions` and this computer granted bypass for it (in its current folder); or the
+    /// conversation's mode is one of [`LOW_RISK_MODES`] with the elevation that mode needs, and the
+    /// host calls this call low-risk.
+    async fn runs_unasked(&self, host: &Arc<dyn ToolHost>, caller: &ToolCaller<'_>, spec: &ToolSpec, args: &Value) -> bool {
         let conversation = caller.conversation_id.to_string();
         let mode = crate::runtime::conversations::load_start(self.ctx.as_ref(), caller.origin, &conversation)
             .map(|start| start.mode)
             .unwrap_or_default();
-        mode == BYPASS_MODE
-            && permissions::elevation_of(self.ctx.as_ref(), &self.elevations, caller.origin, &conversation, None, None).await
-                >= Elevation::Bypass
+        let needs = if mode == BYPASS_MODE {
+            Elevation::Bypass
+        } else if LOW_RISK_MODES.contains(&mode.as_str())
+            && host.low_risk(caller, spec, args)
+        {
+            permissions::mode_needs(&mode).max(Elevation::Bypass)
+        } else {
+            return false;
+        };
+        permissions::elevation_of(self.ctx.as_ref(), &self.elevations, caller.origin, &conversation, None, None).await >= needs
     }
 
     /// Step 6–7: raises the prompt and waits for its answer; `Ok` only for a yes given while the
@@ -977,6 +996,86 @@ mod tests {
                 assert_eq!(f.host.calls().len(), 1);
             }
         }
+    }
+
+    /// A grant of `elevation` for `mode` in the fixture's conversation, as the native question gives.
+    fn grant(f: &Fixture, mode: &str, elevation: Elevation) {
+        let generation = f.elevations.generation(SERVER, CONV);
+        let grant = permissions::GrantKey::new(SERVER, "r", "기본 작업 폴더", mode);
+        assert!(f.elevations.grant(&grant, CONV, elevation, generation));
+    }
+
+    /// Whether a call of `add_item` with `title` raised a prompt (and was left waiting) or ran.
+    async fn asks(f: &Fixture, title: &'static str) -> bool {
+        let before = f.host.calls().len();
+        let call = f.call(SERVER, "add_item", json!({ "title": title }), Cancel::new());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let asked = !f.pending(SERVER).is_empty();
+        if asked {
+            assert_eq!(f.host.calls().len(), before, "nothing ran while asked");
+            call.abort();
+            for _ in 0..100 {
+                if f.pending(SERVER).is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        } else {
+            let outcome = call.await.unwrap();
+            assert!(outcome.ok, "{}", outcome.text);
+            assert_eq!(f.host.calls().len(), before + 1);
+        }
+        asked
+    }
+
+    /// `auto` and `dontAsk`, attended and with the grant their mode needs: a write the host calls
+    /// low-risk runs without a prompt, and one it does not still asks — the host judges each call
+    /// from its arguments, the gate only asks it.
+    #[tokio::test]
+    async fn auto_mode_runs_a_low_risk_write_unasked_and_asks_for_the_rest() {
+        for mode in LOW_RISK_MODES {
+            let f = fixture(SERVER, mode);
+            grant(&f, mode, Elevation::Bypass);
+            f.host.set_low_risk(|name, args| name == "add_item" && args["title"] == "status");
+            assert!(!asks(&f, "status").await, "{mode}: a low-risk write runs unasked");
+            assert!(asks(&f, "delete everything").await, "{mode}: another write still asks");
+            assert!(f.call_now(SERVER, "list_items", json!({})).await.ok, "a read asks nobody, as before");
+        }
+    }
+
+    /// Every other mode asks for a low-risk write as for any other; `auto` without this computer's
+    /// grant for it asks too; a host that says nothing (the default) is never low-risk.
+    #[tokio::test]
+    async fn other_modes_and_a_missing_grant_still_ask_for_a_low_risk_write() {
+        for (mode, granted) in [
+            ("default", None),
+            ("", None),
+            ("plan", None),
+            ("acceptEdits", Some(Elevation::Approve)),
+            ("acceptEdits", Some(Elevation::Bypass)),
+            ("Auto", Some(Elevation::Bypass)),
+            ("auto", None),
+            ("auto", Some(Elevation::Approve)),
+        ] {
+            let f = fixture(SERVER, mode);
+            if let Some(elevation) = granted {
+                grant(&f, mode, elevation);
+            }
+            f.host.set_low_risk(|_, _| true);
+            assert!(asks(&f, "status").await, "{mode:?} granted={granted:?}");
+        }
+        let f = fixture(SERVER, "auto");
+        grant(&f, "auto", Elevation::Bypass);
+        assert!(asks(&f, "status").await, "no host answer: asked");
+    }
+
+    /// Bypass is unchanged: with its grant every write runs unasked, whatever the host says of it.
+    #[tokio::test]
+    async fn low_risk_does_not_change_bypass() {
+        let f = fixture(SERVER, BYPASS_MODE);
+        grant(&f, BYPASS_MODE, Elevation::Bypass);
+        f.host.set_low_risk(|_, _| false);
+        assert!(!asks(&f, "delete everything").await, "bypass runs any write unasked");
     }
 
     /// Rule 2. A name outside the list is refused here, with the names that exist.
