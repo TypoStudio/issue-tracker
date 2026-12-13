@@ -277,6 +277,7 @@
                 <button type="button" class="btn btn-ghost btn-sm shrink-0" @click="copyIssuedToken">{{ issuedCopyDone ? t('views.userManage.inviteCopied') : t('views.userManage.inviteCopy') }}</button>
                 <button type="button" class="btn btn-ghost btn-sm shrink-0" @click="issuedToken = ''">{{ t('common.close') }}</button>
               </div>
+              <AgentConnectGuide v-if="issuedToken" variant="token" />
 
               <div v-if="tokensLoading" class="ui-empty">{{ t('common.loading') }}</div>
               <div v-else-if="!agentTokens.length" class="ui-empty">{{ t('views.userManage.agent.tokenEmpty') }}</div>
@@ -494,6 +495,7 @@
             <code class="flex-1 min-w-0 font-mono text-sm text-neutral-900 break-all select-all">{{ createdAgent.token }}</code>
             <button type="button" class="btn btn-ghost btn-sm shrink-0" @click="copyCreatedAgentToken">{{ createdCopyDone ? t('views.userManage.inviteCopied') : t('views.userManage.inviteCopy') }}</button>
           </div>
+          <AgentConnectGuide variant="token" />
         </template>
 
         <form v-else id="um-add-agent" @submit.prevent="createAgent">
@@ -596,6 +598,7 @@
 
 <script setup lang="ts">
 import { isStandalone } from '@/utils/standalone'
+import AgentConnectGuide from '@/components/AgentConnectGuide.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useToggleModalDismiss } from '@/composables/useModalDismiss'
 import { useI18n } from 'vue-i18n'

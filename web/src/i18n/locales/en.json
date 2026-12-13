@@ -4443,5 +4443,26 @@
       "mine": "Your usage: {n} tokens",
       "notConfigured": "No AI model configured. Check ANTHROPIC_API_KEY in api/.env."
     }
+  },
+  "agentConnect": {
+    "title": "How to connect",
+    "copy": "Copy",
+    "copied": "Copied",
+    "mcpUrl": "MCP URL",
+    "claudeCommand": "Claude Code command",
+    "promptLabel": "Prompt to give the agent",
+    "prompt": "Connect to the issue tracker at {origin} over MCP.\nThe endpoint is {mcpUrl}, and use the value of the environment variable IT_TOKEN as the Bearer token.\nConnection details are at {manifestUrl}.\nOnce connected, read {guideUrl} with the same token and work by its rules.",
+    "tokenHelp": "Put the token in the IT_TOKEN environment variable. The command and prompt above deliberately do not contain it.",
+    "oauth": {
+      "title": "Connect with OAuth",
+      "intro": "Most MCP connectors only need the MCP URL and discover the rest on their own.",
+      "authorize": "Authorization URL",
+      "token": "Token URL",
+      "register": "Client registration URL",
+      "metadata": "Metadata URL",
+      "spec": "Authorization code + PKCE (S256), no client secret, scopes {scopes}",
+      "cli": "Device-flow CLI command",
+      "person": "An OAuth or device-flow connection is issued to the person who signs in and approves it. Agent accounts have no password and cannot sign in, so to work under an agent account's name, use the token issued for that agent in User management."
+    }
   }
 }

@@ -4443,5 +4443,26 @@
       "mine": "내 사용량 {n} 토큰",
       "notConfigured": "AI 모델이 설정되지 않았습니다. api/.env 의 ANTHROPIC_API_KEY 를 확인하세요."
     }
+  },
+  "agentConnect": {
+    "title": "연결 방법",
+    "copy": "복사",
+    "copied": "복사됨",
+    "mcpUrl": "MCP 주소",
+    "claudeCommand": "Claude Code 명령",
+    "promptLabel": "에이전트에게 줄 프롬프트",
+    "prompt": "이슈트래커 {origin} 에 MCP로 연결해.\n엔드포인트는 {mcpUrl} 이고, 환경변수 IT_TOKEN 의 값을 Bearer 토큰으로 써.\n연결 정보는 {manifestUrl} 에 있어.\n연결되면 {guideUrl} 를 같은 토큰으로 읽고 그 규칙대로 일해.",
+    "tokenHelp": "토큰은 환경변수 IT_TOKEN 에 넣어 두세요. 위 명령과 프롬프트에는 토큰이 들어 있지 않습니다.",
+    "oauth": {
+      "title": "OAuth 로 연결",
+      "intro": "대부분의 MCP 커넥터는 MCP 주소만 입력하면 나머지 정보를 스스로 찾아 연결합니다.",
+      "authorize": "인가 주소",
+      "token": "토큰 주소",
+      "register": "클라이언트 등록 주소",
+      "metadata": "메타데이터 주소",
+      "spec": "인가 코드 + PKCE(S256), 클라이언트 시크릿 없음, 스코프 {scopes}",
+      "cli": "기기 승인 CLI 명령",
+      "person": "OAuth 와 기기 승인으로 연결하면 로그인해서 승인한 사람 본인 계정으로 연결됩니다. 에이전트 계정은 비밀번호가 없어 로그인할 수 없으므로, 에이전트 계정 이름으로 일하게 하려면 사용자 관리에서 발급한 그 에이전트의 토큰을 쓰세요."
+    }
   }
 }

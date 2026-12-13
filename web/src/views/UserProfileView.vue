@@ -32,6 +32,8 @@ import { isTauri } from '@/utils/tauri'
 import { readToken } from '@/utils/windowSession'
 import { openLinksInternally, setOpenLinksInternally } from '@/utils/linkOpen'
 import { useCollapsibleSections } from '@/composables/useCollapsibleSections'
+import { buildAgentConnect, resolveApiBase } from '@/utils/agentConnect'
+import AgentConnectGuide from '@/components/AgentConnectGuide.vue'
 
 // Sections fold away so a long settings page stays scannable (styles: main.scss).
 const { isSecCollapsed, toggleSec } = useCollapsibleSections('user-profile-collapsed')
@@ -528,10 +530,8 @@ const apiDocsUrl = computed(() => {
   const token = readToken() || ''
   return token ? `${base}/docs?token=${encodeURIComponent(token)}` : `${base}/docs`
 })
-const mcpUrl = computed(() => {
-  const base = String((import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '')
-  return `${base}/mcp`
-})
+const mcpUrl = computed(() => buildAgentConnect(resolveApiBase(), window.location.origin).mcpUrl)
+const showConnectGuide = ref(false)
 const mcpCopyDone = ref(false)
 async function copyMcpUrl() {
   try {
@@ -642,6 +642,7 @@ const createToken = async () => {
     body.expiresAt = exp // null means no expiry
     const res = await post<{ token: string; info: ApiTokenInfo }>('/auth/me/tokens', body)
     tokenCreated.value = res
+    showConnectGuide.value = true
     tokenNewName.value = ''
     tokenExpireMode.value = 'never'
     tokenCustomDate.value = ''
@@ -1458,6 +1459,10 @@ function auditDiffEntries(act: ActivityEntry): Array<{ field: string; old: strin
               <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="12" height="12" v-html="actionIcon('copy')"></svg>
               {{ mcpCopyDone ? t('views.userProfile.token.mcpCopied') : t('views.userProfile.token.mcpCopy') }}
             </button>
+            <button type="button" class="up-token-docs-link up-token-guide-btn" :aria-expanded="showConnectGuide" @click="showConnectGuide = !showConnectGuide">
+              <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="12" height="12" v-html="actionIcon('info')"></svg>
+              {{ t('agentConnect.title') }}
+            </button>
             <a :href="apiDocsUrl" target="_blank" rel="noopener" class="up-token-docs-link">
               <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="12" height="12" v-html="actionIcon('file-text')"></svg>
               API Docs
@@ -1473,6 +1478,10 @@ function auditDiffEntries(act: ActivityEntry): Array<{ field: string; old: strin
               <button class="btn btn-text" @click="dismissCreatedToken">{{ t('views.userProfile.token.dismiss') }}</button>
             </div>
           </div>
+
+          <!-- How to connect with a token or over OAuth. Sits below a new token so the token stays
+               the first thing seen, and opens by itself when one is created. -->
+          <AgentConnectGuide v-if="showConnectGuide" variant="full" hide-title class="up-token-guide" />
 
           <form class="up-token-form" @submit.prevent="createToken">
             <input v-model="tokenNewName" class="up-pw-field" :placeholder="t('views.userProfile.token.namePlaceholder')" />
@@ -2470,16 +2479,26 @@ textarea.up-pw-field { height: auto; padding: 8px 12px; }
     text-decoration: underline;
   }
 }
-.up-token-mcp-btn {
-  margin-left: auto;
+/* Buttons that read as the same small links as "API Docs". The family and weight are inherited one
+   by one: the `font` shorthand would also reset the size back to the card title's. */
+.up-token-mcp-btn,
+.up-token-guide-btn {
   background: transparent;
   border: 0;
   padding: 0;
   cursor: pointer;
-  font: inherit;
+  font-family: inherit;
+  font-weight: inherit;
 }
-.up-token-mcp-btn + .up-token-docs-link {
+.up-token-mcp-btn {
+  margin-left: auto;
+}
+.up-token-mcp-btn + .up-token-docs-link,
+.up-token-guide-btn + .up-token-docs-link {
   margin-left: 12px;
+}
+.up-token-guide {
+  margin-bottom: 12px;
 }
 .up-stat-label {
   font-size: var(--text-xs);

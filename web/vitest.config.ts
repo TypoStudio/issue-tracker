@@ -51,6 +51,8 @@ export default defineConfig({
       'src/utils/__tests__/agentBoard.test.ts',
       // IST-115-2: the next-step instruction per lane.
       'src/utils/__tests__/agentNextStep.test.ts',
+      // Agent connect guide: the addresses and commands shown beside a freshly issued token.
+      'src/utils/__tests__/agentConnect.test.ts',
       // IST-115-4: 이슈관리's status change as a shared component.
       'src/components/__tests__/issueStatusMenu.test.ts',
       // Quick chat slash commands: the pure parser. Named on its own as well.
