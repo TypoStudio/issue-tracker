@@ -58,6 +58,8 @@ The screens show sample data.
 
 ### Docker (recommended)
 
+This builds the development stack from source. To run the published images instead, with no clone and no build, go to [Production](#production-docker-coolify-or-railway).
+
 ```bash
 git clone https://github.com/TypoStudio/issue-tracker.git
 cd issue-tracker
@@ -99,14 +101,26 @@ cd web && yarn && yarn dev                                     # http://localhos
 
 ### Production: Docker, Coolify or Railway
 
-The stack above is for development. For a real deployment, three containers (web, api, PostgreSQL) run on one address, with uploaded files on a volume:
+The stack above is for development. For a real deployment, three containers (web, api, PostgreSQL) run on one address, with uploaded files on a volume. The web and api images are published on ghcr.io and can be pulled without signing in:
+
+| Image | What it is |
+|---|---|
+| [`ghcr.io/typostudio/issue-tracker-web`](https://github.com/TypoStudio/issue-tracker/pkgs/container/issue-tracker-web) | The built web app behind Caddy |
+| [`ghcr.io/typostudio/issue-tracker-api`](https://github.com/TypoStudio/issue-tracker/pkgs/container/issue-tracker-api) | The API server |
+
+Both are built for `linux/amd64` and `linux/arm64`. The tag is `latest`, or a release date such as `2026.12.11` that both images carry.
+
+A server needs two files and no clone of the repository:
 
 ```bash
-cp docker/env.example .env.prod      # set APP_URL, POSTGRES_PASSWORD, JWT_SECRET
+mkdir issue-tracker && cd issue-tracker
+curl -fsSLO https://raw.githubusercontent.com/TypoStudio/issue-tracker/main/docker-compose.prod.yml
+curl -fsSL -o .env.prod https://raw.githubusercontent.com/TypoStudio/issue-tracker/main/docker/env.example
+# set APP_URL, POSTGRES_PASSWORD and JWT_SECRET in .env.prod, then:
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
 ```
 
-The two images are pulled from ghcr.io, so a server needs only `docker-compose.prod.yml` and `docker/env.example`. To build them from the repository instead, add `-f docker-compose.build.yml` and `--build`. Coolify uses `docker-compose.coolify.yml` (published images) or `docker-compose.coolify.build.yml` (built from a fork), and Railway can run the same two images. Steps, settings and backups are in [docs/public/deploy-docker.md](docs/public/deploy-docker.md).
+The stack listens on port 80, and the first account to sign up becomes the master user. In a clone of the repository, `cp docker/env.example .env.prod` replaces the two downloads. To build the images from the repository instead, add `-f docker-compose.build.yml` and `--build`. Coolify uses `docker-compose.coolify.yml` (published images) or `docker-compose.coolify.build.yml` (built from a fork), and Railway can run the same two images. Steps, settings and backups are in [docs/public/deploy-docker.md](docs/public/deploy-docker.md).
 
 ### AWS Lambda (optional)
 

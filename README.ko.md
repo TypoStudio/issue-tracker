@@ -43,6 +43,8 @@
 
 ### Docker (권장)
 
+아래는 소스에서 빌드하는 개발용 스택입니다. 저장소를 받거나 빌드하지 않고 공개 이미지로 바로 띄우려면 [운영 배포](#운영-배포-docker-coolify-railway)를 보세요.
+
 ```bash
 git clone https://github.com/TypoStudio/issue-tracker.git
 cd issue-tracker
@@ -84,14 +86,26 @@ cd web && yarn && yarn dev                                     # http://localhos
 
 ### 운영 배포: Docker, Coolify, Railway
 
-위 스택은 개발용입니다. 실제 운영에는 컨테이너 세 개(web, api, PostgreSQL)를 주소 하나로 띄우고, 업로드 파일은 볼륨에 둡니다:
+위 스택은 개발용입니다. 실제 운영에는 컨테이너 세 개(web, api, PostgreSQL)를 주소 하나로 띄우고, 업로드 파일은 볼륨에 둡니다. web 과 api 이미지는 ghcr.io 에 공개되어 있어 로그인 없이 받을 수 있습니다:
+
+| 이미지 | 내용 |
+|---|---|
+| [`ghcr.io/typostudio/issue-tracker-web`](https://github.com/TypoStudio/issue-tracker/pkgs/container/issue-tracker-web) | 빌드된 웹 앱과 Caddy |
+| [`ghcr.io/typostudio/issue-tracker-api`](https://github.com/TypoStudio/issue-tracker/pkgs/container/issue-tracker-api) | API 서버 |
+
+둘 다 `linux/amd64` 와 `linux/arm64` 용으로 빌드됩니다. 태그는 `latest` 이거나, 두 이미지에 같이 붙는 배포 날짜(예: `2026.12.11`)입니다.
+
+서버에는 파일 두 개만 있으면 되고 저장소를 받을 필요가 없습니다:
 
 ```bash
-cp docker/env.example .env.prod      # APP_URL, POSTGRES_PASSWORD, JWT_SECRET 설정
+mkdir issue-tracker && cd issue-tracker
+curl -fsSLO https://raw.githubusercontent.com/TypoStudio/issue-tracker/main/docker-compose.prod.yml
+curl -fsSL -o .env.prod https://raw.githubusercontent.com/TypoStudio/issue-tracker/main/docker/env.example
+# .env.prod 에 APP_URL, POSTGRES_PASSWORD, JWT_SECRET 을 설정한 뒤:
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
 ```
 
-이미지 두 개는 ghcr.io 에서 받아 오므로 서버에는 `docker-compose.prod.yml` 과 `docker/env.example` 만 있으면 됩니다. 저장소에서 직접 빌드하려면 `-f docker-compose.build.yml` 과 `--build` 를 추가합니다. Coolify 는 `docker-compose.coolify.yml`(공개 이미지) 또는 `docker-compose.coolify.build.yml`(포크에서 빌드)을 쓰고, Railway 도 같은 이미지 두 개를 실행할 수 있습니다. 절차·설정·백업은 [docs/public/deploy-docker.md](docs/public/deploy-docker.md) 에 있습니다.
+스택은 80번 포트에서 열리고, 처음 가입하는 계정이 마스터가 됩니다. 저장소를 받아 둔 경우에는 두 파일을 내려받는 대신 `cp docker/env.example .env.prod` 를 씁니다. 이미지를 저장소에서 직접 빌드하려면 `-f docker-compose.build.yml` 과 `--build` 를 추가합니다. Coolify 는 `docker-compose.coolify.yml`(공개 이미지) 또는 `docker-compose.coolify.build.yml`(포크에서 빌드)을 쓰고, Railway 도 같은 이미지 두 개를 실행할 수 있습니다. 절차·설정·백업은 [docs/public/deploy-docker.md](docs/public/deploy-docker.md) 에 있습니다.
 
 ### AWS Lambda (선택)
 
