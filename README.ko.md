@@ -29,7 +29,7 @@
 
 명령 한 줄로 내 컴퓨터에서 띄웁니다. Jira 식의 익숙한 흐름은 유지하되 덩치는 키우지 않았습니다.
 
-- **단독설치:** `docker compose up` 한 번이면 전체 스택이 뜹니다. DynamoDB 또는 PostgreSQL, S3 또는 MinIO. 클라우드 계정 불필요.
+- **단독설치:** `docker compose up` 한 번이면 전체 스택이 뜹니다. DynamoDB 또는 PostgreSQL, S3 또는 Silo(MinIO 호환). 클라우드 계정 불필요.
 - **집중된 워크플로:** 프로젝트·이슈·하위 이슈·배포·팀·타임라인, 그리고 검색 DSL 을 갖춘 `Cmd+K` 빠른 검색. 읽기 전용 공개 프로젝트와 비밀 프로젝트.
 - **에이전트 친화:** 내장 MCP 서버, 사용자별 API 토큰, OAuth 디바이스 플로와 원격 MCP 커넥터용 OAuth 2.1(PKCE), 웹훅과 트리거. 에이전트의 쓰기는 사람이 승인하는 제안으로 남습니다.
 - **멀티테넌트:** 조직별 권한, 팀 범위 프로젝트 접근, 조직 격리 감사 로그, 고객 담당자 개인정보 마스킹.
@@ -59,7 +59,7 @@ docker compose up --build
 | 웹 앱 | http://localhost:5173 |
 | API + Swagger UI | http://localhost:4000/api/docs |
 | Mailpit (발신 메일 캡처) | http://localhost:8025 |
-| MinIO 콘솔 | http://localhost:9001 |
+| Silo 콘솔 | http://localhost:9001 |
 
 처음 가입하는 계정이 마스터가 되며 자동 승인됩니다. 샘플 프로젝트·샘플 배포와 프로젝트 문서로 작성된 11페이지 안내서가 함께 생성됩니다.
 
@@ -76,13 +76,13 @@ docker compose --profile postgres up --build
 백엔드 서비스만 도커로 띄우고 API 와 web 은 직접 실행합니다:
 
 ```bash
-docker compose up dynamodb-local minio init
+docker compose up dynamodb-local silo init
 
 cd api && npm install && cp .env.example .env && npm run dev   # http://localhost:4000
 cd web && yarn && yarn dev                                     # http://localhost:5173
 ```
 
-`api/.env.example` 은 더미 자격증명으로 DynamoDB Local·MinIO 를 가리키므로 실제 AWS 계정에 닿지 않습니다. 관리형 DynamoDB·S3 를 쓰려면 `api/.env` 의 엔드포인트와 자격증명을 바꿉니다.
+`api/.env.example` 은 더미 자격증명으로 DynamoDB Local·Silo 를 가리키므로 실제 AWS 계정에 닿지 않습니다. 관리형 DynamoDB·S3 를 쓰려면 `api/.env` 의 엔드포인트와 자격증명을 바꿉니다.
 
 ### 운영 배포: Docker, Coolify, Railway
 
@@ -743,7 +743,7 @@ CloudFront 자동 생성은 기본 인증서(`*.cloudfront.net`)를 씁니다. �
 - `app/`: 데스크톱 앱 Simple Issue Tracker(Tauri v2 + Rust). 설치 파일은 `TypoStudio/issue-tracker-desktop` 에서 배포합니다.
 - `server/`: 단독버전(Standalone) 서버 패키지. `TypoStudio/issue-tracker-standalone` 에서 배포합니다.
 - `cli/`: 온보딩 CLI(OAuth 디바이스 플로). `web/dist/agent/cli.tgz` 로 빌드되며 npm 에 올리지 않습니다.
-- `docker-compose.yml`: 전체 로컬 스택(web, api, DynamoDB Local 또는 PostgreSQL, MinIO, Mailpit).
+- `docker-compose.yml`: 전체 로컬 스택(web, api, DynamoDB Local 또는 PostgreSQL, Silo, Mailpit).
 - `docker-compose.prod.yml` / `docker-compose.coolify.yml` / `docker/`: ghcr.io 이미지를 쓰는 Docker·Coolify·Railway 운영 배포([안내](docs/public/deploy-docker.md)). `docker-compose.build.yml`, `docker-compose.coolify.build.yml` 은 저장소에서 직접 빌드하고, `docker/publish-images.sh` 는 이미지를 게시합니다.
 - `deploy.example.sh` / `deploy.example.env`: 선택적 AWS 배포 템플릿.
 

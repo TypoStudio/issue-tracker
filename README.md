@@ -33,7 +33,7 @@
 
 Run it on your own machine with one command. Keep the familiar Jira-style workflow without the sprawl.
 
-- **Self-hosted:** One `docker compose up` brings up the whole stack. DynamoDB or PostgreSQL, S3 or MinIO. No cloud account required.
+- **Self-hosted:** One `docker compose up` brings up the whole stack. DynamoDB or PostgreSQL, S3 or Silo (MinIO-compatible). No cloud account required.
 - **Focused workflow:** Projects, issues, sub-issues, releases, teams, Gantt timeline, and a `Cmd+K` quick search with a query DSL. Read-only public projects and confidential projects.
 - **Agent-native:** Built-in MCP server, per-user API tokens, OAuth device flow plus OAuth 2.1 (PKCE) for remote MCP connectors, webhooks and triggers. Agent writes land as proposals a human approves.
 - **Multi-tenant:** Organizations with per-org roles, team-scoped project access, org-isolated audit logs, and personal-data masking for customer contacts.
@@ -74,7 +74,7 @@ The `init` container creates the tables and bucket on first boot, then exits. On
 | Web app | http://localhost:5173 |
 | API + Swagger UI | http://localhost:4000/api/docs |
 | Mailpit (captured outbound mail) | http://localhost:8025 |
-| MinIO console | http://localhost:9001 |
+| Silo console | http://localhost:9001 |
 
 The first account to sign up becomes the master user and is auto-approved. It gets a sample project, a sample release, and an 11-page guide written as project documents.
 
@@ -91,13 +91,13 @@ Stop with `docker compose down` (add `-v` to drop the data volumes).
 Start only the backing services, then run the API and web natively:
 
 ```bash
-docker compose up dynamodb-local minio init
+docker compose up dynamodb-local silo init
 
 cd api && npm install && cp .env.example .env && npm run dev   # http://localhost:4000
 cd web && yarn && yarn dev                                     # http://localhost:5173
 ```
 
-`api/.env.example` points at DynamoDB Local and MinIO with dummy credentials, so nothing reaches a real AWS account. To use managed DynamoDB and S3, change the endpoints and credentials in `api/.env`.
+`api/.env.example` points at DynamoDB Local and Silo with dummy credentials, so nothing reaches a real AWS account. To use managed DynamoDB and S3, change the endpoints and credentials in `api/.env`.
 
 ### Production: Docker, Coolify or Railway
 
@@ -853,7 +853,7 @@ Repository map:
 - `app/`: The Simple Issue Tracker desktop app (Tauri v2 + Rust). Installers are released from `TypoStudio/issue-tracker-desktop`.
 - `server/`: The Standalone server package. Released from `TypoStudio/issue-tracker-standalone`.
 - `cli/`: Onboarding CLI (OAuth device flow). Built into `web/dist/agent/cli.tgz`, not published to npm.
-- `docker-compose.yml`: Full local stack (web, api, DynamoDB Local or PostgreSQL, MinIO, Mailpit).
+- `docker-compose.yml`: Full local stack (web, api, DynamoDB Local or PostgreSQL, Silo, Mailpit).
 - `docker-compose.prod.yml` / `docker-compose.coolify.yml` / `docker/`: Production deployment with Docker, Coolify or Railway, using images from ghcr.io ([guide](docs/public/deploy-docker.md)). `docker-compose.build.yml` and `docker-compose.coolify.build.yml` build them from the repository instead; `docker/publish-images.sh` publishes them.
 - `deploy.example.sh` / `deploy.example.env`: Templates for the optional AWS deploy.
 

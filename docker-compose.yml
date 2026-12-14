@@ -4,7 +4,7 @@
 #   docker compose up --build
 #
 # After `init` finishes, the web app is at http://localhost:5173.
-# The MinIO console is at http://localhost:9001 (login with MINIO_ROOT_USER /
+# The Silo console is at http://localhost:9001 (login with MINIO_ROOT_USER /
 # MINIO_ROOT_PASSWORD from .env).
 #
 # This stack is intentionally separate from the AWS deploy path (deploy.sh /
@@ -34,15 +34,19 @@ services:
       retries: 12
       start_period: 10s
 
-  minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
-    container_name: it-minio
+  # Silo (https://github.com/pgsty/silo) is the community fork of MinIO; upstream stopped
+  # publishing community images and minio/minio is gone from Docker Hub. Silo keeps the MINIO_*
+  # environment variables, the /minio/* routes and the on-disk format, so the variable names and
+  # the minio-data volume below are unchanged and data written by the old image is read as is.
+  silo:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    container_name: it-silo
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-dev-password}
-      # MinIO does not implement S3 PutBucketCors. CORS is configured per-server
-      # via this env var instead; "*" is fine for local dev.
+      # Server-level CORS; "*" is fine for local dev. `init` also sets a bucket rule
+      # (ops/scripts/init-local.sh), which is what Silo applies to that bucket.
       MINIO_API_CORS_ALLOW_ORIGIN: "*"
     ports:
       - "${MINIO_PORT:-9000}:9000"
@@ -50,7 +54,8 @@ services:
     volumes:
       - minio-data:/data
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      # The image has no curl; the server binary probes its own liveness endpoint.
+      test: ["CMD", "silo", "healthcheck", "live"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -93,7 +98,7 @@ services:
     depends_on:
       dynamodb-local:
         condition: service_healthy
-      minio:
+      silo:
         condition: service_healthy
     environment:
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
@@ -134,8 +139,8 @@ services:
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minio-dev-password}
       DYNAMODB_ENDPOINT: http://dynamodb-local:8000
-      S3_ENDPOINT: http://minio:9000
-      # presigned URL 은 브라우저(호스트)가 접근하므로 컨테이너 내부명(minio)이 아닌 호스트 주소로 서명.
+      S3_ENDPOINT: http://silo:9000
+      # presigned URL 은 브라우저(호스트)가 접근하므로 컨테이너 내부명(silo)이 아닌 호스트 주소로 서명.
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:${MINIO_PORT:-9000}}
       S3_FORCE_PATH_STYLE: "true"
       UPLOAD_BUCKET: ${UPLOAD_BUCKET:-issue-tracker-upload}

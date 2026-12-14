@@ -132,7 +132,7 @@ function resolveMaxFileSize(project) {
 // Static public URL for editor images only. Bucket policy makes upload/editor-images/* public-read.
 // presigned URLs (STS temporary credentials) expire in ~1 hour and break when stored in content, so use static URLs.
 //
-// A self-hosted bucket (MinIO in docker compose, or S3 behind another endpoint) is not at
+// A self-hosted bucket (Silo in docker compose, or S3 behind another endpoint) is not at
 // bucket.s3.region.amazonaws.com, and the virtual-host form there points at AWS — an image pasted
 // into an issue body would render as a broken link. When S3_PUBLIC_ENDPOINT is set, address the
 // object the same path-style way the presigned URLs already do.
@@ -262,7 +262,7 @@ function generateImportUploadUrl(s3Key, contentType, expiresIn, size) {
 }
 
 // Size of one object, or null when it does not exist. Listing rather than HeadObject because this
-// is the call the MinIO and Standalone storage paths already exercise (countByPrefix).
+// is the call the Silo and Standalone storage paths already exercise (countByPrefix).
 async function statObject(s3Key) {
   const res = await s3Client.send(new ListObjectsV2Command({ Bucket: BUCKET, Prefix: s3Key, MaxKeys: 1 }));
   const hit = (res.Contents || [])[0];
@@ -270,7 +270,7 @@ async function statObject(s3Key) {
 }
 
 // Deletes one object per request. `.itk` cleanup uses this rather than DeleteObjects so it behaves the
-// same on S3, MinIO and the Standalone store, whose bulk delete requires what the SDK does not send.
+// same on S3, Silo and the Standalone store, whose bulk delete requires what the SDK does not send.
 async function deleteKeysOneByOne(s3Keys) {
   for (const Key of s3Keys) await s3Client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key }));
 }
@@ -397,7 +397,8 @@ function assertImageBytes(buf) {
 // Run at the step that attaches an uploaded image to a record: a ranged GET of the first bytes, one
 // small request per newly attached object. A presigned PUT never shows the bytes to the server, so
 // this is the first look at them; the signed Content-Type is what keeps them from running.
-// Deletes with DeleteObject rather than deleteFiles — MinIO refuses the batch form without a checksum.
+// Deletes with DeleteObject rather than deleteFiles — the Standalone store refuses the batch form without a
+// checksum, as MinIO did (Silo, which replaced it in docker compose, accepts it).
 async function assertStoredImage(s3Key) {
   let head;
   try {
@@ -434,7 +435,7 @@ async function deleteFiles(s3Keys) {
 }
 
 // Count S3 objects under a key prefix (paginated). Used by project purge preview.
-// Works on both S3 and MinIO (ListObjectsV2).
+// Works on both S3 and Silo (ListObjectsV2).
 async function countByPrefix(prefix) {
   if (!prefix) return 0;
   let count = 0;
@@ -450,7 +451,7 @@ async function countByPrefix(prefix) {
 }
 
 // Delete all S3 objects under a key prefix (paginated, 1000/batch via DeleteObjects).
-// Returns the number of deleted objects. Works on both S3 and MinIO.
+// Returns the number of deleted objects. Works on both S3 and Silo.
 async function deleteByPrefix(prefix) {
   if (!prefix) return 0;
   let deleted = 0;
@@ -461,7 +462,7 @@ async function deleteByPrefix(prefix) {
     }));
     const objects = (list.Contents || []).map(o => ({ Key: o.Key }));
     if (objects.length) {
-      // MinIO and the Standalone store refuse the bulk call without the checksum the SDK does not send.
+      // The Standalone store refuses the bulk call without the checksum the SDK does not send, as MinIO did.
       try {
         await s3Client.send(new DeleteObjectsCommand({ Bucket: BUCKET, Delete: { Objects: objects, Quiet: true } }));
       } catch (err) {

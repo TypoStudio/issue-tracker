@@ -36,7 +36,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-This starts web (`5173`), API (`4000`), DynamoDB Local, MinIO, and Mailpit. Run `cd web && npm run dev`, `cd web && npm run build`, or `cd api && npm run dev`. For the desktop app, run from the root:
+This starts web (`5173`), API (`4000`), DynamoDB Local, Silo (S3-compatible storage), and Mailpit. Run `cd web && npm run dev`, `cd web && npm run build`, or `cd api && npm run dev`. For the desktop app, run from the root:
 
 ```bash
 yarn install                                       # workspaces app, web, packages/*

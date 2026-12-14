@@ -35,7 +35,7 @@ The example environment is local-only and does not connect to AWS. Start its
 backing services from the repository root with:
 
 ```bash
-docker compose up dynamodb-local minio init
+docker compose up dynamodb-local silo init
 ```
 
 Entry points are `src/server.js` (local) and `src/lambda.js` (Lambda); both
@@ -55,7 +55,7 @@ spec is at `/api/docs.json`.
 AWS_REGION=us-east-1
 DYNAMODB_TABLE_NAME=issue-tracker-users
 DYNAMODB_ENDPOINT=...       # DynamoDB Local for local development
-S3_ENDPOINT=...             # MinIO for local development (S3_FORCE_PATH_STYLE=true)
+S3_ENDPOINT=...             # Silo for local development (S3_FORCE_PATH_STYLE=true)
 JWT_SECRET=...
 PORT=4000
 GOOGLE_CLIENT_ID=...         # optional

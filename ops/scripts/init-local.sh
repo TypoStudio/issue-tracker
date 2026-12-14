@@ -1,17 +1,16 @@
 #!/bin/sh
 # Idempotent bootstrap for the local Docker Compose stack:
 #   - creates the DynamoDB tables the api expects
-#   - creates the MinIO bucket used for attachments + applies CORS
+#   - creates the Silo bucket used for attachments + applies CORS
 #
 # Run automatically by the `init` service in docker-compose.yml. Safe to re-run.
 
 set -eu
 
 DDB_ENDPOINT="${DYNAMODB_ENDPOINT:-http://dynamodb-local:8000}"
-S3_ENDPOINT="${S3_ENDPOINT:-http://minio:9000}"
+S3_ENDPOINT="${S3_ENDPOINT:-http://silo:9000}"
 REGION="${AWS_REGION:-us-east-1}"
 BUCKET="${UPLOAD_BUCKET:-issue-tracker-upload}"
-FRONT_URL="${FRONT_URL:-http://localhost:5173}"
 
 ddb() { aws --endpoint-url "$DDB_ENDPOINT" --region "$REGION" dynamodb "$@"; }
 s3api() { aws --endpoint-url "$S3_ENDPOINT" --region "$REGION" s3api "$@"; }
@@ -103,22 +102,22 @@ table_exists "issue-tracker-notifications" || create_pksk_table      "issue-trac
 table_exists "issue-tracker-activity"      || create_pksk_table      "issue-tracker-activity"
 table_exists "issue-tracker-documents"     || create_pksk_table      "issue-tracker-documents"
 
-echo "==> waiting for MinIO at $S3_ENDPOINT"
+echo "==> waiting for Silo at $S3_ENDPOINT"
 for _ in $(seq 1 30); do
   if s3api list-buckets >/dev/null 2>&1; then break; fi
   sleep 1
 done
 
-echo "==> creating MinIO bucket: $BUCKET"
+echo "==> creating Silo bucket: $BUCKET"
 if ! s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
   s3api create-bucket --bucket "$BUCKET" >/dev/null
 fi
 
-echo "==> applying CORS for $FRONT_URL (best-effort)"
+echo "==> applying bucket CORS (any origin, best-effort)"
 cat >/tmp/cors.json <<JSON
 {
   "CORSRules": [{
-    "AllowedOrigins": ["$FRONT_URL"],
+    "AllowedOrigins": ["*"],
     "AllowedMethods": ["GET", "PUT", "POST", "HEAD"],
     "AllowedHeaders": ["*"],
     "ExposeHeaders": ["ETag"],
@@ -126,9 +125,12 @@ cat >/tmp/cors.json <<JSON
   }]
 }
 JSON
-# MinIO does not implement PutBucketCors; that case is handled server-side via
-# MINIO_API_CORS_ALLOW_ORIGIN. Real S3 accepts this call. Either way, do not
-# fail init on this step.
+# Silo implements PutBucketCors, and a bucket rule replaces the server-level
+# MINIO_API_CORS_ALLOW_ORIGIN for that bucket. The rule therefore allows any origin, as the
+# server-level setting does: a rule naming one origin would refuse browser uploads from every
+# other address the local stack is opened at (another WEB_PORT, 127.0.0.1, a LAN address).
+# A server without PutBucketCors (older MinIO) keeps the server-level setting. Either way, do
+# not fail init on this step.
 if s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration "file:///tmp/cors.json" 2>/tmp/cors.err; then
   echo "    applied via PutBucketCors"
 else

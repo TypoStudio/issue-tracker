@@ -28,7 +28,7 @@ npm run dev
 예제 환경은 순수 로컬이므로 AWS에 연결하지 않습니다. 저장소 루트에서 백킹 서비스를 실행합니다.
 
 ```bash
-docker compose up dynamodb-local minio init
+docker compose up dynamodb-local silo init
 ```
 
 진입점은 `src/server.js`(로컬), `src/lambda.js`(Lambda)이고 모두 `src/app.js`를
@@ -47,7 +47,7 @@ docker compose up dynamodb-local minio init
 AWS_REGION=us-east-1
 DYNAMODB_TABLE_NAME=issue-tracker-users
 DYNAMODB_ENDPOINT=...       # 로컬: DynamoDB Local
-S3_ENDPOINT=...             # 로컬: MinIO (S3_FORCE_PATH_STYLE=true)
+S3_ENDPOINT=...             # 로컬: Silo (S3_FORCE_PATH_STYLE=true)
 JWT_SECRET=...
 PORT=4000
 GOOGLE_CLIENT_ID=...         # 선택

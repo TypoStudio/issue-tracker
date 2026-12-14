@@ -139,7 +139,7 @@ async function normalizeSettings(orgId, input, prev) {
 
 const audienceEmpty = (a) => !a || (!a.all && !a.teamIds.length && !a.userIds.length);
 
-// ── bundle storage (S3/MinIO). Pages are never served by URL — only as strings through the API,
+// ── bundle storage (S3/Silo). Pages are never served by URL — only as strings through the API,
 // so a page cannot run on the app's own origin (design §3-2). ──
 const bundlePrefix = (orgId, pluginId) => `upload/plugins/${orgId}/${pluginId}/`;
 

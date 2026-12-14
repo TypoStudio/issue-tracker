@@ -163,7 +163,7 @@ const ORG_DOCS = [
         body:
           p("docker compose 로 전체 스택이 뜹니다.") +
           h2("서비스 목록") +
-          ul("api — Express 백엔드", "web — Vite 프론트", "dynamodb-local — 로컬 DB", "minio — 파일 저장소", "mailpit — 메일 캡처"),
+          ul("api — Express 백엔드", "web — Vite 프론트", "dynamodb-local — 로컬 DB", "silo — 파일 저장소", "mailpit — 메일 캡처"),
       },
       {
         title: "배포 절차",

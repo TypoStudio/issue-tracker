@@ -82,7 +82,7 @@ test('local storage keeps a key pair, bucket and public endpoint the deployment 
 test('local storage refuses a setup it could not serve', () => {
   assert.throws(() => localStorage.configure(4000, { LOCAL_STORAGE_DIR: 'files', JWT_SECRET: JWT, FRONT_URL: 'https://t.example.com' }), /absolute path/)
   assert.throws(() => localStorage.configure(4000, { LOCAL_STORAGE_DIR: '/data', JWT_SECRET: JWT }), /FRONT_URL/)
-  assert.throws(() => localStorage.configure(4000, { LOCAL_STORAGE_DIR: '/data', JWT_SECRET: JWT, FRONT_URL: 'https://t.example.com', S3_ENDPOINT: 'http://minio:9000' }), /Use one/)
+  assert.throws(() => localStorage.configure(4000, { LOCAL_STORAGE_DIR: '/data', JWT_SECRET: JWT, FRONT_URL: 'https://t.example.com', S3_ENDPOINT: 'http://silo:9000' }), /Use one/)
 })
 
 function fakeRes() {

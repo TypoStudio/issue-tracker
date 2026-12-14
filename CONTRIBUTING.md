@@ -23,7 +23,7 @@ That brings up:
 | `web`            | `5173`          | Vue 3 + Vite dev server                  |
 | `api`            | `4000`          | Express API (Lambda-compatible handler)  |
 | `dynamodb-local` | `8000`          | Local DynamoDB                           |
-| `minio`          | `9000` / `9001` | S3-compatible object storage (+ console) |
+| `silo`           | `9000` / `9001` | S3-compatible object storage (+ console) |
 | `init`           | one-shot        | Creates tables and buckets, then exits   |
 
 Open <http://localhost:5173> once the stack is healthy.
@@ -52,7 +52,7 @@ From the repo root:
 docker compose up --build
 ```
 
-This brings up web + api + DynamoDB Local + MinIO; the `init` container creates
+This brings up web + api + DynamoDB Local + Silo; the `init` container creates
 the required tables and the bucket on first run.
 
 ### AWS (optional)

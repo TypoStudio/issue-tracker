@@ -19,8 +19,8 @@ function buildConfig(endpoint) {
   return config;
 }
 
-// Client for internal traffic — direct API ↔ S3/MinIO calls (upload, delete, read).
-// In the docker stack this is S3_ENDPOINT=http://minio:9000.
+// Client for internal traffic — direct API ↔ S3/Silo calls (upload, delete, read).
+// In the docker stack this is S3_ENDPOINT=http://silo:9000.
 const s3Client = new S3Client(buildConfig(process.env.S3_ENDPOINT));
 
 // Client used only for presigned URLs — the browser PUTs/GETs the issued URL directly, so it
