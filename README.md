@@ -25,6 +25,8 @@
 
 <p align="center">A self-hosted issue tracker for teams and their AI agents. Issues, releases, docs, and customer support in one place — with an MCP endpoint so agents work inside it, approval-first.</p>
 
+<p align="center">Intro page: <a href="https://issue-tracker.typostudio.dev">issue-tracker.typostudio.dev</a></p>
+
 <p align="center">
   <img src="guides/images/screenshots/01-dashboard.png" alt="The dashboard of Simple Issue Tracker" width="900">
 </p>
