@@ -6,6 +6,8 @@
 
 An add-on for Simple Issue Tracker, for using it on your own with no server, sign-up or login screen.
 
+Intro page: [issue-tracker.typostudio.dev](https://issue-tracker.typostudio.dev)
+
 ## What you get
 
 The same issue tracker as the server edition, running on your computer:
@@ -98,6 +100,8 @@ Node.js, PostgreSQL (embedded-postgres) and npm packages ship with this add-on u
 **이슈트래커 데이터를 이 컴퓨터에만 저장합니다.** 이슈·문서·첨부파일은 내 컴퓨터 안에만 있고 외부 서버로 올라가지 않습니다. AI 에이전트를 빼면 인터넷에 연결되어 있지 않아도 모두 쓸 수 있습니다.
 
 Simple Issue Tracker의 추가기능입니다. 서버를 따로 두지 않고, 가입이나 로그인 화면 없이 혼자 씁니다.
+
+소개 페이지: [issue-tracker.typostudio.dev](https://issue-tracker.typostudio.dev/ko/)
 
 ## 들어 있는 것
 
