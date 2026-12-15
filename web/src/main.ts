@@ -19,6 +19,7 @@ import { useAgentJobsStore } from './stores/agentJobsStore'
 import { useAgentSessionStore } from './stores/agentSessionStore'
 import { useAuthStore } from './stores/authStore'
 import { useOrgStore } from './stores/orgStore'
+import { shouldReloadAfterPreloadError } from './utils/preloadReload'
 import { detectStandalone } from './utils/standalone'
 
 interface AppManifest {
@@ -28,6 +29,21 @@ interface AppManifest {
   icon_default?: string
   icon_packs?: IconPackEntry[]
 }
+
+// After a deploy (or a local rebuild) removes the old JS chunks, a route transition's dynamic import fails with 404.
+// Vite raises vite:preloadError for this, so refresh to pick up the latest index.html and chunks.
+// (utils/preloadReload.ts keeps this from becoming an endless refresh loop)
+// Listening starts before the first await below: the first route's own chunk can be the one that is gone.
+// When the failed import belongs to a page change, the refresh goes to the page that was asked for, so the
+// click that met the new build still arrives; otherwise (a lazy dialog) it refreshes the page in place.
+let wantedHref: string | null = null
+router.beforeEach((to) => { wantedHref = router.resolve(to).href })
+router.afterEach(() => { wantedHref = null })
+window.addEventListener('vite:preloadError', () => {
+  if (!shouldReloadAfterPreloadError(sessionStorage)) return
+  if (wantedHref) window.location.assign(wantedHref)
+  else window.location.reload()
+})
 
 await detectStandalone()
 
@@ -96,15 +112,6 @@ try {
 await router.isReady()
 
 app.mount('#app')
-
-// After a deploy removes the old JS chunks from S3, a route transition's dynamic import fails with 404.
-// Vite raises vite:preloadError for this, so refresh once per tab to pick up the latest index.html and chunks.
-// (a sessionStorage guard prevents an endless refresh loop)
-window.addEventListener('vite:preloadError', () => {
-  if (sessionStorage.getItem('vite-preload-reloaded')) return
-  sessionStorage.setItem('vite-preload-reloaded', '1')
-  window.location.reload()
-})
 
 if ('serviceWorker' in navigator) {
   if (import.meta.env.PROD) {

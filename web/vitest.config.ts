@@ -97,6 +97,8 @@ export default defineConfig({
       'src/utils/__tests__/settingsMenu.test.ts',
       // IST-3: recognising the ops "assigned to me" trigger condition in its stored shape.
       'src/utils/__tests__/assignedWorkFilter.test.ts',
+      // The reload a window does when a newer build has replaced the chunks it was opened on.
+      'src/utils/__tests__/preloadReload.test.ts',
     ],
     // Node's WebCrypto is the same API surface as the browser's. Browser-only behaviour
     // (non-extractable key persistence in IndexedDB) is checked by hand per
