@@ -47,6 +47,30 @@ const WEB_DIR = fs.existsSync(path.join(ROOT, "manifest.json"))
   : path.join(ROOT, "web", "dist");
 const PKG = JSON.parse(fs.readFileSync(path.join(HERE, "package.json"), "utf8"));
 
+// ── web fallback ─────────────────────────────────────────────────────────────
+// What a GET gets when no static file and no api route answered it. A page address gets
+// index.html, and the web app routes it. A build file does not: a missing script answered with
+// index.html as 200 text/html leaves a window that was opened on an older build with a module
+// error, where a plain 404 lets it reload itself (web/src/utils/preloadReload.ts). While the web
+// folder is being rebuilt index.html is missing as well: a page address then gets a short page
+// that asks again by itself, instead of an error.
+const BUILD_FILE = /^\/assets\/|\.(?:m?js|css|map)$/i;
+const REBUILDING_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>Issue Tracker</title></head>
+<body style="font-family:system-ui,sans-serif;color:#555;padding:2rem">화면을 다시 준비하고 있습니다. 잠시 후 자동으로 열립니다.<br>The web app is being rebuilt. This page reloads by itself.</body></html>`;
+function webFallback(webDir) {
+  const indexHtml = path.join(webDir, "index.html");
+  return (req, res, next) => {
+    if (BUILD_FILE.test(req.path)) {
+      return res.status(404).set("Cache-Control", "no-store").type("text/plain").send("Not found");
+    }
+    res.sendFile(indexHtml, (err) => {
+      if (!err || res.headersSent) return;
+      if (err.code !== "ENOENT") return next(err);
+      res.status(503).set({ "Cache-Control": "no-store", "Retry-After": "2" }).type("html").send(REBUILDING_PAGE);
+    });
+  };
+}
+
 // ── stdout events / log ──────────────────────────────────────────────────────
 
 // stdout carries only one-line JSON events for the app. Everything else goes to the log file.
@@ -770,9 +794,8 @@ async function main() {
       next();
     });
     app.use(apiApp);
-    // SPA fallback: any other GET that is not an API path gets index.html.
-    const indexHtml = path.join(WEB_DIR, "index.html");
-    app.get(/^(?!\/(api|_s3)\/).*/, (req, res) => res.sendFile(indexHtml));
+    // SPA fallback: any other GET that is not an API path gets index.html (see webFallback).
+    app.get(/^(?!\/(api|_s3)\/).*/, webFallback(WEB_DIR));
 
     progress("listen");
     server = await new Promise((resolve, reject) => {
@@ -839,7 +862,7 @@ function listenForCommands(authService, shutdown, adminUserId) {
 
 if (require.main !== module) {
   // Required by the tests, which read the stage table and the resource levels. Nothing starts.
-  module.exports = { STAGES, resolveResources, pgSettings };
+  module.exports = { STAGES, resolveResources, pgSettings, webFallback };
 // The app's question before a first start: one JSON line, no data folder and no environment needed.
 } else if (process.argv[2] === "--check-runtime") {
   programMissingRuntime().then(
