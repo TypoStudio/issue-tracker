@@ -140,6 +140,7 @@ import { useAgentSessionStore, type SessionStatus } from '@/stores/agentSessionS
 import { useIssueOrgScope } from '@/composables/useIssueOrgScope'
 import { useIssueProgress } from '@/composables/useIssueProgress'
 import { useAgentAskStore, PALETTE_SESSION_CODE } from '@/stores/agentAskStore'
+import { isPaletteSession } from '@/utils/agentSessionKind'
 import { openPalette } from '@/composables/useCommandPalette'
 import AgentChatDialog from '@/components/AgentChatDialog.vue'
 import AgentLiveDialog from '@/components/AgentLiveDialog.vue'
@@ -159,7 +160,7 @@ const askStore = useAgentAskStore()
 const sessionStore = useAgentSessionStore()
 const triggerJobStore = useTriggerJobStore()
 const issueViewStore = useIssueViewStore()
-const { inActiveOrg, orgless, rowInActiveOrg } = useIssueOrgScope()
+const { inActiveOrg, rowInActiveOrg } = useIssueOrgScope()
 const { request: requestIssue, titleOf } = useIssueProgress()
 
 /**
@@ -244,7 +245,7 @@ const rows = computed<ActivityRow[]>(() => {
     .filter((s) => s.issueCode === PALETTE_SESSION_CODE || rowInActiveOrg(s))
     .map((s) => {
       const alive = s.status !== 'exited' && s.status !== 'failed'
-      const palette = isPalette(s.issueCode)
+      const palette = isPaletteSession(s)
       return {
         key: `s:${s.id}`,
         kind: 'session',
@@ -256,7 +257,8 @@ const rows = computed<ActivityRow[]>(() => {
         elapsed: since(s.createdAt, alive ? now.value : s.lastActivityAt || s.createdAt),
         // A palette conversation is named by the question that started it; an issue session by the
         // issue it is working on — its own title is the rendered template, identical on every row.
-        title: palette ? s.title || '' : issueName(s.issueCode, s.issueTitle || ''),
+        // A trigger's job with no issue is named by its own title (the trigger's name).
+        title: palette ? s.title || '' : s.issueCode ? issueName(s.issueCode, s.issueTitle || '') : s.issueTitle || s.title || '',
         tooltip: (palette ? s.title : s.issueTitle) || t(`agent.live.status.${s.status}`),
         stoppable: alive,
       }
@@ -339,12 +341,6 @@ function clampPopup() {
   }
 }
 
-/** The palette conversation on either road — `AGENT` locally, no code at all over the relay
- *  (RLY-5-68). The row's badge and its exemption from the org filter both read this. */
-function isPalette(issueCode: string): boolean {
-  return issueCode === PALETTE_SESSION_CODE || orgless(issueCode)
-}
-
 function onClickRow(row: ActivityRow) {
   if (row.kind === 'trigger') {
     openTriggerJob(watchedJobs.value.find((j) => j.id === row.id))
@@ -367,9 +363,10 @@ function onClickRow(row: ActivityRow) {
   }
   // A relayed 빠른 검색 has no code at all, so the check above missed it. It opens the same way —
   // the palette draws every conversation in the work dialog now, and continuing it through the old
-  // quick path left that dialog on an empty new conversation.
+  // quick path left that dialog on an empty new conversation. A conversation with no code that was
+  // not started as one (a trigger's job with no issue) is work and opens below (agentSessionKind).
   const session = row.kind === 'session' ? sessionStore.sessions.get(row.id) : undefined
-  if (session && isPalette(session.issueCode)) {
+  if (session && isPaletteSession(session)) {
     askStore.openWorkSession(row.id)
     openPalette()
     closePopup()

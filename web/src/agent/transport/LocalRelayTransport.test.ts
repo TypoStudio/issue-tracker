@@ -1470,6 +1470,26 @@ describe('LocalRelayTransport', () => {
   // RLY-5-120 — the user's screen. The list said the session had exited; opening it replayed the
   // conversation from the start, and the last old `turn.ended` said `idle`: 대기, and a 세션 종료
   // button for a process that no longer existed.
+  // What a conversation was started about travels with the session: a 빠른 검색 (`quick`) and a
+  // trigger's job with no issue (no context at all) both have no issue code, and only this tells
+  // them apart (`utils/agentSessionKind.ts`).
+  it('hands the conversation\'s context kind on with a listed session', async () => {
+    const device = await DeviceDouble.create()
+    const transport = await transportOver(device)
+    device.conversations = [
+      { conversationId: 'conv_issue', context: { kind: 'issue', id: 'DEV-1' }, revision: 1, generation: 0, state: 'exited', updatedAt: 1789000140000 },
+      { conversationId: 'conv_quick', context: { kind: 'quick', id: 'org_a' }, revision: 1, generation: 0, state: 'exited', updatedAt: 1789000130000 },
+      { conversationId: 'conv_check', title: '[운영] 야간 점검', revision: 1, generation: 0, state: 'exited', updatedAt: 1789000120000 },
+    ]
+    const listed = await transport.listSessions()
+    await transport.dispose()
+    const by = (id: string) => listed.find((s) => s.id === id)!
+    expect([by('conv_issue').issueCode, by('conv_issue').contextKind]).toEqual(['DEV-1', 'issue'])
+    expect([by('conv_quick').issueCode, by('conv_quick').contextKind]).toEqual(['', 'quick'])
+    expect([by('conv_check').issueCode, by('conv_check').contextKind]).toEqual(['', undefined])
+    expect(by('conv_check').title).toBe('[운영] 야간 점검')
+  })
+
   describe('a replayed history', () => {
     const CONV = 'conv_replay'
     const turn = (type: 'turn.started' | 'turn.ended', seq: number) => ({

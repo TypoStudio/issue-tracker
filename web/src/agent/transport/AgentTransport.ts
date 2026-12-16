@@ -295,6 +295,11 @@ export interface AuthMethod {
 export interface AgentSession {
   id: string
   issueCode: string
+  /** What the conversation was started about, when the app says so (a relayed conversation's
+   *  `context.kind`: `issue`, `plugin`, `palette`, `quick`). Absent on the local road, and absent
+   *  for a conversation started with no context at all, which is how a trigger's job with no issue
+   *  (an operations check) is recorded. `utils/agentSessionKind.ts` reads it. */
+  contextKind?: string
   runnerId: string
   model: string
   cwd?: string

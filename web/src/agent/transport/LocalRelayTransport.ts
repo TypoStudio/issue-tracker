@@ -1835,6 +1835,7 @@ export class LocalRelayTransport implements AgentTransport, QuickChatTransport {
     const session: AgentSession = {
       id: conversationId,
       issueCode: issueCodeOf(snapshot.context),
+      contextKind: snapshot.context?.kind || undefined,
       issueTitle: snapshot.title,
       title: snapshot.title,
       runnerId: snapshot.runnerId,
@@ -1876,6 +1877,7 @@ export class LocalRelayTransport implements AgentTransport, QuickChatTransport {
     const session: AgentSession = {
       id,
       issueCode: issueCodeOf(row.context),
+      contextKind: row.context?.kind || undefined,
       issueTitle: row.title || undefined,
       title: row.title || undefined,
       runnerId: row.runnerId ?? '',

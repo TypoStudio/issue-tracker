@@ -231,7 +231,7 @@
                     <span v-if="runnerName(r.s.runnerId)">{{ runnerName(r.s.runnerId) }}</span>
                     <span v-if="r.s.model">{{ r.s.model }}</span>
                     <span :title="ago(r.at)">{{ when(r.at) }}</span>
-                    <span v-if="isPalette(r.s.issueCode)" class="ag-code-palette" :title="t('agent.manage.paletteHint')">{{ t('agent.manage.paletteBadge') }}</span>
+                    <span v-if="isPalette(r.s)" class="ag-code-palette" :title="t('agent.manage.paletteHint')">{{ t('agent.manage.paletteBadge') }}</span>
                     <span v-if="r.s.cwd" class="ag-folder" :title="folderPath(r.s.cwd)">{{ folderLabel(r.s.cwd) }}</span>
                     <span v-if="customPerm(r.s.permissionMode)" :title="t('agent.permission.label')">{{ t(`agent.permission.${r.s.permissionMode}`) }}</span>
                     <span v-if="!onThisServer(r.s.server)" class="ag-foreign" :title="r.s.server || t('agent.manage.serverUnknown')">{{ hostOf(r.s.server) }}</span>
@@ -281,6 +281,8 @@ import { navIcon, actionIcon } from '@/utils/uiIcons'
 import { useAgentSessionStore, isResumable, type AgentSession } from '@/stores/agentSessionStore'
 import { useAgentJobsStore } from '@/stores/agentJobsStore'
 import { useAgentAskStore, PALETTE_SESSION_CODE } from '@/stores/agentAskStore'
+import { isIssuelessWork, isPaletteSession } from '@/utils/agentSessionKind'
+import { markSeen } from '@/utils/agentSeen'
 import { openPalette } from '@/composables/useCommandPalette'
 import { useIssueStore } from '@/stores/issueStore'
 import { useIssueViewStore } from '@/stores/issueViewStore'
@@ -338,7 +340,7 @@ const askStore = useAgentAskStore()
 const issueStore = useIssueStore()
 const issueViewStore = useIssueViewStore()
 const dialog = useDialogStore()
-const { inActiveOrg, orgless, rowInActiveOrg } = useIssueOrgScope()
+const { inActiveOrg, rowInActiveOrg } = useIssueOrgScope()
 
 const runners = ref<Runner[]>([])
 const now = ref(Date.now())
@@ -360,12 +362,13 @@ type Scoped = { id?: string; issueCode: string; server?: string | null }
 /**
  * The palette conversation, on either road (RLY-5-68).
  *
- * On the local road it carries the placeholder code `AGENT`; over the relay it carries nothing at
- * all, because the app records a `quick` conversation with no issue. Both are the same feature —
- * 빠른 검색 — and the badge, the name and the org exemption below all follow from that.
+ * On the local road it carries the placeholder code `AGENT`; over the relay it carries no code and
+ * is told by what it was started as (`quick`). Both are the same feature — 빠른 검색 — and the badge
+ * and the name below follow from that. A conversation with no code that was not started as one is a
+ * trigger's job with no issue (an operations check): work, not 빠른 검색 (`isIssuelessWork`).
  */
-function isPalette(issueCode: string): boolean {
-  return issueCode === PALETTE_SESSION_CODE || orgless(issueCode)
+function isPalette(s: AgentSession): boolean {
+  return isPaletteSession(s)
 }
 
 /** A row whose issue this window can actually fetch: same server, same org. */
@@ -548,15 +551,16 @@ const triggerSessionIds = computed(() => {
 function kindIcon(r: Row): string {
   if (r.kind === 'trigger') return 'zap'
   if (r.kind === 'job') return 'activity'
-  if (isPalette(r.s.issueCode)) return 'search'
-  return triggerSessionIds.value.has(r.s.id) ? 'zap' : 'sparkles'
+  if (isPalette(r.s)) return 'search'
+  // A conversation with no issue that is not the palette's was started by a trigger.
+  return triggerSessionIds.value.has(r.s.id) || isIssuelessWork(r.s) ? 'zap' : 'sparkles'
 }
 
 /** The issue code shown before the title, or '' — a palette chat or a release has none. */
 function rowCode(r: Row): string {
   if (r.kind === 'trigger') return triggerIssueCode(r.j)
   if (r.kind === 'job') return r.j.issueCode
-  return isPalette(r.s.issueCode) ? '' : r.s.issueCode
+  return isPalette(r.s) ? '' : r.s.issueCode
 }
 
 function rowCodeOpenable(r: Row): boolean {
@@ -582,7 +586,8 @@ function primaryAction(r: Row): 'answer' | 'resume' | '' {
   if (needsAnswer(r.s)) return 'answer'
   // The palette resumes its own conversation on the next question; resuming it from here would
   // reattach the process without the surface that owns it.
-  if (r.group === 'ended' && isResumable(r.s) && !isPalette(r.s.issueCode)) return 'resume'
+  // Nor a trigger's job with no issue: its row opens the run, and a follow-up is typed there.
+  if (r.group === 'ended' && isResumable(r.s) && !isPalette(r.s) && !isIssuelessWork(r.s)) return 'resume'
   return ''
 }
 
@@ -719,7 +724,7 @@ function mismatchOf(s: AgentSession): string {
  * gets here — and, if it has ended, one that can be resumed to take it.
  */
 function nextOf(s: AgentSession): NextStep | '' {
-  if (!openable(s) || isPalette(s.issueCode)) return ''
+  if (!openable(s) || isPalette(s)) return ''
   if (!isAlive(s) && !isResumable(s)) return ''
   return nextStepOf(laneFor(s), hasIssue(s.issueCode))
 }
@@ -875,7 +880,7 @@ const canShareAny = computed(() => {
 
 /** Plus D8: a conversation belonging to another deployment is not this one's to share. */
 function canShare(s: AgentSession): boolean {
-  return canShareAny.value && onThisServer(s.server) && !isPalette(s.issueCode)
+  return canShareAny.value && onThisServer(s.server) && !isPalette(s) && !isIssuelessWork(s)
 }
 
 /** Named by what choosing it does, since it is a menu item now rather than a switch. */
@@ -961,7 +966,7 @@ function issueTitle(code: string, stored?: string): string {
  * asked — is what tells one apart from another.
  */
 function rowName(s: AgentSession): string {
-  if (isPalette(s.issueCode)) return s.title || ''
+  if (isPalette(s)) return s.title || ''
   return issueTitle(s.issueCode, s.issueTitle) || s.title || ''
 }
 
@@ -970,20 +975,19 @@ function rowName(s: AgentSession): string {
  * surface offering actions the session was never started for.
  */
 function openSession(s: AgentSession) {
-  // The two roads point the palette differently: a local session by its id, a relayed
-  // conversation through `relayConversationId` (RLY-5-103). The relayed one used to open in the
-  // conversation dialog instead — RLY-5-68 said the palette could not carry it on, which stopped
-  // being true once it continued conversations by id.
-  if (s.issueCode === PALETTE_SESSION_CODE) {
-    askStore.openLocalSession(s.id)
+  // Both roads open the palette's conversation the way the sidebar does (`openWorkSession`): the
+  // palette draws every conversation in the work dialog now, and the older calls this used
+  // (`openLocalSession`, `openRelayConversation`) left that dialog on an empty new conversation.
+  if (isPalette(s)) {
+    askStore.openWorkSession(s.id)
+    // Opening it is reading it: the palette is not one of the store's windows, so nothing else
+    // would take the row out of 확인 필요.
+    markSeen(s.id)
     openPalette()
     return
   }
-  if (isPalette(s.issueCode)) {
-    void askStore.openRelayConversation(s.id, s.runnerId)
-    openPalette()
-    return
-  }
+  // Everything else is work, with or without an issue. A trigger's job with no issue (an operations
+  // check) lands here: it is not the palette's, and the palette had nothing to show for it.
   sessionStore.open(s.id)
 }
 

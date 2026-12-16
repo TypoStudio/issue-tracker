@@ -20,6 +20,8 @@
         <div class="dp-header-left">
           <!-- A plugin build conversation has a label, not an issue to open: show its title. -->
           <span v-if="session.issueCode === PLUGIN_SESSION_CODE" class="al-code">{{ session.title || session.issueCode }}</span>
+          <!-- Neither has a trigger's job with no issue (an operations check): its title is the trigger's name. -->
+          <span v-else-if="!session.issueCode" class="al-code" data-test="live-title-no-issue">{{ session.title || '' }}</span>
           <button v-else type="button" class="al-code" :title="t('agent.dialog.openIssue')" @click="openIssue">
             {{ session.issueCode }}
           </button>
@@ -75,7 +77,7 @@
                a repo keeps the button and says why — pressing it and getting nothing is worse
                than being told where the scan has to happen (design §3, last paragraph). -->
           <button
-            v-if="!isPaletteSession && gitSupport !== 'unsupported'"
+            v-if="!isPaletteSession && session.issueCode && gitSupport !== 'unsupported'"
             class="header-btn"
             :disabled="gitSupport !== 'direct'"
             :title="gitSupport === 'direct' ? t('agent.diff.openTitle') : gitNote"
@@ -84,7 +86,7 @@
             <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="13" height="13" v-html="actionIcon('code')"></svg>
             {{ t('agent.diff.open') }}
           </button>
-          <span v-if="gitSupport === 'native'" class="al-gate-note">{{ gitNote }}</span>
+          <span v-if="session.issueCode && gitSupport === 'native'" class="al-gate-note">{{ gitNote }}</span>
           <!-- A plugin build conversation's counterpart of the issue panel: the draft it is working on. -->
           <button
             v-if="pluginSideId"
@@ -715,7 +717,7 @@ const { modalStackId, overlayZ, isTop, raise, expanded, toggleExpand, overlayCla
   prefix: 'live',
   kind: 'chat',
   // 빠른 검색's conversation is one window like the others — only its single instance sets it apart.
-  label: () => (props.palette ? t('agent.windows.quickChat') : session.value?.issueCode || ''),
+  label: () => (props.palette ? t('agent.windows.quickChat') : session.value?.issueCode || session.value?.title || ''),
   close: () => emit('close'),
   placementKey: 'it-agent-live-dialog-box',
   expandKey: EXPAND_KEY,

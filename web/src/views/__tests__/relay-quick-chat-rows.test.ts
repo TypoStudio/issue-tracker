@@ -53,6 +53,16 @@ function session(id: string, issueCode: string, title: string): AgentSession {
   }
 }
 
+/** A relayed 빠른 검색: no issue code, started as `quick` (`LocalRelayTransport` reads `context.kind`). */
+function quick(id: string, title: string): AgentSession {
+  return { ...session(id, '', title), contextKind: 'quick' }
+}
+
+/** A trigger's job with no issue (an operations check): no issue code and no context at all. */
+function check(id: string, title: string): AgentSession {
+  return { ...session(id, '', title), status: 'exited' }
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
@@ -111,7 +121,7 @@ async function mountView(sessions: AgentSession[]) {
 describe('에이전트 관리 with an active organization', () => {
   it('keeps a 빠른 검색 conversation that carries no issue code', async () => {
     const wrapper = await mountView([
-      session('conv_quick', '', '커밋 안된 파일 보여줘'),
+      quick('conv_quick', '커밋 안된 파일 보여줘'),
       session('conv_issue', 'FON-2', '로그인 만료'),
     ])
     await wrapper.vm.$nextTick()
@@ -134,13 +144,13 @@ describe('에이전트 관리 with an active organization', () => {
   })
 })
 
-// RLY-5-103. A relayed 빠른 검색 opened in the work dialog — a surface offering actions the
-// conversation was never started for — because RLY-5-68 believed the palette could not carry a
-// relay conversation on. It continues them by id now, so the row goes to the palette, pointed at
-// that conversation and at the runner it was started with.
+// RLY-5-103 sent a relayed 빠른 검색 to the palette, pointed at the conversation through the old quick
+// thread (`relayConversationId`). The palette draws every conversation in the work dialog now, so
+// that left the dialog on an empty new conversation. The row opens the way the sidebar and the
+// palette's own 이전 대화 do: as the palette's work session, on the runner it was started with.
 describe('opening a row', () => {
   it('opens a relayed 빠른 검색 in the palette, on that conversation', async () => {
-    const wrapper = await mountView([session('conv_quick', '', '커밋 안된 파일 보여줘')])
+    const wrapper = await mountView([quick('conv_quick', '커밋 안된 파일 보여줘')])
     await wrapper.vm.$nextTick()
     const { useAgentAskStore } = await import('@/stores/agentAskStore')
     const { useAgentSessionStore } = await import('@/stores/agentSessionStore')
@@ -150,33 +160,46 @@ describe('opening a row', () => {
     await new Promise((r) => setTimeout(r, 0))
 
     const ask = useAgentAskStore()
-    expect(ask.relayConversationId).toBe('conv_quick')
+    expect(ask.workSessionId).toBe('conv_quick')
     expect(ask.selectedRunnerId).toBe('rnr_1')
     expect(ask.conversing).toBe(true)
+    // Not the old quick thread, which the work dialog does not draw.
+    expect(ask.relayConversationId).toBeNull()
     expect(opened).not.toHaveBeenCalled()
   })
 
-  // RLY-5-104. It opened on the right conversation — and on an empty thread. The app's transcript of
-  // a quick chat holds the questions as typed, with no `[user]` marker, and the rebuild read every
-  // one of them as a tool-result continuation and dropped it.
-  it('shows the thread that conversation already has', async () => {
-    // The relay's shape, as `readSessionTranscript` builds it from the snapshot's turns.
-    fake.transcript = [
-      { type: 'user', message: { content: [{ type: 'text', text: '커밋 안된 파일 보여줘' }] } },
-      { type: 'assistant', message: { content: [{ type: 'text', text: '변경된 파일은 두 개입니다.' }] } },
-    ]
-      .map((line) => JSON.stringify(line))
-      .join('\n')
-    const wrapper = await mountView([session('conv_quick', '', '커밋 안된 파일 보여줘')])
+  it('counts opening a 빠른 검색 as reading it', async () => {
+    const { seenAtOf } = await import('@/utils/agentSeen')
+    const later = Date.now() + 3_600_000
+    const wrapper = await mountView([{ ...quick('conv_quick', '빠른 질문'), lastActivityAt: later }])
     await wrapper.vm.$nextTick()
-    const { useAgentAskStore } = await import('@/stores/agentAskStore')
+    const before = Date.now()
 
     await wrapper.find('.ag-row').trigger('click')
-    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0))
 
-    const turns = useAgentAskStore().turns
-    expect(turns.map((turn) => turn.question)).toEqual(['커밋 안된 파일 보여줘'])
-    expect(turns[0]!.answer).toBe('변경된 파일은 두 개입니다.')
+    expect(seenAtOf('conv_quick')).toBeGreaterThanOrEqual(before)
+  })
+
+  // An operations check runs with no issue, so its conversation has no code either. It was listed
+  // as a 빠른 검색 and opened in the palette, which showed an empty 에이전트에게 묻기.
+  it('opens a trigger job with no issue in the work dialog, not in the palette', async () => {
+    const wrapper = await mountView([check('conv_check', '[운영] 야간 점검')])
+    await wrapper.vm.$nextTick()
+    const { useAgentAskStore } = await import('@/stores/agentAskStore')
+    const { useAgentSessionStore } = await import('@/stores/agentSessionStore')
+    const opened = vi.spyOn(useAgentSessionStore(), 'open').mockResolvedValue(undefined as never)
+
+    // Ended work starts folded.
+    await wrapper.find('.ag-group-toggle').trigger('click')
+    expect(wrapper.text()).toContain('[운영] 야간 점검')
+    expect(wrapper.find('.ag-code-palette').exists()).toBe(false)
+
+    await wrapper.find('.ag-row').trigger('click')
+
+    expect(opened).toHaveBeenCalledWith('conv_check')
+    const ask = useAgentAskStore()
+    expect(ask.workSessionId).toBeNull()
+    expect(ask.relayConversationId).toBeNull()
   })
 
   it('still opens an issue conversation in the work dialog', async () => {
@@ -222,7 +245,7 @@ describe('에이전트 관리 lane tiles', () => {
     const running = { ...session('conv_run', 'FON-3', '실행 중'), status: 'running' as const }
     const ended = { ...session('conv_done', 'FON-2', '끝난 턴'), lastActivityAt: Date.now() + 3_600_000 }
     // Older than this browser's first look at the lanes, so it counts as already seen: 대기.
-    const quiet = { ...session('conv_quick', '', '빠른 질문'), createdAt: 1, lastActivityAt: 1 }
+    const quiet = { ...quick('conv_quick', '빠른 질문'), createdAt: 1, lastActivityAt: 1 }
     const wrapper = await mountView([running, ended, quiet])
     await wrapper.vm.$nextTick()
 

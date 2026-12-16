@@ -797,3 +797,26 @@ describe('AgentLiveDialog as the 빠른 검색 conversation', () => {
     expect(wrapper.find('.al-empty').exists()).toBe(false)
   })
 })
+
+// An operations check runs with no issue. Its conversation opens in this dialog (에이전트 관리,
+// the sidebar), so the header has to name it by its own title and leave the issue's tools out.
+describe('AgentLiveDialog for a trigger job with no issue', () => {
+  const check = () => session({ issueCode: '', issueTitle: undefined, title: '[운영] 야간 점검' })
+
+  it('names the conversation by its title instead of an empty issue button', async () => {
+    const wrapper = await mountDialog(capabilitiesWith({}), check())
+    const title = wrapper.find('[data-test="live-title-no-issue"]')
+    expect(title.exists()).toBe(true)
+    expect(title.text()).toBe('[운영] 야간 점검')
+    expect(title.element.tagName).toBe('SPAN')
+    expect(wrapper.find('button.al-code').exists()).toBe(false)
+  })
+
+  it('offers neither the issue nor its changed source', async () => {
+    const wrapper = await mountDialog(capabilitiesWith({}), check())
+    const { i18n } = await import('@/i18n')
+    const labels = wrapper.findAll('.header-btn').map((b) => b.text())
+    expect(labels).not.toContain(i18n.global.t('agent.dialog.openIssue'))
+    expect(labels).not.toContain(i18n.global.t('agent.diff.open'))
+  })
+})
