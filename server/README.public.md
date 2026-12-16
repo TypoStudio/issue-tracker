@@ -6,7 +6,7 @@
 
 An add-on for Simple Issue Tracker, for using it on your own with no server, sign-up or login screen.
 
-Intro page: [issue-tracker.typostudio.dev](https://issue-tracker.typostudio.dev)
+Intro page: [sitk.app](https://sitk.app)
 
 ## What you get
 
@@ -101,7 +101,7 @@ Node.js, PostgreSQL (embedded-postgres) and npm packages ship with this add-on u
 
 Simple Issue Tracker의 추가기능입니다. 서버를 따로 두지 않고, 가입이나 로그인 화면 없이 혼자 씁니다.
 
-소개 페이지: [issue-tracker.typostudio.dev](https://issue-tracker.typostudio.dev/ko/)
+소개 페이지: [sitk.app](https://sitk.app/ko/)
 
 ## 들어 있는 것
 
