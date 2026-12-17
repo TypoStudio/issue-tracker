@@ -95,6 +95,52 @@ Match surrounding code and use 2-space indentation. Backend code is CommonJS Jav
 
 Frontend code uses Vue SFCs with `<script setup lang="ts">`, Pinia, and TypeScript. Use PascalCase component/view filenames (for example, `IssueDetailView.vue`) and camelCase elsewhere. Add theme tokens instead of raw component hex colors. No formatter or linter is configured.
 
+## UI Design & Shared Components
+
+A new screen must look like it was always part of the app. Before writing a page, read
+`web/DESIGN.md` (the visual system: colours, type, radius, spacing, components) and, for CRM
+surfaces, the root `design.md`. Then copy the structure of the closest existing page instead of
+designing a new one: settings-style pages follow `TriggerSettingsView.vue` or
+`WidgetSettingsView.vue`, list/board pages follow `IssueListView.vue`, dashboards follow
+`DashboardView.vue`.
+
+Page skeleton (settings, management and dashboard pages):
+
+- The page title and subtitle come from the route's `meta.titleKey` / `meta.subtitleKey`, drawn by
+  `App.vue`'s header. Do not add a second page-level `<h1>` or a custom hero inside the view.
+- Wrap the content in `.settings-wrap`; for two columns use `.settings-cols` > `.settings-col`
+  (main column first). Do not invent another grid for the same job.
+- Each section is one `<section class="card">` with a `<header class="card-head">` holding
+  `<h2 class="card-title">` + `<svg class="card-title-icon">` (icon from `actionIcon()` in
+  `utils/uiIcons.ts`) + optional `.card-count`, and a `.card-desc` line under it. Collapsible
+  sections use `useCollapsibleSections` (`sec-head`, `sec-toggle`, `sec-chev`). One containment
+  layer: never a bordered card inside another card.
+
+Use the shared pieces, never a look-alike:
+
+- Buttons: `btn` + `btn-primary` (the one main action), `btn-ghost`/`btn-outline` (secondary),
+  `btn-danger`, sizes `btn-sm`/`btn-xs`; row actions `btn-action`; plain text `btn-text`.
+  Inputs: `field` (`field-sm`). Status: `pill` (`pill-sm`) with the semantic tones. These are
+  UnoCSS shortcuts (`web/uno.config.ts`) and globals in `web/src/assets/main.scss`.
+- Components: `BaseModal` for any dialog, `useDialog()` (`stores/dialogStore.ts`) for confirm /
+  alert / prompt (never `window.alert`/`confirm`), `ComboSelect`, `SegmentSelect`,
+  `AssigneeSelect`, `ProjectPicker`, `DateField`, `DateRangeControl`, `LoadingInline` /
+  `Skeleton` for loading, `UserAvatar`, `IssueStatusPill`.
+- Colours, spacing, radius, shadow and fonts only through the theme tokens (`--primary-*`,
+  `--neutral-*`, semantic tones, `--space-*`, `--radius-*`, `--shadow-*`, `--font-*`). No raw hex,
+  no new hues, no decorative gradients; check both light and dark mode and every theme in
+  `web/public/themes/`.
+- Scoped CSS in a view may arrange the page (layout, responsive collapse). It must not redraw the
+  chrome of a button, input, card, pill or modal that already exists. If a pattern is genuinely
+  missing, add it once as a shared component or shortcut, document it in `web/DESIGN.md`, and use
+  it from there.
+- Every visible string goes through i18n with keys in `ko.json`, `en.json` and `ja.json`
+  (`web/src/i18n/ja.test.ts` checks the key sets match).
+
+Before finishing a UI change, look at it next to an existing page in the running app (light and
+dark, narrow and wide) and fix anything that does not line up: title size, card spacing, button
+height, colours.
+
 ## Testing Guidelines
 
 No automated suite is implemented; `TESTING.md` proposes Playwright. Verify changed flows against Docker Compose and use `api/postman/` for API checks. For regression-prone changes, add a focused script under `api/scripts/` or a Postman request and record validation in the pull request.
