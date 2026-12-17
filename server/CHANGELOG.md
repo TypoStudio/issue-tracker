@@ -3,6 +3,22 @@
 버전마다 `## <버전>` 하나, 그 아래 `### ko` 와 `### en`. 최신 버전이 위에 온다. `build-package.sh` 가 이 파일에서 최근 몇 개
 버전을 manifest 의 `notes` 에 넣고, 앱은 그대로 글자로 보여 준다. 사용자에게 보이는 글이므로 쓰는 사람의 말로 적는다.
 
+## 0.1.16
+
+### ko
+- 일본어 화면을 고를 수 있습니다. 로그인 화면과 내 프로필에서 日本語 를 고르면 됩니다. 한국어·영어로만 있는 내용(샘플 프로젝트, 메일 양식, 약관)은 일본어 사용자에게 영어로 보입니다.
+- 앱의 에이전트 대화에서 '자동 판단'·'묻지 않음' 모드로 두면 필드 변경, 댓글, 이슈 생성, 작업 시작 같은 일상적인 이슈 작업을 묻지 않고 바로 합니다. 삭제, 계정 생성, 설정 변경, 외부 전송은 계속 묻습니다(앱 0.3.15 이상).
+- 비공개 프로젝트에서 이슈를 올린 사람이 자기 이슈를 고칠 수 있습니다. 삭제는 전처럼 프로젝트 팀만 할 수 있습니다.
+- 사용자 관리에서 에이전트 토큰을 만들면 그 토큰으로 에이전트를 연결하는 방법이 바로 옆에 나옵니다.
+- 새 버전으로 바뀐 뒤 열려 있던 창이 깨진 화면을 보이지 않고, 새 화면으로 다시 읽어 원래 보던 페이지로 돌아갑니다.
+
+### en
+- The interface can be shown in Japanese: pick 日本語 on the sign-in screen or in your profile. Content that exists only in Korean and English (sample projects, mail templates, policies) is shown in English to a Japanese user.
+- In the app's agent chat, the "auto" and "don't ask" modes now run everyday issue work (changing fields, comments, creating issues, starting work) without asking. Deletes, account creation, settings changes and anything sent outside still ask (app 0.3.15 or later).
+- In a confidential project, the person who reported an issue can edit it. Deleting it stays with the project's team.
+- Creating an agent token in user management shows how to connect an agent with it, right beside the token.
+- A window left open across an update reloads into the new version and returns to the page it was on, instead of showing a broken screen.
+
 ## 0.1.15
 
 ### ko
