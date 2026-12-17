@@ -1008,7 +1008,7 @@ impl TriggerWorker {
     /// Takes one of the `limit` places, or `None` when they are all in use.
     fn reserve(&self, limit: usize) -> Option<Slot<'_>> {
         self.active
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < limit).then_some(n + 1))
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < limit).then_some(n + 1))
             .ok()
             .map(|_| Slot { worker: self, ran: false })
     }
@@ -1973,6 +1973,8 @@ impl RuntimeSessionLauncher {
             }),
             instructions: None,
             principal: Some(spec.account_user_id.clone()),
+            // The base's resident session runs it (`sessions::start_conversation`), not the feature.
+            run_by_feature: false,
         };
         let filed = crate::runtime::conversations::save_start(rt, deployment_id, &conversation_id, &start)
             .and_then(|()| crate::runtime::conversations::save_context(rt, deployment_id, &conversation_id, &start));

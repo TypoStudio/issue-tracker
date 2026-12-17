@@ -5,9 +5,9 @@ This repository is licensed under the Functional Source License, Version 1.1,
 ALv2 Future License (FSL-1.1-ALv2). Its full text is below.
 
 The parts that come from Ari Base <https://github.com/TypoStudio/ari-base>
-are covered by the Ari Base License 1.0 instead. Its text is in the file
-LICENSE-Ari-Base. Those parts are the files this repository shares with
-Ari Base, mainly:
+are covered by the Apache License, Version 2.0 instead. Its text is in the
+file LICENSE-Ari-Base, and the notices it asks to keep are in NOTICE. Those
+parts are the files this repository shares with Ari Base, mainly:
 
 - app/, outside the tracker's own folders (app/src/tracker/,
   app/test/tracker/ and app/src-tauri/src/tracker/)

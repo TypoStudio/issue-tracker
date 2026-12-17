@@ -32,7 +32,7 @@
 //! per-browser narrowing here would add no confidentiality that the neighbouring routes decline to
 //! add. Written down in README §8 as well, so that a later ticket adding a `browser_key_id` column
 //! to `commands` for some other reason does not read this route as a bug. It does narrow by account
-//! (IST-75), as they do: a command on another account's conversation answers `unknown`.
+//! as they do: a command on another account's conversation answers `unknown`.
 
 use super::super::envelope::CONTROL_CONVERSATION_ID;
 use super::super::guard::Allowed;
@@ -62,7 +62,7 @@ pub fn status(transport: &LocalTransport, allowed: &Allowed, command_id: &str) -
     // `event` is the terminal event a resend would have been answered with, and it is present only
     // when there *is* one. An accepted-and-running command has no outcome yet, and reporting an
     // acknowledgement as one is how a running turn gets drawn as finished.
-    // IST-75: another account's command reads as one this app never saw.
+    // Another account's command reads as one this app never saw.
     let found = found.filter(|status| {
         !core.hidden_from(&session.deployment_id, &status.conversation_id, &session.browser_key_id)
     });

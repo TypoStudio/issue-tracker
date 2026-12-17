@@ -128,8 +128,9 @@ pub enum Route {
     /// control command's conversation is the reserved `"-"` (§2.3).
     CommandStatus { command_id: String },
     /// `POST /v1/feature/<path>` — a route of the app's feature (`local::FeatureRoutes`), named by
-    /// the rest of the path. Answered without a session only where the feature says so; a path the
-    /// feature does not have is a 404 like any other.
+    /// the rest of the path. Only when the feature installed routes and knows this one; every other
+    /// such path is a 404 like any unknown path. Answered without a session only where the feature
+    /// says so.
     Feature { path: String },
 }
 
@@ -452,12 +453,25 @@ pub enum Decision {
 pub struct Guard {
     config: GuardConfig,
     rate: RateLimiter,
+    /// The app feature's `/v1/feature/` routes, once installed (`LocalTransport::set_feature_routes`).
+    /// Unset — the default — every such path is a 404, as before the seam.
+    feature_routes: std::sync::OnceLock<std::sync::Arc<dyn super::local::FeatureRoutes>>,
 }
 
 impl Guard {
     pub fn new(config: GuardConfig) -> Guard {
         let rate = RateLimiter::new(config.rate);
-        Guard { config, rate }
+        Guard { config, rate, feature_routes: std::sync::OnceLock::new() }
+    }
+
+    /// Installs the app feature's routes. Once; a second call is ignored.
+    pub(crate) fn set_feature_routes(&self, routes: std::sync::Arc<dyn super::local::FeatureRoutes>) {
+        let _ = self.feature_routes.set(routes);
+    }
+
+    /// The app feature's routes, when it installed any.
+    pub(crate) fn feature_routes(&self) -> Option<&std::sync::Arc<dyn super::local::FeatureRoutes>> {
+        self.feature_routes.get()
     }
 
     pub fn config(&self) -> &GuardConfig {
@@ -506,6 +520,13 @@ impl Guard {
             // nothing about its surface, not even "that path is not here".
             None => return reject(404, "unknown-route", None),
         };
+        // A feature path the feature does not have — or every one, when it installed no routes — is
+        // an unknown path, answered as one.
+        if let Route::Feature { path } = &route {
+            if !self.feature_routes.get().is_some_and(|routes| routes.knows(path)) {
+                return reject(404, "unknown-route", None);
+            }
+        }
 
         // 4. The session, and the binding that is the whole point of D8.
         let session = match header(headers, SESSION_HEADER) {
@@ -522,18 +543,22 @@ impl Guard {
                     // approval (a new commit, the window closing) take effect on the next request
                     // instead of whenever the session happens to idle out, and it needs nobody to
                     // remember to close anything.
-                    if browsers
-                        .find(&session.deployment_id, &session.browser_key_id)
-                        .is_none()
-                    {
+                    let Some(approved) = browsers.find(&session.deployment_id, &session.browser_key_id) else {
                         return reject(403, "browser-key-revoked", Some(origin));
-                    }
+                    };
                     // So is whether this app still answers that deployment at all — a Standalone
                     // origin only while its child runs — so a stopped child's session ends on its
                     // next request, here and through the window relay alike, whether or not
                     // anything has revoked it yet (P2 verify T-2).
                     if !host.deployment_live(&session.deployment_id) {
                         return reject(403, "deployment-not-live", Some(origin));
+                    }
+                    // And the account the approval names, while its own connection stands (T3,
+                    // security review L2): the window relay asks this per frame
+                    // (`agent_window::frame_allowed`), and a session that came through a window
+                    // must not outlive its account on the socket either.
+                    if !host.account_live(&session.deployment_id, &approved.principal) {
+                        return reject(403, "account-not-live", Some(origin));
                     }
                     Some(session)
                 }
@@ -559,13 +584,18 @@ impl Guard {
             return reject(429, "rate-limited", Some(origin));
         }
 
-        // 5. Pre-session origins must be a deployment somebody approved a key for. `/v1/health` is
-        //    the documented exception — see `origin_is_wellformed`. So is the *preflight* of a
-        //    feature route: such a route can be the call a page makes while the approval it asks
-        //    about is still being recorded (a first approval outside an app window), and a refused
-        //    preflight turns the answer into an opaque network error — which is also what "the app
-        //    is not running" looks like. The request itself is still judged here.
-        let preflight_of_feature = *method == Method::OPTIONS && matches!(route, Route::Feature { .. });
+        // 5. Pre-session origins must be a deployment an app window attached for. `/v1/health` is
+        //    the documented exception — see `origin_is_wellformed`. (The preflight exemption for
+        //    `/v1/pairings/complete` went with the route in P2.)
+        //    So is the *preflight* of a route the app feature installed **and marked**
+        //    (`FeatureRoutes::preflight_before_approval`): such a route can be the call a page makes
+        //    while the approval it asks about is still being recorded (a first approval outside an
+        //    app window), and a refused preflight turns the answer into an opaque network error.
+        //    Unmarked, a route's preflight is refused here like any other — it would tell every
+        //    website the route exists. The request itself is still judged here.
+        let preflight_of_feature = *method == Method::OPTIONS
+            && matches!(&route, Route::Feature { path }
+                if self.feature_routes.get().is_some_and(|routes| routes.preflight_before_approval(path)));
         if session.is_none()
             && route != Route::Health
             && !preflight_of_feature
@@ -721,6 +751,32 @@ fn rejection_line(method: &Method, path: &str, headers: &HeaderMap, rejection: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `/v1/feature/` path resolves only to a well-formed one, and the guard answers it — and its
+    /// preflight — like an unknown path until the app feature installs routes that know it.
+    #[test]
+    fn a_feature_path_is_unknown_until_the_feature_installs_it() {
+        struct One;
+        impl super::super::local::FeatureRoutes for One {
+            fn knows(&self, path: &str) -> bool {
+                path == "approvals/finish"
+            }
+            fn handle(&self, _request: super::super::local::FeatureRouteRequest<'_>) -> super::super::local::FeatureRouteAnswer {
+                unreachable!("not reached in this test")
+            }
+        }
+        for bad in ["/v1/feature/", "/v1/feature//finish", "/v1/feature/Approvals/finish", "/v1/feature/a/../b", "/v1/feature/a/", "/v1/feature/a_b"] {
+            assert!(resolve_route(bad).is_none(), "{bad}");
+        }
+        assert_eq!(
+            resolve_route("/v1/feature/approvals/finish").map(|(route, _)| route),
+            Some(Route::Feature { path: "approvals/finish".into() })
+        );
+        let guard = Guard::new(GuardConfig::new(4100));
+        assert!(guard.feature_routes().is_none(), "none by default");
+        guard.set_feature_routes(std::sync::Arc::new(One));
+        assert!(guard.feature_routes().is_some_and(|r| r.knows("approvals/finish") && !r.knows("approvals/other")));
+    }
 
     fn list(entries: &[&str]) -> Vec<String> {
         entries.iter().map(|e| normalize_allow_entry(e)).collect()

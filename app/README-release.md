@@ -212,7 +212,7 @@ The `--platform windows` branch only builds and has never been run.
 
 ## 5. License and third-party notices
 
-This repository is under the Functional Source License, Version 1.1, ALv2 Future License (FSL-1.1-ALv2, `LICENSE` at the root). The parts that come from Ari Base are under the Ari Base License 1.0 instead (`LICENSE-Ari-Base` — derivative works may be sold freely, but selling the template itself or a mere reskin of it is forbidden). A release also contains other people's code besides this repository's, and most of those licenses (MIT, BSD, Apache-2.0 and so on) require
+This repository is under the Functional Source License, Version 1.1, ALv2 Future License (FSL-1.1-ALv2, `LICENSE` at the root). The parts that come from Ari Base are under the Apache License 2.0 instead (`LICENSE-Ari-Base`, with `NOTICE` — every distribution carries both). A release also contains other people's code besides this repository's, and most of those licenses (MIT, BSD, Apache-2.0 and so on) require
 the copyright and license notices to be included when distributing. What the scripts include now, and what they do not:
 
 | Release | Other people's code inside | Notices included now |

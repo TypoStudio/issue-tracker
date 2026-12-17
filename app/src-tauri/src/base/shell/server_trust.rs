@@ -20,7 +20,6 @@ use std::sync::Arc;
 
 use tauri::AppHandle;
 
-use crate::crypto::keys::PublicJwk;
 use crate::runtime::toolhost::ToolHost;
 
 /// What a provider answers to a page: the value, or the reason code the page shows
@@ -70,16 +69,14 @@ pub trait ServerTrust: Send + Sync {
     /// The window's grant, once it may attach. Waits for a connection of its account in flight.
     fn attach<'a>(&'a self, window: ServerWindow<'a>) -> Answer<'a, ServerGrant>;
 
-    /// Connects this computer to the window's account, for the registration the page started with
-    /// its own login (`pairing_id`) and the key the page made. Answers the id the page finishes the
-    /// registration with. Asks the person on this computer first.
-    fn enroll<'a>(
-        &'a self,
-        window: ServerWindow<'a>,
-        pairing_id: String,
-        browser_key_id: String,
-        browser_public_key: PublicJwk,
-    ) -> Answer<'a, String>;
+    /// Connects this computer to the window's account, with what the window's page sent for the
+    /// server's own registration (`agent_window_enroll`): one JSON object of at most
+    /// `agent_window::ENROLL_REQUEST_LIMIT` bytes that the base has not read. The page is a remote
+    /// one, so the provider checks every field it uses and refuses one it does not know. Asks the
+    /// person on this computer first (`runtime::native::NativeConfirmKind::ServerConnection`).
+    /// Answers what the page finishes the registration with — public values only: it goes back to
+    /// the remote page as it is.
+    fn enroll<'a>(&'a self, window: ServerWindow<'a>, request: serde_json::Value) -> Answer<'a, serde_json::Value>;
 
     /// The page's own "connect again" after the person said no, or after the connection was ended.
     /// Answers whether anything changed. A page can call it as often as it likes, so the provider
@@ -87,6 +84,15 @@ pub trait ServerTrust: Send + Sync {
     fn retry<'a>(&'a self, window: ServerWindow<'a>) -> Answer<'a, bool>;
 
     /// Every relayed frame: whether `principal`'s connection to `origin` still stands. From memory.
+    ///
+    /// Also what a server account's S-01 grants are held to: the base asks it before it honours or
+    /// records one (`RuntimeContext::account_live`, `permissions::held`), and ends that account's
+    /// grants the first time it answers no. **The provider's duty**: when an account's connection
+    /// ends — the server revoked it, the person disconnected it, a sign-out — answer no from then
+    /// on and call `shell::agent_window::end_principal_on(transport, origin, principal)` at once,
+    /// which closes that account's windows and sessions and ends its grants and any question it has
+    /// on screen. Without the call, a connection that ends and comes back before anything asked
+    /// would keep the old grants.
     fn holds(&self, origin: &str, principal: &str) -> bool;
 
     /// Whether any connection to `origin` stands — the guard's question on every request
@@ -101,7 +107,10 @@ pub trait ServerTrust: Send + Sync {
     /// The tools of `origin`'s conversations, or none (`runtime::RuntimeContext::tool_host`).
     fn tool_host(&self, app: &AppHandle, origin: &str) -> Option<Arc<dyn ToolHost>>;
 
-    /// The person removed `origin` from the app (`origins::remove`, the settings window).
+    /// The person removed `origin` from the app (`origins::remove`, the settings window). The base has
+    /// already ended the origin's windows, sessions and grants; taking a server off the picker's list
+    /// ends its windows and grants too (`agent_window::end_origin_on`) but keeps the registration, and
+    /// does not call this.
     fn origin_removed(&self, app: &AppHandle, origin: &str);
 }
 

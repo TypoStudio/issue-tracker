@@ -441,7 +441,9 @@ pub fn run() {
             shell::agent_window::agent_window_attach,
             shell::agent_window::agent_loopback_frame,
             // T3: connecting a server window's account, as the app's feature decides (`shell::server_trust`).
+            #[cfg(feature = "servers")]
             shell::agent_window::agent_window_enroll,
+            #[cfg(feature = "servers")]
             shell::agent_window::agent_window_retry,
             // The feature's server-window commands (`tracker::command_names::SERVER_COMMANDS`): signing
             // in through the system browser, and ending this computer's connection to the account.
@@ -600,12 +602,12 @@ pub fn run() {
             // and the chosen port is known by the time this line returns.
             // The app windows' approvals (IST-86-4). Empty at start: an approval belongs to one
             // document of one window and none outlives the run.
-            // The browsers a `pair` link approved are read on every request beside the app windows'
-            // (IST-122 R2). Without the `servers` module there are none.
-            #[cfg(feature = "servers")]
-            let browsers = std::sync::Arc::new(transport::ApprovedBrowsers::with_stored(&tracker::pairing::approvals::STORED));
-            #[cfg(not(feature = "servers"))]
-            let browsers = std::sync::Arc::new(transport::ApprovedBrowsers::new());
+            // Window approvals, and the app feature's stored ones beside them if it keeps any
+            // (`AppFeature::stored_browsers`; none by default).
+            let browsers = std::sync::Arc::new(match feature::app().stored_browsers {
+                Some(stored) => transport::ApprovedBrowsers::with_stored(stored),
+                None => transport::ApprovedBrowsers::new(),
+            });
             // The command core's §5 step 9 check (RLY-2-6), reading the **same** registry the
             // handshake does (RLY-2-7). It used to be a second list filled from the same query,
             // which is how the two come to disagree: a key revoked at runtime left one of them
@@ -732,9 +734,16 @@ pub fn run() {
                     let handle = app.handle().clone();
                     std::sync::Arc::new(move |origin: &str| standalone::is_live_origin(&handle, origin))
                 });
-                // T3: an origin the feature holds a connection to is served too (`ServerTrust::live`).
-                let host = match APP_FEATURE.server_trust {
-                    Some(server) => host.with_server_liveness(std::sync::Arc::new(move |origin: &str| server.live(origin))),
+                // T3: an origin the app's feature holds a connection to is served too
+                // (`shell::server_trust::ServerTrust::live`). A feature without one serves none.
+                let host = match feature::server_trust() {
+                    Some(server) => host
+                        .with_server_liveness(std::sync::Arc::new(move |origin: &str| server.live(origin)))
+                        // And each account's sessions only while its own connection stands
+                        // (security review L2), on the socket as through the window relay.
+                        .with_account_liveness(std::sync::Arc::new(move |origin: &str, principal: &str| {
+                            server.holds(origin, principal)
+                        })),
                     None => host,
                 };
                 let host: std::sync::Arc<dyn transport::TransportHost> = std::sync::Arc::new(host);
@@ -768,9 +777,9 @@ pub fn run() {
                         core_scope.clone() as std::sync::Arc<dyn runtime::commands::ScopeCheck>,
                         backend.clone() as std::sync::Arc<dyn runtime::commands::CommandBackend>,
                     );
-                    // T3: a server whose connection's lease lapsed refuses new work with
-                    // `lease_inactive`; the app's own origins are not the feature's and always pass.
-                    if let Some(server) = APP_FEATURE.server_trust {
+                    // T3: a server whose connection lapsed refuses new work with `lease_inactive`;
+                    // the app's own origins are not the feature's and always pass.
+                    if let Some(server) = feature::server_trust() {
                         core = core.with_lease_gate(std::sync::Arc::new(shell::server_trust::ServerLeaseGate(server)));
                     }
                     // RLY-5-4: the same table the guard answers 503 from, so a paused server refuses

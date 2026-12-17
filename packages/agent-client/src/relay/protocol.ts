@@ -943,10 +943,10 @@ export type InnerEvent =
 
 export type InnerMessage = InnerCommand | InnerEvent
 
-// --- feature messages (README §3.6, §4.4) -----------------------------------------------------
+// --- feature messages (README §3.8, §4.5) -----------------------------------------------------
 
 /**
- * A command an app feature adds to the protocol (README §3.6): `type` is `<prefix>.<name>`, where
+ * A command an app feature adds to the protocol (README §3.8): `type` is `<prefix>.<name>`, where
  * `<prefix>` is the feature's label, with the common fields of §3.0 and the feature's own fields. The
  * app decodes it against the feature's own table and refuses anything that table does not name.
  */
@@ -955,7 +955,7 @@ export interface FeatureCommand extends CommandBase {
   [field: string]: unknown
 }
 
-/** An event an app feature records in a conversation (README §4.4): the fields of §4.1 and its own. */
+/** An event an app feature records in a conversation (README §4.5): the fields of §4.1 and its own. */
 export interface FeatureEvent extends EventBase {
   type: string
   [field: string]: unknown
@@ -1029,7 +1029,7 @@ export function isEventType(type: string): type is InnerEvent['type'] {
 }
 
 /**
- * Whether `type` is a feature's message under `featurePrefix` (README §3.6, §4.4): `<prefix>.<name>`
+ * Whether `type` is a feature's message under `featurePrefix` (README §3.8, §4.5): `<prefix>.<name>`
  * with a non-empty name, and never a type of the base's tables — a name the base has is the base's.
  * Without a prefix nothing is a feature's.
  */
@@ -1043,7 +1043,7 @@ export function isFeatureType(type: string, featurePrefix: string | undefined): 
   )
 }
 
-/** Narrows an event to a feature's (README §4.4), for a client built with that feature's prefix. */
+/** Narrows an event to a feature's (README §4.5), for a client built with that feature's prefix. */
 export function isFeatureEvent(
   event: { type: string },
   featurePrefix: string | undefined,
@@ -1071,7 +1071,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** What a reader that knows one app feature passes: that feature's label (README §3.6). */
+/** What a reader that knows one app feature passes: that feature's label (README §3.8). */
 export interface FeatureOptions {
   featurePrefix: string
 }
@@ -1082,7 +1082,7 @@ export interface FeatureOptions {
  * message this build cannot interpret must not be handled as if it were understood (README §7:
  * no silent downgrade).
  *
- * With `featurePrefix`, a feature's message (`<prefix>.<name>`, README §3.6, §4.4) is read too. Its
+ * With `featurePrefix`, a feature's message (`<prefix>.<name>`, README §3.8, §4.5) is read too. Its
  * kind comes from the direction — a command travels browser-to-device and carries `commandId`, an
  * event travels device-to-browser and carries `seq` — because the name alone does not say.
  */

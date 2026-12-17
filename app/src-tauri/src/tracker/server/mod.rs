@@ -385,14 +385,13 @@ impl ServerTrust for ServerWindows {
         })
     }
 
-    fn enroll<'a>(
-        &'a self,
-        window: ServerWindow<'a>,
-        pairing_id: String,
-        browser_key_id: String,
-        browser_public_key: PublicJwk,
-    ) -> Answer<'a, String> {
-        Box::pin(async move { enroll_window(window, pairing_id, browser_key_id, browser_public_key).await })
+    fn enroll<'a>(&'a self, window: ServerWindow<'a>, request: serde_json::Value) -> Answer<'a, serde_json::Value> {
+        Box::pin(async move {
+            let request = EnrollRequest::parse(request)?;
+            let device_key_id =
+                enroll_window(window, request.pairing_id, request.browser_key_id, request.browser_public_key).await?;
+            Ok(serde_json::json!({ "deviceKeyId": device_key_id }))
+        })
     }
 
     fn retry<'a>(&'a self, window: ServerWindow<'a>) -> Answer<'a, bool> {
@@ -521,6 +520,31 @@ fn revoke_in_background(ctx: SharedRuntime, rows: Vec<store::Enrolled>) {
             }
         }
     });
+}
+
+/// What a server window's page sends to connect its account (`agent_window_enroll`): the pairing its
+/// server opened, and the browser key that pairing names. The page is a remote one, so every field is
+/// checked and any other is refused.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnrollRequest {
+    pairing_id: String,
+    browser_key_id: String,
+    browser_public_key: PublicJwk,
+}
+
+/// The longest id a page may name: a pairing id or a browser key id is far shorter.
+const ENROLL_ID_LIMIT: usize = 256;
+
+impl EnrollRequest {
+    fn parse(request: serde_json::Value) -> Result<EnrollRequest, &'static str> {
+        let request: EnrollRequest = serde_json::from_value(request).map_err(|_| codes::ENROLL_FAILED)?;
+        let id_ok = |id: &str| !id.is_empty() && id.len() <= ENROLL_ID_LIMIT && id.chars().all(|c| c.is_ascii_graphic());
+        if !id_ok(&request.pairing_id) || !id_ok(&request.browser_key_id) {
+            return Err(codes::ENROLL_FAILED);
+        }
+        Ok(request)
+    }
 }
 
 async fn enroll_window(
@@ -755,6 +779,27 @@ mod tests {
     use crate::runtime::test_ctx::InMemoryRuntimeContext;
 
     const A: &str = "https://next-step.example.com";
+
+    /// What a page sends for a registration is read field by field: the three the server's pairing
+    /// names, and nothing else (the page is a remote one).
+    #[test]
+    fn an_enroll_request_is_the_three_fields_and_nothing_else() {
+        let jwk = serde_json::json!({ "kty": "EC", "crv": "P-256", "x": "eA", "y": "eQ" });
+        let ok = serde_json::json!({ "pairingId": "pair_1", "browserKeyId": "bk_1", "browserPublicKey": jwk });
+        let read = EnrollRequest::parse(ok.clone()).expect("the page's request");
+        assert_eq!((read.pairing_id.as_str(), read.browser_key_id.as_str()), ("pair_1", "bk_1"));
+        let with = |key: &str, value: serde_json::Value| {
+            let mut request = ok.clone();
+            request[key] = value;
+            EnrollRequest::parse(request).err()
+        };
+        assert_eq!(with("extra", "x".into()), Some(codes::ENROLL_FAILED), "an unknown field");
+        assert_eq!(with("pairingId", "".into()), Some(codes::ENROLL_FAILED), "an empty id");
+        assert_eq!(with("browserKeyId", "a b".into()), Some(codes::ENROLL_FAILED), "a space");
+        assert_eq!(with("pairingId", "p".repeat(ENROLL_ID_LIMIT + 1).into()), Some(codes::ENROLL_FAILED), "too long");
+        assert_eq!(with("browserPublicKey", "k".into()), Some(codes::ENROLL_FAILED), "not a key");
+        assert!(EnrollRequest::parse(serde_json::json!(["pair_1"])).is_err(), "not an object");
+    }
 
     fn connect(ctx: &InMemoryRuntimeContext, origin: &str, account: &str) {
         ctx.register_deployment(origin);

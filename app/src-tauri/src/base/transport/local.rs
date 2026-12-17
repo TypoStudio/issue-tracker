@@ -88,33 +88,6 @@ impl LocalTransportInfo {
     }
 }
 
-/// Everything a request is served from.
-pub struct LocalTransport {
-    pub host: Arc<dyn TransportHost>,
-    pub browsers: Arc<ApprovedBrowsers>,
-    pub sessions: SessionRegistry,
-    pub guard: Guard,
-    /// This machine's long-term identity public key, which an app window's attach answer hands
-    /// back (`shell::agent_window::WindowPairing.devicePublicJwk`).
-    ///
-    /// Set after `start`, not taken as an argument: the key comes from the OS credential store,
-    /// which the transport has no business opening, and a machine whose protected store refused
-    /// has no identity to publish.
-    device_public_jwk: Mutex<Option<PublicJwk>>,
-    /// The shared command core (RLY-2-6) — §5 steps 5 and 7–9, and execution.
-    ///
-    /// A `OnceLock` set after `start` rather than a constructor argument, for the same reason as
-    /// `device_public_jwk`: the core needs the `RuntimeContext`, which the app builds after it
-    /// binds the listener, and a transport that cannot be started without one would be a transport
-    /// no test could stand up on its own. Unset, the command route answers §3.4's acceptance
-    /// without executing anything, which is what this file did before the core existed.
-    core: OnceLock<Arc<CommandCore>>,
-    /// See [`LocalTransportConfig::long_poll_ms`].
-    pub(crate) long_poll: std::time::Duration,
-    /// The app feature's routes under `/v1/feature/`, if it has any. Unset: every such path is 404.
-    feature_routes: OnceLock<Arc<dyn FeatureRoutes>>,
-}
-
 /// One request to an app feature's route (`POST /v1/feature/<path>`), after every guard check.
 pub struct FeatureRouteRequest<'a> {
     /// The rest of the path after `/v1/feature/`.
@@ -138,15 +111,70 @@ pub struct FeatureRouteAnswer {
     pub echo: bool,
 }
 
-/// An app feature's loopback routes (`/v1/feature/<path>`). Each request reaches it only after the
-/// guard's checks — `Host`, `Origin`, the pre-session allow-list (the origin is a deployment with an
-/// approved key and live), rate, method `POST`, JSON, size, the store. What a route may answer
-/// without a session is the feature's decision, and the reason the trait exists: a page that is not
-/// an app window has to be able to ask this computer something before it holds a session.
+/// An app feature's loopback routes (`/v1/feature/<path>`) — a seam that is off unless the app
+/// installs routes (`LocalTransport::set_feature_routes`); the base installs none. Each request
+/// reaches it only after the guard's checks — `Host`, `Origin`, the pre-session allow-list (the
+/// origin is a deployment with an approved key, and live), rate, method `POST`, JSON, size, the
+/// store — except that the **preflight** of a route that says so
+/// ([`preflight_before_approval`](Self::preflight_before_approval)) is answered before the
+/// allow-list. What a route may answer without a session is the feature's decision: a page that is
+/// not an app window has to be able to ask this computer something before it holds a session.
+/// Reopens design Q9 (security review S-70).
 pub trait FeatureRoutes: Send + Sync {
     /// Whether `path` (after `/v1/feature/`) is one of the feature's routes. Every other is a 404.
     fn knows(&self, path: &str) -> bool;
     fn handle(&self, request: FeatureRouteRequest<'_>) -> FeatureRouteAnswer;
+    /// Whether the CORS preflight of `path` is answered to an origin nobody approved a key for yet —
+    /// the call a page makes while the approval it asks about is still being recorded, whose refusal
+    /// it must be able to read. Such a preflight tells any website that the app runs and has this
+    /// route. `false` by default: a route's preflight is held to the pre-session allow-list like
+    /// every other request (second security review L8).
+    fn preflight_before_approval(&self, path: &str) -> bool {
+        let _ = path;
+        false
+    }
+}
+
+/// Why [`LocalTransport::run_relayed`] did not run a frame: a per-request rule of the guard, or the
+/// envelope itself.
+#[derive(Debug)]
+pub enum RelayRefused {
+    /// The app is still starting: no command core yet.
+    NoCore,
+    /// `deployment-not-live` on the loopback.
+    DeploymentNotLive,
+    /// `browser-key-revoked`.
+    BrowserKeyRevoked,
+    /// `account-not-live`.
+    AccountNotLive,
+    /// `rate-limited`.
+    RateLimited,
+    Envelope(EnvelopeError),
+}
+
+/// Everything a request is served from.
+pub struct LocalTransport {
+    pub host: Arc<dyn TransportHost>,
+    pub browsers: Arc<ApprovedBrowsers>,
+    pub sessions: SessionRegistry,
+    pub guard: Guard,
+    /// This machine's long-term identity public key, which an app window's attach answer hands
+    /// back (`shell::agent_window::WindowPairing.devicePublicJwk`).
+    ///
+    /// Set after `start`, not taken as an argument: the key comes from the OS credential store,
+    /// which the transport has no business opening, and a machine whose protected store refused
+    /// has no identity to publish.
+    device_public_jwk: Mutex<Option<PublicJwk>>,
+    /// The shared command core (RLY-2-6) — §5 steps 5 and 7–9, and execution.
+    ///
+    /// A `OnceLock` set after `start` rather than a constructor argument, for the same reason as
+    /// `device_public_jwk`: the core needs the `RuntimeContext`, which the app builds after it
+    /// binds the listener, and a transport that cannot be started without one would be a transport
+    /// no test could stand up on its own. Unset, the command route answers §3.4's acceptance
+    /// without executing anything, which is what this file did before the core existed.
+    core: OnceLock<Arc<CommandCore>>,
+    /// See [`LocalTransportConfig::long_poll_ms`].
+    pub(crate) long_poll: std::time::Duration,
 }
 
 impl LocalTransport {
@@ -158,15 +186,48 @@ impl LocalTransport {
         self.core.get()
     }
 
-    /// The attached command core, for a caller outside the transport that runs frames through it —
-    /// an app feature that relays frames from elsewhere into `envelope::run_command`.
+    /// The attached command core, for an app feature that reads what the core holds (its scope, its
+    /// dedupe) while relaying frames it received elsewhere. Run a relayed frame with
+    /// [`run_relayed`](Self::run_relayed), not `envelope::run_command` on this core: only the former
+    /// holds the frame to the guard's per-request rules (security review S-70).
     pub fn command_core(&self) -> Option<Arc<CommandCore>> {
         self.core.get().cloned()
     }
 
-    /// Installs the app feature's `/v1/feature/` routes. Once; a second call is ignored.
+    /// Runs a frame an app feature received elsewhere — a server's relay, say — through the command
+    /// core, under the rules the guard holds every session-bound loopback request to (second security
+    /// review L8): the session's origin is still served (`TransportHost::deployment_live`), the
+    /// sender's key still has an approval there, that approval's account still connected
+    /// (`TransportHost::account_live`), and the session within its rate. Then the same decoder and
+    /// gates a loopback frame gets (`envelope::run_command` — signature, `seq`, scope, ...).
+    pub async fn run_relayed(
+        &self,
+        frame: &Frame,
+        session: &Session,
+        path: envelope::PathExpectation<'_>,
+    ) -> Result<serde_json::Value, RelayRefused> {
+        let core = self.core.get().ok_or(RelayRefused::NoCore)?;
+        if !self.host.deployment_live(&session.deployment_id) {
+            return Err(RelayRefused::DeploymentNotLive);
+        }
+        let approved = self
+            .browsers
+            .find(&session.deployment_id, &session.browser_key_id)
+            .ok_or(RelayRefused::BrowserKeyRevoked)?;
+        if !self.host.account_live(&session.deployment_id, &approved.principal) {
+            return Err(RelayRefused::AccountNotLive);
+        }
+        let now_ms = self.host.now_ms();
+        if !self.guard.rate().take(&format!("relayed:{}", session.id), now_ms) {
+            return Err(RelayRefused::RateLimited);
+        }
+        envelope::run_command(frame, session, now_ms, core, path).await.map_err(RelayRefused::Envelope)
+    }
+
+    /// Installs the app feature's `/v1/feature/` routes ([`FeatureRoutes`]). Once; a second call is
+    /// ignored. Never called by the base: without it every such path is a 404.
     pub fn set_feature_routes(&self, routes: Arc<dyn FeatureRoutes>) {
-        let _ = self.feature_routes.set(routes);
+        self.guard.set_feature_routes(routes);
     }
 
     /// Publishes this machine's identity public key. Idempotent; called once at startup.
@@ -295,7 +356,6 @@ pub fn start(
         device_public_jwk: Mutex::new(None),
         core: OnceLock::new(),
         long_poll: std::time::Duration::from_millis(config.long_poll_ms),
-        feature_routes: OnceLock::new(),
     });
 
     let (shutdown, _) = watch::channel(false);
@@ -461,6 +521,7 @@ where
             let command_id = command_id.clone();
             routes::commands::status(&transport, &allowed, &command_id)
         }
+        Route::Feature { path } => feature_route(&transport, &allowed, path, &body_bytes),
         Route::Workspaces => routes::workspaces::list(&transport, &allowed).await,
         Route::Conversations => routes::conversations::list(&transport, &allowed).await,
         Route::Conversation { conversation_id } => {
@@ -492,7 +553,6 @@ where
             let conversation_id = conversation_id.clone();
             command(&transport, &allowed, &conversation_id, &body_bytes, true).await
         }
-        Route::Feature { path } => feature_route(&transport, &allowed, path, &body_bytes),
         Route::PermissionRespond {
             conversation_id,
             permission_id,
@@ -518,10 +578,10 @@ where
 
 pub(crate) type Handled = Result<Response<Full<Bytes>>, Rejection>;
 
-/// `POST /v1/feature/<path>`: the feature's answer, or a 404 with no echo for a path it does not have
-/// — the same answer an unknown `/v1` path gets.
+/// `POST /v1/feature/<path>`: the feature's answer, or a 404 with no echo for a path it does not
+/// have — the same answer an unknown `/v1` path gets.
 fn feature_route(transport: &LocalTransport, allowed: &Allowed, path: &str, body: &Bytes) -> Handled {
-    let Some(routes) = transport.feature_routes.get().filter(|routes| routes.knows(path)) else {
+    let Some(routes) = transport.guard.feature_routes().filter(|routes| routes.knows(path)) else {
         return Err(Rejection { status: 404, reason: "unknown-route", origin: None });
     };
     let answer = routes.handle(FeatureRouteRequest {

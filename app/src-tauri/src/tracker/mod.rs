@@ -88,16 +88,23 @@ pub const FEATURE: AppFeature = AppFeature {
     protocol: Some(&protocol::PROTOCOL),
     server_trust: SERVER_TRUST,
     server_commands: command_names::SERVER_COMMANDS,
+    server_login_commands: command_names::SERVER_LOGIN_COMMANDS,
     external_commands: command_names::EXTERNAL_COMMANDS,
     event_recorded: EVENT_RECORDED,
+    stored_browsers: STORED_BROWSERS,
 };
+
+/// The browsers a pairing approved outside an app window (`pairing::approvals`), kept across restarts.
+#[cfg(feature = "servers")]
+const STORED_BROWSERS: Option<&'static dyn crate::transport::StoredBrowsers> = Some(&pairing::approvals::STORED);
+#[cfg(not(feature = "servers"))]
+const STORED_BROWSERS: Option<&'static dyn crate::transport::StoredBrowsers> = None;
 
 /// A shared conversation's events go to its server, sealed (`share`, IST-122 R4).
 #[cfg(feature = "servers")]
-const EVENT_RECORDED: Option<fn(&dyn crate::runtime::context::RuntimeContext, &crate::runtime::outbox::RecordedEvent<'_>)> =
-    Some(share::event_recorded);
+const EVENT_RECORDED: Option<crate::runtime::outbox::EventRecordedHook> = Some(share::event_recorded);
 #[cfg(not(feature = "servers"))]
-const EVENT_RECORDED: Option<fn(&dyn crate::runtime::context::RuntimeContext, &crate::runtime::outbox::RecordedEvent<'_>)> = None;
+const EVENT_RECORDED: Option<crate::runtime::outbox::EventRecordedHook> = None;
 
 /// The feature's schema steps: the server connections' (1001) with the `servers` module, which every
 /// build of this app has (brand.json `modules`), and the templates' (1002).

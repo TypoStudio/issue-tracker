@@ -800,4 +800,4 @@ Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해
 
 이슈트래커에는 [Functional Source License 1.1, ALv2 Future License](./LICENSE)(FSL-1.1-ALv2)가 적용됩니다. 누구나 사용·복사·수정·재배포할 수 있습니다. 다만 이 소프트웨어를 대체하거나 같거나 거의 같은 기능을 제공하는 상업적 제품·서비스로 남에게 제공하는 것(경쟁 용도)은 허용되지 않습니다. 각 버전은 공개된 날부터 2년이 지나면 Apache License 2.0 으로도 쓸 수 있습니다.
 
-[아리베이스](https://github.com/TypoStudio/ari-base)에서 가져온 부분(주로 이슈트래커 자체 폴더를 뺀 `app/`, `packages/`, `protocol/tracker/` 를 뺀 `protocol/`, `scripts/`)에는 [아리베이스 라이선스 1.0](./LICENSE-Ari-Base)이 대신 적용됩니다([한국어 번역](./LICENSE-Ari-Base.ko.md)).
+[아리베이스](https://github.com/TypoStudio/ari-base)에서 가져온 부분(주로 이슈트래커 자체 폴더를 뺀 `app/`, `packages/`, `protocol/tracker/` 를 뺀 `protocol/`, `scripts/`)에는 [Apache License 2.0](./LICENSE-Ari-Base)이 대신 적용됩니다([한국어 요약](./LICENSE-Ari-Base.ko.md), [NOTICE](./NOTICE)).

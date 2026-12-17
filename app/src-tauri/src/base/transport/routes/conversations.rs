@@ -35,7 +35,7 @@
 //!
 //! ## An app feature's events go only to a reader that asked for them
 //!
-//! README §4.4. A page built before a feature existed refuses an event type it cannot name, and
+//! README §4.5. A page built before a feature existed refuses an event type it cannot name, and
 //! one refusal stops its whole feed. So the page carries the base's events only, unless the
 //! request names the app feature's label (`&feature=<label>`, the core's own label; any other value
 //! is no opt-in). The cursor still moves past every event read, a feature's included, so a reader
@@ -67,7 +67,7 @@ pub async fn list(transport: &LocalTransport, allowed: &Allowed) -> Handled {
 
     let mut records = store::list(core.ctx().as_ref(), &session.deployment_id)
         .map_err(|e| store_error(allowed, e))?;
-    // IST-75: only the conversations of the account this session's key acts as — the rule
+    // Only the conversations of the account this session's key acts as — the rule
     // `ScopeCheck::visible_to` applies per conversation, read off the start records already loaded.
     let principal = core.scope().principal(&session.deployment_id, &session.browser_key_id);
     records.retain(|r| {
@@ -150,8 +150,8 @@ pub async fn events(
 ) -> Handled {
     let (session, core) = context(transport, allowed)?;
     let deployment_id = session.deployment_id.clone();
-    // Ownership first, so a conversation of another server — or of another account on this one
-    // (IST-75) — is 404 before anything is read and before a subscription is taken out on it.
+    // Ownership first, so a conversation of another server, or of another account on this one, is
+    // 404 before anything is read and before a subscription is taken out on it.
     if !visible(core, session, conversation_id) {
         return Err(not_found(allowed));
     }
@@ -219,7 +219,7 @@ fn page_of(found: &[StoredEvent], after: i64, feature: Option<&str>) -> (Vec<ser
     (events, cursor)
 }
 
-/// `&feature=<label>`, when it names the core's own feature label (README §4.4). Any other value,
+/// `&feature=<label>`, when it names the core's own feature label (README §4.5). Any other value,
 /// or a core without a feature, is no opt-in: the reader gets the base's events.
 fn opted_in_feature<'a>(query: Option<&str>, label: Option<&'a str>) -> Option<&'a str> {
     let label = label?;
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(opted_in_feature(Some("feature=board"), None), None, "no feature, nothing to opt into");
     }
 
-    /// README §4.4, from the fixture the browser's test serves too
+    /// README §4.5, from the fixture the browser's test serves too
     /// (`protocol/fixtures/feature/pages/events-after.json`): a reader that did not name the feature
     /// gets the base's events and a cursor past the feature's; one that did gets both.
     #[test]

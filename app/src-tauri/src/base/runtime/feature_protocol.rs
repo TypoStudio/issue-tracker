@@ -1,5 +1,5 @@
 //! The commands, events and capability rows an app feature adds to the protocol (protocol/README.md
-//! §3.6, §4.4).
+//! §3.8, §4.5).
 //!
 //! The base's 33 commands and 13 events are a closed table (`runtime::protocol`): a type it does not
 //! name is refused at decode. A feature that needs messages of its own hands the base a
@@ -39,7 +39,7 @@ pub struct CommandClass {
     /// the control envelope `-`. Decode holds the envelope to it: a bound command under `-`, or a
     /// control command naming a conversation, is refused.
     pub conversation_bound: bool,
-    /// The command starts new work: a paused origin or an inactive lease refuses it (design §8),
+    /// The command starts new work: a paused origin or an inactive lease refuses it,
     /// and a conversation-bound one waits on the conversation's lane behind a running turn.
     pub starts_work: bool,
     /// Accepting the command moves the conversation's revision (§3.3), so `expectedRevision` is
@@ -111,20 +111,25 @@ pub trait FeatureProtocol: Send + Sync {
         self.commands().iter().find(|spec| spec.type_name == type_name)
     }
 
-    /// Whether the feature runs conversations started with this `context.kind` itself (S1b).
+    /// Whether the feature runs conversations started with this `context.kind` itself.
     ///
-    /// Such a conversation is still the base's: `conversation.start` creates its row and records
-    /// its start arguments, principal and context, and every gate runs as for any other. What the
-    /// base does not do is launch a runner for it — its `conversation.start`, `prompt`,
-    /// `interrupt`, `stop` and `resume` go to [`run_conversation`](Self::run_conversation)
-    /// instead, after the base has recorded what it records for any conversation (the question,
-    /// the attachments made readable).
+    /// Such a conversation is still the base's: `conversation.start` creates its row (run path
+    /// `oneshot::RUN_PATH_ONESHOT`, the column's CHECK allowing no other) and records its start
+    /// arguments, account and context with the mark `conversations::StartMeta::run_by_feature`, and
+    /// every gate runs as for any other — S-01 included. What the base does not do is launch a runner
+    /// for it: its `conversation.start`, `prompt`, `interrupt`, `stop` and `resume` go to
+    /// [`run_conversation`](Self::run_conversation) instead, after the base has recorded what it
+    /// records for any conversation (the question, the attachments made readable); its
+    /// `conversation.remove` sends [`ConversationCall::Stop`] first, then removes the row. `false` by
+    /// default: nothing is claimed.
     fn claims_context_kind(&self, _kind: &str) -> bool {
         false
     }
 
-    /// Runs one of a claimed conversation's commands (S1b). Answers the `command.completed.result`
-    /// body, as [`run`](Self::run) does.
+    /// Runs one of a claimed conversation's commands. Answers the `command.completed.result` body,
+    /// as [`run`](Self::run) does. A feature that launches a runner for it does so under
+    /// [`FeatureConversationRequest::elevation`] (`oneshot::launch_form` for an unrestricted one)
+    /// and records the turn's events itself (`outbox::EventLog`).
     fn run_conversation(
         &self,
         _ctx: Arc<dyn RuntimeContext>,
@@ -133,14 +138,14 @@ pub trait FeatureProtocol: Send + Sync {
         Box::pin(async move { Err(format!("{} is not a conversation this feature runs", request.conversation_id)) })
     }
 
-    /// Work the feature is running outside any conversation turn right now (S8) — work it took on —
-    /// counted on the tray's "running" row and in its busy indicator. `0` by default.
+    /// Work the feature is running outside any conversation turn right now — work it took on itself
+    /// — counted on the tray's "running" row and in its busy indicator. `0` by default.
     fn running_work(&self) -> usize {
         0
     }
 
-    /// 전체 작업 중단 (S8): ends the work [`running_work`](Self::running_work) counts, beside the
-    /// sessions the base stops. Answers how many it ended.
+    /// 전체 작업 중단 (stop all work): ends the work [`running_work`](Self::running_work) counts,
+    /// beside the sessions the base stops. Answers how many it ended.
     fn stop_all_work(&self) -> BackendFuture<'static, usize> {
         Box::pin(async { 0 })
     }
@@ -162,6 +167,8 @@ pub struct FeatureConversationRequest {
     pub call: ConversationCall,
     /// The account the sending page acts as (`ScopeCheck::principal`), when the origin has accounts.
     pub principal: Option<String>,
+    /// What the sending page holds in this conversation (S-01) — what a runner the feature launches
+    /// for it may run as.
     pub elevation: Elevation,
     /// A prompt's attachments, made readable for its turn: the files go when the last holder drops
     /// this, so the feature keeps it for as long as its turn reads them (S-18).
@@ -173,8 +180,8 @@ pub struct FeatureConversationRequest {
 pub enum ConversationCall {
     /// The row, start record and context are written; nothing was launched.
     Start,
-    /// The question as the runner should read it: attachments already listed above it. The base
-    /// has recorded the typed text as the user's line.
+    /// The question as a runner should read it: attachments already listed above it (or inlined for
+    /// an HTTP runner). The base has recorded the typed text as the user's line.
     Prompt { text: String },
     Interrupt,
     Stop,
@@ -186,10 +193,13 @@ pub enum ConversationCall {
 pub struct ToolCallSeen {
     pub origin: String,
     pub conversation_id: String,
+    /// The account the conversation runs as (`ToolCaller::principal`), as the gate read it.
+    pub principal: Option<String>,
     /// The host's own name for the tool.
     pub tool: String,
     pub arguments: Value,
-    /// Whether the host answered the call as done, and its answer as the host gave it.
+    /// Whether the host answered the call as done, and its answer as the host gave it (before the
+    /// gate bounds what the model reads).
     pub ok: bool,
     pub text: String,
 }
@@ -216,11 +226,17 @@ pub struct FeatureRequest {
     /// Whether a browser on this computer asked (`commands::CommandMeta::local`).
     pub local: bool,
     /// The account the sending page acts as (`ScopeCheck::principal`) — what a control command
-    /// about one account's own things (its work, its queue) is scoped by. `None` for a page whose
-    /// origin records no accounts.
+    /// about one account's own things (its work, its queue) is scoped by. `None` for a scope that
+    /// records no accounts.
     pub principal: Option<String>,
     /// What the sending page holds in the command's conversation (S-01) when it runs.
     pub elevation: Elevation,
+    /// The trust kind stored for the sending origin (`origins::trust_kind_of`): `Bundled` for the
+    /// app's own page, `Standalone`, `Server`; `None` when it cannot be read. A control command that
+    /// must not be a remote page's — one that changes the app itself rather than one conversation —
+    /// checks it here (security review L4): `needs_elevation` is a conversation's, and a control
+    /// command has none.
+    pub trust: Option<super::origins::TrustKind>,
     /// Whether the origin takes new work right now: not paused and its lease active. The gate
     /// already refused a `starts_work` command when this is false; a read whose own fields ask for
     /// more than a read (a refresh over the network, say) checks it here.
@@ -230,7 +246,9 @@ pub struct FeatureRequest {
     pub window: Option<String>,
     /// How a command that needs this computer's yes asks for it (S-01): through the core's own
     /// elevation table, so its refusal cooldown and its one question at a time cover the feature's
-    /// questions as well.
+    /// questions as well, and a grant it asks to remember is keyed and ended as a conversation's
+    /// (by origin, account, runner, folder and key — pass [`principal`](FeatureRequest::principal)
+    /// as the key's account).
     pub native: super::permissions::NativeAsk,
 }
 
@@ -481,21 +499,28 @@ pub(crate) mod test_feature {
                         .record_feature(&Board, &request.deployment_id, &command.conversation_id, MOVED, command.fields.clone())
                         .map_err(|e| e.to_string())?;
                 }
-                Ok(serde_json::json!({ "type": command.type_name, "elevation": format!("{:?}", request.elevation) }))
+                Ok(serde_json::json!({
+                    "type": command.type_name,
+                    "elevation": format!("{:?}", request.elevation),
+                    "trust": format!("{:?}", request.trust),
+                }))
             })
         }
 
-        /// A conversation started with `context.kind` `board` is the board's (S1b).
+        /// A conversation started with `context.kind` `board` is the board's.
         fn claims_context_kind(&self, kind: &str) -> bool {
             kind == "board"
         }
 
-        /// Answers which call reached it, and what it was given — what the S1b tests read.
+        /// Answers which call reached it and what it was given — what the claimed-conversation
+        /// tests read.
         fn run_conversation(&self, _ctx: Arc<dyn RuntimeContext>, request: FeatureConversationRequest) -> BackendFuture<'static, Result<Value, String>> {
+            CALLS.lock().unwrap().push((request.command_id.clone(), format!("{:?}", request.call)));
             Box::pin(async move {
                 Ok(serde_json::json!({
                     "call": format!("{:?}", request.call),
                     "principal": request.principal,
+                    "elevation": format!("{:?}", request.elevation),
                     "attachments": request.attachments.as_ref().map_or(0, |a| a.paths().len()),
                 }))
             })
@@ -503,6 +528,9 @@ pub(crate) mod test_feature {
     }
 
     pub(crate) const BOARD: Board = Board;
+
+    /// Every `(commandId, call)` the test feature's `run_conversation` was handed, by any test.
+    pub(crate) static CALLS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 }
 
 /// Checks a feature's fixtures against its table, for the base's test feature and a product's alike

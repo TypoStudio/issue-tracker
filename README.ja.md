@@ -880,4 +880,4 @@ Simple Issue Tracker がお役に立った場合は、開発を支援してい�
 
 Issue Tracker は [Functional Source License, Version 1.1, ALv2 Future License](./LICENSE) (FSL-1.1-ALv2) を採用しています。競合する用途、つまり、これに代わる、または同一もしくは実質的に類似した機能を提供する商用の製品やサービスとして他者に提供する場合を除き、あらゆる目的で使用、複製、改変、再配布できます。各バージョンは、リリースから 2 年後に Apache License 2.0 でも利用できるようになります。
 
-[Ari Base](https://github.com/TypoStudio/ari-base) 由来の部分 — 主に、トラッカー独自のフォルダーを除く `app/`、`packages/`、`protocol/tracker/` を除く `protocol/`、および `scripts/` — には、代わりに [Ari Base License 1.0](./LICENSE-Ari-Base) が適用されます。
+[Ari Base](https://github.com/TypoStudio/ari-base) 由来の部分 — 主に、トラッカー独自のフォルダーを除く `app/`、`packages/`、`protocol/tracker/` を除く `protocol/`、および `scripts/` — には、代わりに [Apache License 2.0](./LICENSE-Ari-Base)（[NOTICE](./NOTICE) を含む）が適用されます。

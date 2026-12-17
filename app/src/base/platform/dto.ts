@@ -208,7 +208,8 @@ export interface LocalModelStatus {
   paused: { id: string; label: string; received: number; total: number; kind: 'pinned' | 'hub' } | null
   phase:
     | { state: 'unsupported' | 'absent' | 'ready' | 'starting' | 'running' }
-    | { state: 'downloading'; what: 'engine' | 'model'; received: number; total: number }
+    /** `checking`: what an earlier run kept is read back before the download goes on — `received` of `total` of it. */
+    | { state: 'downloading'; what: 'engine' | 'model'; received: number; total: number; checking?: boolean }
     | { state: 'failed'; message: string }
 }
 
@@ -244,6 +245,8 @@ export interface LocalModelHubEntry {
   toolsHint: boolean | null
 }
 export interface LocalModelHub {
+  /** The search this answers; `null` for the list of what is popular. */
+  query: string | null
   fetchedAt: number | null
   failure: string | null
   skipped: number

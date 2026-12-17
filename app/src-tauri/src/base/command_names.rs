@@ -180,6 +180,9 @@ pub const SERVERS_COMMANDS: &[&str] = &[
     "save_auth_token",
     "resolve_window_login",
     "clear_auth_token",
+    // T3: connecting a server window's account, as the app's feature decides (`shell::server_trust`).
+    "agent_window_enroll",
+    "agent_window_retry",
 ];
 
 /// Registered only with the `standalone` module: its page's, the picker's way to that page, the

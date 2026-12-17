@@ -149,10 +149,17 @@ export async function connectAppWindow(deps: AppWindowDeps): Promise<PairedDevic
     })
     let deviceKeyId: string
     try {
-      const answer = await deps.invoke<{ deviceKeyId: string }>('agent_window_enroll', {
+      // App 0.3.16 and later take the registration as one `request` object, which the app's tracker
+      // feature reads; earlier apps take the same three fields as the command's own arguments. Both
+      // shapes go out, and each app ignores the one it does not use.
+      const registration = {
         pairingId: enrolled.pairingId,
         browserKeyId: identity.browserKeyId,
         browserPublicKey: identity.publicSignJwk,
+      }
+      const answer = await deps.invoke<{ deviceKeyId: string }>('agent_window_enroll', {
+        request: registration,
+        ...registration,
       })
       deviceKeyId = answer.deviceKeyId
     } catch (e) {

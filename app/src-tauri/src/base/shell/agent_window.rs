@@ -74,6 +74,9 @@ pub enum Refusal {
     NotAttached,
     /// A key that is not a P-256 point, or an id that is not one.
     BadKey,
+    /// An enrolment request that is not a JSON object, or is larger than the base hands on
+    /// (`agent_window_enroll`).
+    BadRequest,
     /// A server window on an origin that is not the app's own running Standalone server (T2), in an
     /// app whose feature trusts no other server (T3).
     NotTrusted,
@@ -90,6 +93,7 @@ impl Refusal {
             Refusal::DocumentChanged => "document_changed",
             Refusal::NotAttached => "not_attached",
             Refusal::BadKey => "bad_key",
+            Refusal::BadRequest => "bad_request",
             Refusal::NotTrusted => "not_trusted",
             Refusal::Refused(code) => code,
         }
@@ -230,7 +234,7 @@ pub fn decide(
 
 /// The app's feature's rules for other servers' windows, if it has any.
 fn provider() -> Option<&'static dyn ServerTrust> {
-    crate::feature::app().server_trust
+    crate::feature::server_trust()
 }
 
 /// Whether the feature holds the connection the window `label`'s current approval was made for: the
@@ -287,6 +291,9 @@ pub fn attach_window(
     let public = jwk_to_public(browser_public_key).map_err(|_| Refusal::BadKey)?;
     let device_public_jwk = transport.device_public_jwk().ok_or(Refusal::Unavailable)?;
     let (device_id, principal) = match grant {
+        // A server account named like no account, or like the app's own, would read the app's own
+        // conversations (`conversations::seen_by`) and hold its grants (security review M3).
+        Some(grant) if !server_principal_ok(&grant.principal) => return Err(Refusal::NotTrusted),
         Some(grant) => (grant.device_id.clone(), grant.principal.clone()),
         None => (
             local_device_id(&device_public_jwk).ok_or(Refusal::Unavailable)?,
@@ -584,25 +591,23 @@ fn server_trust_level() -> Result<Trust, Refusal> {
     Err(Refusal::NotTrusted)
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnrollAnswer {
-    /// What the page finishes the registration it started with.
-    pub device_key_id: String,
-}
+/// The most a page may hand the feature to connect its account with (`agent_window_enroll`), as
+/// JSON. A registration needs a few ids and a public key; the base reads none of it.
+pub const ENROLL_REQUEST_LIMIT: usize = 16 * 1024;
 
-/// Connects this computer to the account of a T3 window, for the registration its page started with
-/// its own login (`pairing_id`). Only for a window the feature decides ([`by_the_feature`]): T1 and
-/// T2 have nothing to register, and are refused `not_trusted` here.
+/// Connects this computer to the account of a T3 window, with what the window's page sends for the
+/// feature's own registration: one JSON object of at most [`ENROLL_REQUEST_LIMIT`] bytes, which the
+/// base does not read and the feature checks field by field (the page is a remote one). Answers
+/// what the feature answers. Only for a window the feature decides ([`by_the_feature`]): T1 and T2
+/// have nothing to register, and are refused `not_trusted` here.
+#[cfg(feature = "servers")]
 #[tauri::command]
 pub async fn agent_window_enroll(
     app: AppHandle,
     window: tauri::WebviewWindow,
     document: CommittedDocument,
-    pairing_id: String,
-    browser_key_id: String,
-    browser_public_key: PublicJwk,
-) -> Result<EnrollAnswer, String> {
+    request: serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let label = window.label().to_string();
     let document = document.pair();
     let server = match trust_of(&app, &label, &document) {
@@ -613,23 +618,88 @@ pub async fn agent_window_enroll(
         Ok(server) => server,
         Err(refusal) => return refuse(refusal),
     };
-    if !browser_key_id.starts_with("brw_") || browser_key_id.len() > 64 {
-        return refuse(Refusal::BadKey);
+    if !enroll_request_fits(&request) {
+        return refuse(Refusal::BadRequest);
     }
-    server
-        .enroll(
-            ServerWindow { app: &app, label: &label, document: &document },
-            pairing_id,
-            browser_key_id,
-            browser_public_key,
-        )
-        .await
-        .map(|device_key_id| EnrollAnswer { device_key_id })
-        .or_else(|code| refuse(Refusal::Refused(code)))
+    // One registration of an origin at a time, and none for a while after the feature refused one
+    // (security review L3): a page cannot keep a confirmation window of the feature's up, or
+    // hammer its server, by calling again and again.
+    let ticket = match enroll_gate().begin(&document.0, std::time::Instant::now()) {
+        Ok(ticket) => ticket,
+        Err(code) => return refuse(Refusal::Refused(code)),
+    };
+    let answer = server
+        .enroll(ServerWindow { app: &app, label: &label, document: &document }, request)
+        .await;
+    if answer.is_err() {
+        enroll_gate().refused(&document.0, std::time::Instant::now());
+    }
+    drop(ticket);
+    answer.or_else(|code| refuse(Refusal::Refused(code)))
+}
+
+/// How long an origin's registration is not tried again after the feature refused one.
+pub const ENROLL_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// `agent_window_enroll`'s limit per origin: one in flight, and [`ENROLL_COOLDOWN`] after a
+/// refusal. The page's request is parsed by the IPC layer before any command sees it; what the base
+/// bounds is what it hands on ([`ENROLL_REQUEST_LIMIT`]) and how often.
+#[derive(Default)]
+pub struct EnrollGate {
+    state: std::sync::Mutex<(std::collections::HashSet<String>, std::collections::HashMap<String, std::time::Instant>)>,
+}
+
+/// One origin's registration in flight; dropping it lets the origin register again.
+pub struct EnrollTicket<'a> {
+    gate: &'a EnrollGate,
+    origin: String,
+}
+
+impl Drop for EnrollTicket<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut s) = self.gate.state.lock() {
+            s.0.remove(&self.origin);
+        }
+    }
+}
+
+impl EnrollGate {
+    /// `Err("enroll_busy")` while one of the origin's is in flight, `Err("enroll_cooling_down")`
+    /// inside the cooldown after a refusal; a lock that cannot be taken refuses (fail closed).
+    pub fn begin(&self, origin: &str, now: std::time::Instant) -> Result<EnrollTicket<'_>, &'static str> {
+        let mut s = self.state.lock().map_err(|_| "enroll_busy")?;
+        if s.1.get(origin).is_some_and(|at| now.saturating_duration_since(*at) < ENROLL_COOLDOWN) {
+            return Err("enroll_cooling_down");
+        }
+        if !s.0.insert(origin.to_string()) {
+            return Err("enroll_busy");
+        }
+        Ok(EnrollTicket { gate: self, origin: origin.to_string() })
+    }
+
+    /// The feature refused the origin's registration at `now`.
+    pub fn refused(&self, origin: &str, now: std::time::Instant) {
+        if let Ok(mut s) = self.state.lock() {
+            s.1.insert(origin.to_string(), now);
+        }
+    }
+}
+
+#[cfg(feature = "servers")]
+fn enroll_gate() -> &'static EnrollGate {
+    static GATE: std::sync::OnceLock<EnrollGate> = std::sync::OnceLock::new();
+    GATE.get_or_init(EnrollGate::default)
+}
+
+/// Whether a page's enrolment request is the shape the base hands on: a JSON object, no larger than
+/// [`ENROLL_REQUEST_LIMIT`] once written.
+pub fn enroll_request_fits(request: &serde_json::Value) -> bool {
+    request.is_object() && serde_json::to_vec(request).is_ok_and(|bytes| bytes.len() <= ENROLL_REQUEST_LIMIT)
 }
 
 /// The page's own "connect again" (a person's click): the feature may ask the person again, or turn
 /// a connection it ended back on. Answers whether anything changed. Nothing for T1 and T2.
+#[cfg(feature = "servers")]
 #[tauri::command]
 pub async fn agent_window_retry(
     app: AppHandle,
@@ -655,6 +725,9 @@ pub async fn agent_window_retry(
 // Endings
 // ---------------------------------------------------------------------------
 
+/// Whether a feature's T3 grant names an account a window may act as (`origins::server_principal_ok`).
+pub use crate::runtime::origins::server_principal_ok;
+
 /// Drops `label`'s approval and closes its sessions. What `window_login::on_document_gone` calls.
 pub fn end_window(transport: &transport::local::LocalTransport, label: &str) {
     if let Some(entry) = transport.browsers.revoke_window(label) {
@@ -665,17 +738,21 @@ pub fn end_window(transport: &transport::local::LocalTransport, label: &str) {
     }
 }
 
-/// Drops every window approval on one server: it was removed from the picker (U8 — the
-/// registration itself stays; removing it is the settings window's).
+/// Drops every window approval on one server, and ends its grants: it was removed from the picker
+/// (U8 — the registration itself stays; removing it is the settings window's).
 pub fn end_origin(app: &AppHandle, origin: &str) {
     if let Ok(transport) = loopback(app) {
         end_origin_on(&transport, origin);
     }
 }
 
-/// Drops the window approvals of one account on one origin, and their sessions: that account's
-/// connection ended (T3). The origin's other accounts keep theirs.
+/// Drops the window approvals of one account on one origin, and their sessions, and ends what this
+/// computer granted that account there (S-01, `Elevations::end_account`): that account's connection
+/// ended (T3). The origin's other accounts keep theirs.
 pub fn end_principal_on(transport: &transport::local::LocalTransport, origin: &str, principal: &str) {
+    if let Some(core) = transport.core() {
+        core.elevations().end_account(origin, Some(principal));
+    }
     for entry in transport.browsers.revoke_windows_of(origin, principal) {
         transport
             .sessions
@@ -683,8 +760,13 @@ pub fn end_principal_on(transport: &transport::local::LocalTransport, origin: &s
     }
 }
 
-/// [`end_origin`] on a transport in hand: every window approval of `origin` and its sessions.
+/// [`end_origin`] on a transport in hand: every window approval of `origin` and its sessions, and
+/// what this computer granted the origin's pages (S-01, `Elevations::end_origin`) — the person took
+/// the server off the list, or removed it (second security review L1).
 pub fn end_origin_on(transport: &transport::local::LocalTransport, origin: &str) {
+    if let Some(core) = transport.core() {
+        core.elevations().end_origin(origin);
+    }
     for entry in transport.browsers.revoke_windows_for(origin) {
         transport
             .sessions
@@ -695,6 +777,22 @@ pub fn end_origin_on(transport: &transport::local::LocalTransport, origin: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Security review L3: one registration per origin at a time, and none inside the cooldown
+    /// after a refusal; another origin is not held up.
+    #[test]
+    fn an_origins_registration_is_one_at_a_time_and_cools_down_after_a_refusal() {
+        let gate = EnrollGate::default();
+        let t0 = std::time::Instant::now();
+        let first = gate.begin("https://a.example.com", t0).expect("free");
+        assert_eq!(gate.begin("https://a.example.com", t0).err(), Some("enroll_busy"));
+        assert!(gate.begin("https://b.example.com", t0).is_ok(), "another origin");
+        drop(first);
+        assert!(gate.begin("https://a.example.com", t0).is_ok(), "released");
+        gate.refused("https://a.example.com", t0);
+        assert_eq!(gate.begin("https://a.example.com", t0 + std::time::Duration::from_secs(1)).err(), Some("enroll_cooling_down"));
+        assert!(gate.begin("https://a.example.com", t0 + ENROLL_COOLDOWN).is_ok());
+    }
     use p256::ecdsa::SigningKey;
     use p256::SecretKey;
     use rand_core::OsRng;
@@ -893,6 +991,36 @@ mod tests {
         }
     }
 
+    /// Without the `servers` module there is no server window, so no word of the app's feature makes
+    /// any window trusted (T3): `Trust::Server` does not exist in that build.
+    #[cfg(not(feature = "servers"))]
+    #[test]
+    fn without_server_windows_the_features_word_trusts_nothing() {
+        for origin in ["https://issue.example.com", "http://127.0.0.1:4000", "http://localhost:5173"] {
+            for label in ["main", "server-1", "agent", "settings", crate::feature::app().label] {
+                for bundled_now in [false, true] {
+                    for own in [false, true] {
+                        let decided = decide(label, &(origin.to_string(), 7), bundled_now, own, true);
+                        assert!(decided.is_err(), "{label} on {origin}: {decided:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// What `agent_window_enroll` hands the feature: a JSON object, no larger than the limit.
+    #[test]
+    fn an_enrolment_request_is_one_bounded_object() {
+        assert!(enroll_request_fits(&serde_json::json!({ "registration": "r_1", "key": { "kty": "EC" } })));
+        assert!(enroll_request_fits(&serde_json::json!({})));
+        for not_an_object in [serde_json::json!([]), serde_json::json!("r_1"), serde_json::json!(7), serde_json::Value::Null] {
+            assert!(!enroll_request_fits(&not_an_object), "{not_an_object}");
+        }
+        let just = "x".repeat(ENROLL_REQUEST_LIMIT - r#"{"a":""}"#.len());
+        assert!(enroll_request_fits(&serde_json::json!({ "a": just })));
+        assert!(!enroll_request_fits(&serde_json::json!({ "a": format!("{just}x") })));
+    }
+
     #[test]
     fn the_device_id_is_this_installs_own_and_stable() {
         let key = |sk: &SecretKey| crate::crypto::keys::public_to_jwk(&sk.public_key());
@@ -956,8 +1084,8 @@ mod tests {
 
     #[test]
     fn the_reason_codes_are_the_ones_the_page_knows() {
-        // `packages/agent-client/src/relay/appWindow.ts` maps these; it reads `not_trusted` as
-        // `unknown` until P5 adds it.
+        // `APP_WINDOW_REASONS` in `packages/agent-client/src/relay/appWindow.ts` lists the base's; a
+        // feature's own code (`Refused`) reads `unknown` there.
         let codes: Vec<&str> = [
             Refusal::NotServerWindow,
             Refusal::InsecureOrigin,
@@ -965,6 +1093,7 @@ mod tests {
             Refusal::DocumentChanged,
             Refusal::NotAttached,
             Refusal::BadKey,
+            Refusal::BadRequest,
             Refusal::NotTrusted,
             Refusal::Refused("needs_enrollment"),
         ]

@@ -73,6 +73,11 @@ pub struct StartMeta {
     /// (`shell::server_trust`). `None` for a conversation started before it was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal: Option<String>,
+    /// The app's feature runs this conversation itself (`FeatureProtocol::claims_context_kind`):
+    /// the base never launches a runner or a one-shot turn for it, and a build whose feature does
+    /// not claim it refuses its commands. Written with the row, in the same `INSERT`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub run_by_feature: bool,
 }
 
 /// What `conversations.context_blob` holds: the page's own `context` and `instructions`.
@@ -101,6 +106,7 @@ impl StartMeta {
             context: start.context.clone(),
             instructions: start.instructions.clone(),
             principal: None,
+            run_by_feature: false,
         }
     }
 
@@ -197,14 +203,8 @@ pub fn save_start(
     conversation_id: &str,
     start: &StartMeta,
 ) -> Result<(), RuntimeError> {
+    let blob = seal_start(ctx, deployment_id, conversation_id, start)?;
     let storage = ctx.storage()?;
-    let bytes = serde_json::to_vec(start).unwrap_or_else(|_| b"{}".to_vec());
-    let blob = storage.encrypt_blob(
-        CONVERSATIONS_TABLE,
-        "start_blob",
-        &[deployment_id, conversation_id],
-        &bytes,
-    )?;
     storage
         .conn()
         .execute(
@@ -214,6 +214,19 @@ pub fn save_start(
         )
         .map_err(|e| storage_error("save conversation start", e))?;
     Ok(())
+}
+
+/// `start` sealed as `conversations.start_blob` holds it (AAD: table, column, origin, id).
+pub(crate) fn seal_start(
+    ctx: &dyn RuntimeContext,
+    deployment_id: &str,
+    conversation_id: &str,
+    start: &StartMeta,
+) -> Result<Vec<u8>, RuntimeError> {
+    let bytes = serde_json::to_vec(start).unwrap_or_else(|_| b"{}".to_vec());
+    Ok(ctx
+        .storage()?
+        .encrypt_blob(CONVERSATIONS_TABLE, "start_blob", &[deployment_id, conversation_id], &bytes)?)
 }
 
 /// Seals the page's `context` and `instructions` into `context_blob`, once, at the start. `NULL`
@@ -447,7 +460,7 @@ pub fn exists(
     Ok(found.is_some())
 }
 
-/// Whether a conversation recorded under `owner` is seen by a page acting as `principal` (IST-75).
+/// Whether a conversation recorded under `owner` is seen by a page acting as `principal`.
 ///
 /// A conversation with an owner is seen by that account only. One with none — started before the
 /// account was recorded, when every window acted as the app's own account — is seen by the app's
@@ -770,7 +783,7 @@ fn snapshot_at(
         emitted_at_ms: ctx.now_ms(),
         revision: snapshot.revision,
         // `recent` is the base's events only (`EventLog::snapshot`): a feature's event after a
-        // failure or a pending question leaves the state where the base left it (README §4.4).
+        // failure or a pending question leaves the state where the base left it (README §4.5).
         state: snapshot
             .recent
             .iter()
@@ -896,7 +909,7 @@ fn turns_of_page(
 }
 
 /// The `kind` of the newest base event of a conversation's current generation. An app feature's
-/// events (README §4.4) are passed over: they say nothing about where the turn is.
+/// events (README §4.5) are passed over: they say nothing about where the turn is.
 ///
 /// `kind` is a plain column, so this costs one indexed row read and no decryption — which is why
 /// the list can afford it per conversation and why it does not go through `EventLog::snapshot`.
@@ -984,6 +997,7 @@ mod tests {
             context: None,
             instructions: None,
             principal: None,
+            run_by_feature: false,
         }
     }
 
@@ -1251,7 +1265,7 @@ mod tests {
         assert_eq!(load_start(ctx.as_ref(), A, "conv_1").expect("load"), start());
     }
 
-    /// IST-75: an owned conversation is its owner's only; one with no owner is the app's own
+    /// An owned conversation is its owner's only; one with no owner is the app's own
     /// account's only; a missing one is no one's.
     #[test]
     fn a_conversation_is_visible_to_its_own_account_only() {
@@ -1361,7 +1375,7 @@ mod tests {
         assert!(s.history_before.is_none(), "nothing older to page in");
     }
 
-    /// README §4.4 — an app feature's events say nothing about where the turn is. After a failure or
+    /// README §4.5 — an app feature's events say nothing about where the turn is. After a failure or
     /// a pending question, a feature event leaves the state the base's events give, in the snapshot
     /// and in the list, as a restart reads it; and a run of them uses up none of the snapshot's
     /// window of turns.

@@ -45,7 +45,7 @@ use super::protocol::{HistoryCursor, InnerEvent};
 use crate::storage::{StorageError, EVENTS_TABLE};
 
 /// The base's event types as an SQL list (`'conversation.snapshot', …`), for the reads that must not
-/// see an app feature's events (README §4.4): a conversation's state, its turns, and the `?after=`
+/// see an app feature's events (README §4.5): a conversation's state, its turns, and the `?after=`
 /// page of a reader that did not ask for them. The names are the base's own constants, so quoting
 /// them is safe.
 pub(crate) fn base_kinds_sql() -> &'static str {
@@ -60,14 +60,10 @@ pub(crate) fn base_kinds_sql() -> &'static str {
     })
 }
 
-/// Whether `kind` is one of the base's event types rather than an app feature's (README §4.4).
+/// Whether `kind` is one of the base's event types rather than an app feature's (README §4.5).
 pub fn is_base_kind(kind: &str) -> bool {
     InnerEvent::type_names().contains(&kind)
 }
-
-/// The cursor value meaning "before the first event". §4.3's `?after=` is a `u64` starting at 0, so
-/// "nothing yet" needs a value below it.
-pub const CURSOR_START: i64 = -1;
 
 /// One event the log just recorded, as the app feature's `event_recorded` hook is told it
 /// (`feature::AppFeature::event_recorded`): where it is, the numbers its row was given, and the
@@ -81,6 +77,10 @@ pub struct RecordedEvent<'a> {
     pub kind: &'a str,
     pub payload: &'a serde_json::Value,
 }
+
+/// The cursor value meaning "before the first event". §4.3's `?after=` is a `u64` starting at 0, so
+/// "nothing yet" needs a value below it.
+pub const CURSOR_START: i64 = -1;
 
 /// What [`EventLog::record`] wrote: the numbers it assigned and the event carrying them.
 ///
@@ -143,7 +143,7 @@ pub struct ConversationSnapshot {
     pub revision: u32,
     pub generation: u32,
     /// The tail of the transcript, oldest first — the base's events only: an app feature's events
-    /// (README §4.4) say nothing about the conversation's state and take no place in the tail.
+    /// (README §4.5) say nothing about the conversation's state and take no place in the tail.
     pub recent: Vec<StoredEvent>,
     /// The first sequence number **not** in `recent`, when the tail was cut short. §4.3's
     /// `truncatedBeforeSeq`.
@@ -195,11 +195,22 @@ impl From<rusqlite::Error> for OutboxError {
 #[derive(Clone)]
 pub struct EventLog {
     ctx: Arc<dyn RuntimeContext>,
+    /// The app feature's `event_recorded` hook (`feature::AppFeature::event_recorded`).
+    event_recorded: Option<EventRecordedHook>,
 }
+
+/// The shape of `feature::AppFeature::event_recorded`.
+pub type EventRecordedHook = fn(&dyn RuntimeContext, &RecordedEvent<'_>);
 
 impl EventLog {
     pub fn new(ctx: Arc<dyn RuntimeContext>) -> EventLog {
-        EventLog { ctx }
+        EventLog { ctx, event_recorded: crate::feature::app().event_recorded }
+    }
+
+    /// The same log telling `hook` instead of the app feature's — for a test of the hook.
+    pub fn with_event_recorded(mut self, hook: Option<EventRecordedHook>) -> EventLog {
+        self.event_recorded = hook;
+        self
     }
 
     /// Records one event and hands it to every subscriber.
@@ -227,7 +238,7 @@ impl EventLog {
         })
     }
 
-    /// Records one of the app feature's events (protocol/README.md §4.4) and hands it to every
+    /// Records one of the app feature's events (protocol/README.md §4.5) and hands it to every
     /// subscriber, numbered in the same sequence as the base's events.
     ///
     /// `fields` are the event's own; `type`, `conversationId`, `generation`, `seq` and `emittedAtMs`
@@ -330,7 +341,7 @@ impl EventLog {
 
         // The app feature's hook, outside the storage lock too: it may read the store, and its
         // failures are its own — the event is recorded either way.
-        if let Some(recorded) = crate::feature::app().event_recorded {
+        if let Some(recorded) = self.event_recorded {
             recorded(
                 self.ctx.as_ref(),
                 &RecordedEvent { deployment_id, conversation_id, generation, seq, kind, payload: &payload },
@@ -456,7 +467,7 @@ impl EventLog {
     /// read to its first message. One more row than asked is read to tell "the page ended" from
     /// "the transcript ended" without a second query.
     ///
-    /// The base's events only: the transcript is turns, and an app feature's events (README §4.4)
+    /// The base's events only: the transcript is turns, and an app feature's events (README §4.5)
     /// must not use up a page's `last_n`.
     pub fn history_page(
         &self,
@@ -554,7 +565,7 @@ impl EventLog {
             conversation.unwrap_or_else(|| ("unknown".to_string(), 0, 0));
 
         // Newest `last_n` first, then reversed: `ORDER BY seq DESC LIMIT n` is the only way to take
-        // a tail without reading the whole transcript. The base's events only (README §4.4), and one
+        // a tail without reading the whole transcript. The base's events only (README §4.5), and one
         // more than asked, to tell a cut tail from a whole one.
         let mut stmt = conn.prepare(&format!(
             "SELECT seq, kind, payload_blob FROM events
@@ -666,6 +677,49 @@ mod tests {
 
     // ---------- the event record ----------
 
+    /// The app feature's `event_recorded` hook hears each recorded event once, after it is written
+    /// (the row is there to read), with the numbers its row was given; none is told by default.
+    #[test]
+    fn the_feature_hears_each_recorded_event_after_it_is_written() {
+        use std::sync::Mutex as StdMutex;
+        static HEARD: StdMutex<Vec<(String, String, u32, u64, String, bool)>> = StdMutex::new(Vec::new());
+        fn hook(ctx: &dyn RuntimeContext, event: &RecordedEvent<'_>) {
+            let stored = ctx.storage().is_ok_and(|storage| {
+                storage
+                    .conn()
+                    .query_row(
+                        "SELECT COUNT(*) FROM events WHERE origin = ?1 AND conversation_id = ?2 AND seq = ?3",
+                        rusqlite::params![event.deployment_id, event.conversation_id, event.seq as i64],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .is_ok_and(|n| n == 1)
+            });
+            HEARD.lock().unwrap().push((
+                event.deployment_id.to_string(),
+                event.conversation_id.to_string(),
+                event.generation,
+                event.seq,
+                event.kind.to_string(),
+                stored,
+            ));
+        }
+        let ctx = fixture(&[A]);
+        conversation(&ctx, A, 1);
+        // Without the built feature's own hook (the app's feature may have one), so only `hook` hears.
+        let log = EventLog::new(ctx.clone() as Arc<dyn RuntimeContext>).with_event_recorded(None);
+        log.record(A, "conv_1", delta("unheard")).unwrap();
+        let log = log.with_event_recorded(Some(hook));
+        log.record(A, "conv_1", delta("heard")).unwrap();
+        log.record(A, "conv_1", delta("heard too")).unwrap();
+        assert_eq!(
+            *HEARD.lock().unwrap(),
+            vec![
+                (A.to_string(), "conv_1".to_string(), 1, 1, "conversation.delta".to_string(), true),
+                (A.to_string(), "conv_1".to_string(), 1, 2, "conversation.delta".to_string(), true),
+            ]
+        );
+    }
+
     #[test]
     fn recorded_events_carry_a_gapless_sequence_from_zero_inside_the_payload() {
         let ctx = fixture(&[A]);
@@ -686,7 +740,7 @@ mod tests {
         }
     }
 
-    /// A feature's event (README §4.4) takes the next number of the conversation's one sequence, is
+    /// A feature's event (README §4.5) takes the next number of the conversation's one sequence, is
     /// read back like any other, and is refused outside a declared type or a conversation row.
     #[test]
     fn a_feature_event_joins_the_conversations_sequence_and_needs_its_row() {

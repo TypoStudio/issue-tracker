@@ -110,7 +110,7 @@ pub async fn ask_to_run(ctx: &SharedRuntime, native: &NativeAsk, asked: Asked<'_
     }
     // The folder as the conversations' question shows it (`elevation_question`).
     let folder = crate::runtime::permissions::folder_shown(ctx.as_ref(), asked.deployment_id, asked.workspace_id).await;
-    let grant = GrantKey::new(asked.deployment_id, asked.runner_id, &folder, UNRESTRICTED_RUNNER_GRANT);
+    let grant = GrantKey::new(asked.deployment_id, asked.principal, asked.runner_id, &folder, UNRESTRICTED_RUNNER_GRANT);
     let shown = crate::runtime::permissions::runner_shown(ctx.as_ref(), asked.runner_id).await;
     let account = asked.principal.filter(|p| !p.is_empty()).unwrap_or(crate::runtime::origins::LOCAL_ACCOUNT);
     let excerpt = one_line(asked.prompt, PROMPT_EXCERPT_CHARS);
@@ -129,7 +129,7 @@ pub async fn ask_to_run(ctx: &SharedRuntime, native: &NativeAsk, asked: Asked<'_
         ),
     };
     native
-        .ask(asked.deployment_id, Elevation::Bypass, Some(grant), question)
+        .ask(asked.deployment_id, asked.principal, Elevation::Bypass, Some(grant), question)
         .await
         .map(|()| true)
         .map_err(|(code, message)| coded_rejection(code, message))

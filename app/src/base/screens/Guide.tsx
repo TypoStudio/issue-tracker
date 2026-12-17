@@ -16,7 +16,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { Bot, Download, ExternalLink, HardDrive, LogIn, Pause, Play, RefreshCw } from 'lucide-react'
 import type { AppApi, ClaudeCodeView, LocalModelStatus, SetupOffer, SetupStatusView } from '../platform/api'
 import { addErrorTexts, ErrorNotice, Loading, pick, SectionTitle, useAction, useLang, useResource, useWords, type UiLang } from '../ui'
-import { gb } from './LocalModel'
+import { gb, mb, mbps, useRate } from './LocalModel'
 
 addErrorTexts({
   NOT_FOUND: ['이 컴퓨터에서 더는 찾을 수 없습니다. "다시 확인"을 누르십시오.', 'It is no longer on this computer. Press “Check again”.', 'このコンピューターでは見つからなくなりました。「再確認」を押してください。'],
@@ -257,8 +257,10 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
   // Minutes left: measured from the first status of the part (engine, model) being downloaded.
   const first = useRef<{ what: Downloading['what']; at: number; done: number } | null>(null)
   const [minutes, setMinutes] = useState<number | null>(null)
+  const downloading = v?.phase.state === 'downloading' ? v.phase : null
+  const rate = useRate(downloading?.received ?? null, !!downloading && !downloading.checking)
   useEffect(() => {
-    if (v?.phase.state !== 'downloading') {
+    if (v?.phase.state !== 'downloading' || v.phase.checking) {
       first.current = null
       setMinutes(null)
       return
@@ -309,18 +311,21 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
         <div className="stack">
           <ProgressBar
             label={
-              p.what === 'engine'
-                ? w('AI 엔진을 받는 중', 'Downloading the AI engine', 'AIエンジンをダウンロード中')
-                : startedLabel.current
-                  ? w(`AI 모델을 받는 중: ${startedLabel.current}`, `Downloading the model: ${startedLabel.current}`, `AIモデルをダウンロード中: ${startedLabel.current}`)
-                  : w('AI 모델을 받는 중', 'Downloading the model', 'AIモデルをダウンロード中')
+              p.checking
+                ? w('받아 둔 부분을 확인하는 중', 'Checking what was already downloaded', 'ダウンロード済みの部分を確認中')
+                : p.what === 'engine'
+                  ? w('AI 엔진을 받는 중', 'Downloading the AI engine', 'AIエンジンをダウンロード中')
+                  : startedLabel.current
+                    ? w(`AI 모델을 받는 중: ${startedLabel.current}`, `Downloading the model: ${startedLabel.current}`, `AIモデルをダウンロード中: ${startedLabel.current}`)
+                    : w('AI 모델을 받는 중', 'Downloading the model', 'AIモデルをダウンロード中')
             }
             value={p.received}
             max={Math.max(p.total, 1)}
             isIndeterminate={!p.total}
           />
           <Text role="status" aria-live="polite">
-            {`${gb(p.received)} / ${p.total > 0 ? gb(p.total) : '…'}` +
+            {`${mb(p.received)} / ${p.total > 0 ? mb(p.total) : '…'}` +
+              (rate != null ? ` · ${mbps(rate)}` : '') +
               (minutes !== null
                 ? minutes <= 1
                   ? w(' · 1분쯤 남았습니다', ' · about a minute left', ' · 残り約1分')

@@ -1,5 +1,5 @@
-//! The live list: GGUF chat models on Hugging Face from a few publishers, fetched only on a
-//! click (`localmodel_hub { refresh: true }`, at most once a minute), most popular lately first,
+//! The live list: GGUF chat models on Hugging Face from a few publishers, fetched only when the
+//! page asks (`localmodel_hub { refresh: true }`, at most once a minute), most popular lately first,
 //! and only chat models (a chat template, an architecture that chats, at least
 //! [`MIN_FILE_BYTES`], no draft) that fit this computer. A model picked from it is downloaded like
 //! a catalog one (`download::fetch`), against the size and LFS SHA-256 the API reported for a
@@ -10,7 +10,14 @@
 //! is only ever built here from those validated pieces. Calls are anonymous (no cookie, no token),
 //! redirects are not followed, and a publisher or repository whose call fails is skipped and
 //! counted. A page gets ids (`h_<16 hex>`, new at each fetch) — never a URL.
+//!
+//! A search (`localmodel_hub { query }`) asks the same publishers for repositories whose name
+//! matches, with the same checks, fewer calls ([`SEARCH_LIMIT`], [`SEARCH_DETAILS`]) and a budget
+//! of calls over five minutes ([`BUDGET`]) so typing never runs into the API's limit. The query
+//! goes into the URL only in the shape [`query_of`] gives it. The last [`MAX_SEARCHES`] searches
+//! are kept, so their ids still download.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -31,8 +38,16 @@ const PUBLISHERS: &[&str] = &["ggml-org", "google", "lmstudio-community", "unslo
 const PIPELINES: &[&str] = &["text-generation", "image-text-to-text"];
 /// `filter=gguf`, not `library=gguf` (which the API ignores); `full=true` brings `sha`, `gated`,
 /// `trendingScore`, `tags` and `siblings` (names only). Trending: popular lately, not merely new.
-fn list_path(publisher: &str) -> String {
-    format!("/api/models?author={publisher}&filter=gguf&sort=trendingScore&direction=-1&limit=20&full=true")
+/// With a query (from [`query_of`]: words of `[A-Za-z0-9._-]`, one space apart), only the
+/// repositories whose name matches it.
+fn list_path(publisher: &str, query: Option<&str>) -> String {
+    match query {
+        None => format!("/api/models?author={publisher}&filter=gguf&sort=trendingScore&direction=-1&limit=20&full=true"),
+        Some(q) => format!(
+            "/api/models?author={publisher}&search={}&filter=gguf&sort=trendingScore&direction=-1&limit={SEARCH_LIMIT}&full=true",
+            q.replace(' ', "%20")
+        ),
+    }
 }
 /// One repository at one commit, with each file's size and LFS SHA-256 (and, on GGUF
 /// repositories, a `gguf` summary).
@@ -62,6 +77,30 @@ const IN_FLIGHT: usize = 4;
 const MAX_BODY: usize = 2 << 20;
 /// The anonymous limit is 500 calls in 5 minutes per address; one refresh makes at most 54.
 pub const MIN_REFRESH: Duration = Duration::from_secs(60);
+/// A search asks each publisher for this many repositories and about at most [`SEARCH_DETAILS`]:
+/// at most [`SEARCH_CALLS`] calls.
+const SEARCH_LIMIT: usize = 10;
+const SEARCH_DETAILS: usize = 16;
+pub const SEARCH_CALLS: usize = PUBLISHERS.len() + SEARCH_DETAILS;
+/// Calls this app makes in [`BUDGET_WINDOW`], well under the anonymous limit: a search that could
+/// go past it is not made.
+pub const BUDGET: usize = 300;
+pub const BUDGET_WINDOW: Duration = Duration::from_secs(5 * 60);
+pub const MAX_SEARCHES: usize = 8;
+const MAX_QUERY: usize = 64;
+
+/// A search as typed, in the shape it may take in a URL: its words, one space apart — `Ok(None)`
+/// for no words, `Err` (readable) for a character other than `[A-Za-z0-9._-]` or too long a query.
+pub fn query_of(typed: &str) -> Result<Option<String>, String> {
+    let query = typed.split_whitespace().collect::<Vec<_>>().join(" ");
+    if query.is_empty() {
+        return Ok(None);
+    }
+    if query.len() > MAX_QUERY || !query.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'.' | b'_' | b'-')) {
+        return Err(format!("검색어는 영문, 숫자, 공백과 . _ - 로 {MAX_QUERY}자까지 쓸 수 있습니다"));
+    }
+    Ok(Some(query))
+}
 
 // ---------------------------------------------------------------------------
 
@@ -102,13 +141,25 @@ pub struct HubEntry {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HubList {
+    /// The search this is the answer to; `None` for the list of what is popular.
+    pub query: Option<String>,
     pub fetched_at: Option<u64>,
     pub failure: Option<String>,
     pub skipped: usize,
     pub entries: Vec<HubEntry>,
 }
 
-/// The last fetch, for the session.
+/// One search's last fetch.
+pub struct Search {
+    pub query: String,
+    pub attempted: Instant,
+    pub fetched_at: Option<u64>,
+    pub failure: Option<String>,
+    pub skipped: usize,
+    pub models: Vec<HubModel>,
+}
+
+/// The last fetch, and the last searches, for the session.
 #[derive(Default)]
 pub struct Cache {
     pub fetched_at: Option<u64>,
@@ -116,6 +167,36 @@ pub struct Cache {
     pub failure: Option<String>,
     pub skipped: usize,
     pub models: Vec<HubModel>,
+    /// Newest first, at most [`MAX_SEARCHES`].
+    pub searches: VecDeque<Search>,
+    /// The calls made, and when, over the last [`BUDGET_WINDOW`].
+    pub spent: VecDeque<(Instant, usize)>,
+}
+
+/// The models of `models` that fit a computer of `ram` bytes, as a page sees them.
+fn entries(models: &[HubModel], ram: u64) -> Vec<HubEntry> {
+    models
+        .iter()
+        .filter(|m| machine::fit_ctx(m.bytes, ram, m.model_ctx).is_some())
+        .map(|m| HubEntry {
+            id: m.id.clone(),
+            label: m.label.clone(),
+            repo: m.repo.clone(),
+            publisher: m.publisher,
+            bytes: m.bytes,
+            license: m.license.clone(),
+            page: page(&m.repo),
+            updated: m.updated.clone(),
+            quant: m.quant,
+            tools_hint: m.tools_hint,
+        })
+        .collect()
+}
+
+impl HubList {
+    pub fn failed(query: Option<String>, failure: String) -> Self {
+        HubList { query, fetched_at: None, failure: Some(failure), skipped: 0, entries: Vec::new() }
+    }
 }
 
 impl Cache {
@@ -124,30 +205,56 @@ impl Cache {
         self.attempted.is_none_or(|at| at.elapsed() >= MIN_REFRESH)
     }
 
+    /// Whether a search for `query` asked for now is made: not within a minute of the last one.
+    pub fn search_due(&self, query: &str) -> bool {
+        self.search(query).is_none_or(|s| s.attempted.elapsed() >= MIN_REFRESH)
+    }
+
+    fn search(&self, query: &str) -> Option<&Search> {
+        self.searches.iter().find(|s| s.query == query)
+    }
+
+    /// Calls that may still be made in this [`BUDGET_WINDOW`].
+    pub fn budget_left(&mut self) -> usize {
+        while self.spent.front().is_some_and(|(at, _)| at.elapsed() >= BUDGET_WINDOW) {
+            self.spent.pop_front();
+        }
+        BUDGET.saturating_sub(self.spent.iter().map(|(_, n)| n).sum())
+    }
+
+    pub fn spend(&mut self, calls: usize) {
+        self.spent.push_back((Instant::now(), calls));
+    }
+
+    /// Keeps `search` as the newest, in place of an older one of the same query. A failed one
+    /// keeps what the last one of its query found.
+    pub fn keep(&mut self, mut search: Search) {
+        if let Some(at) = self.searches.iter().position(|s| s.query == search.query) {
+            let old = self.searches.remove(at).expect("found");
+            if search.failure.is_some() {
+                search.models = old.models;
+                search.skipped = old.skipped;
+            }
+        }
+        self.searches.push_front(search);
+        self.searches.truncate(MAX_SEARCHES);
+    }
+
     /// The models that fit a computer of `ram` bytes.
     pub fn list(&self, ram: u64) -> HubList {
-        let entries = self
-            .models
-            .iter()
-            .filter(|m| machine::fit_ctx(m.bytes, ram, m.model_ctx).is_some())
-            .map(|m| HubEntry {
-                id: m.id.clone(),
-                label: m.label.clone(),
-                repo: m.repo.clone(),
-                publisher: m.publisher,
-                bytes: m.bytes,
-                license: m.license.clone(),
-                page: page(&m.repo),
-                updated: m.updated.clone(),
-                quant: m.quant,
-                tools_hint: m.tools_hint,
-            })
-            .collect();
-        HubList { fetched_at: self.fetched_at, failure: self.failure.clone(), skipped: self.skipped, entries }
+        HubList { query: None, fetched_at: self.fetched_at, failure: self.failure.clone(), skipped: self.skipped, entries: entries(&self.models, ram) }
+    }
+
+    /// What the last search for `query` found that fits; not yet fetched when there was none.
+    pub fn list_search(&self, query: &str, ram: u64) -> HubList {
+        match self.search(query) {
+            Some(s) => HubList { query: Some(s.query.clone()), fetched_at: s.fetched_at, failure: s.failure.clone(), skipped: s.skipped, entries: entries(&s.models, ram) },
+            None => HubList { query: Some(query.to_string()), fetched_at: None, failure: None, skipped: 0, entries: Vec::new() },
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&HubModel> {
-        self.models.iter().find(|m| m.id == id)
+        self.models.iter().chain(self.searches.iter().flat_map(|s| &s.models)).find(|m| m.id == id)
     }
 }
 
@@ -353,7 +460,8 @@ fn dedupe(mut repos: Vec<Repo>) -> Vec<Repo> {
 
 /// The model of `repo` from its detail: `Ok(None)` when it is not a chat model on its own (no
 /// `gguf` summary, no chat template, an architecture of [`gguf::NOT_CHAT_ARCHS`], a file under
-/// [`MIN_FILE_BYTES`], a context under `machine::MIN_CONTEXT`) or does not fit `ram`.
+/// [`MIN_FILE_BYTES`], a context under `machine::MIN_CONTEXT`) or no file of it fits `ram`; the
+/// file is the best of [`QUANTS`] that fits.
 fn model_of(repo: &Repo, detail: Detail, ram: u64) -> Result<Option<HubModel>, String> {
     if detail.sha.as_deref().is_some_and(|s| s != repo.commit) {
         return Err("another commit".into());
@@ -363,21 +471,29 @@ fn model_of(repo: &Repo, detail: Detail, ram: u64) -> Result<Option<HubModel>, S
     let Some(template) = template.filter(|_| detail.gguf.is_object() && !super::gguf::NOT_CHAT_ARCHS.contains(&arch.as_str())) else {
         return Ok(None);
     };
-    let (rank, file) = detail
-        .siblings
-        .iter()
-        .filter_map(|s| Some((file_rank(&s.rfilename)?, s)))
-        .min_by(|(ra, a), (rb, b)| ra.cmp(rb).then(a.size.unwrap_or(u64::MAX).cmp(&b.size.unwrap_or(u64::MAX))).then(a.rfilename.cmp(&b.rfilename)))
-        .ok_or("no file")?;
-    let (bytes, lfs) = file.size.zip(file.lfs.as_ref()).ok_or("no size")?;
-    if !(1..=MAX_FILE_BYTES).contains(&bytes) || lfs.size != bytes || !lower_hex(&lfs.sha256, 64) {
-        return Err("a size or hash out of shape".into());
-    }
+    let mut files: Vec<(usize, &Sibling)> = detail.siblings.iter().filter_map(|s| Some((file_rank(&s.rfilename)?, s))).collect();
+    files.sort_by(|(ra, a), (rb, b)| ra.cmp(rb).then(a.size.unwrap_or(u64::MAX).cmp(&b.size.unwrap_or(u64::MAX))).then(a.rfilename.cmp(&b.rfilename)));
+    // A file whose size and hash have the shape this module downloads against.
+    let shaped = |file: &Sibling| -> Option<(u64, String)> {
+        let (bytes, lfs) = file.size.zip(file.lfs.as_ref())?;
+        ((1..=MAX_FILE_BYTES).contains(&bytes) && lfs.size == bytes && lower_hex(&lfs.sha256, 64)).then(|| (bytes, lfs.sha256.clone()))
+    };
+    let first = files.first().ok_or("no file")?;
+    let (first_bytes, _) = shaped(first.1).ok_or("a size or hash out of shape")?;
     let model_ctx = detail.gguf.get("context_length").and_then(serde_json::Value::as_u64);
     let small_context = model_ctx.is_some_and(|c| c < machine::MIN_CONTEXT);
-    if bytes < MIN_FILE_BYTES || small_context || machine::fit_ctx(bytes, ram, model_ctx).is_none() {
+    if first_bytes < MIN_FILE_BYTES || small_context {
         return Ok(None);
     }
+    // The best quantisation that fits: when the first does not, a smaller 4-bit file of the same
+    // repository may.
+    let Some((rank, file, bytes, sha256)) = files
+        .iter()
+        .filter_map(|(rank, file)| shaped(file).map(|(bytes, sha)| (*rank, *file, bytes, sha)))
+        .find(|(_, _, bytes, _)| *bytes >= MIN_FILE_BYTES && machine::fit_ctx(*bytes, ram, model_ctx).is_some())
+    else {
+        return Ok(None);
+    };
     Ok(Some(HubModel {
         id: id_of(&repo.repo, &repo.commit, &file.rfilename),
         repo: repo.repo.clone(),
@@ -385,7 +501,7 @@ fn model_of(repo: &Repo, detail: Detail, ram: u64) -> Result<Option<HubModel>, S
         commit: repo.commit.clone(),
         file: file.rfilename.clone(),
         bytes,
-        sha256: lfs.sha256.clone(),
+        sha256,
         license: repo.license.clone(),
         label: label(&repo.name),
         updated: repo.updated.clone(),
@@ -428,7 +544,9 @@ async fn get_json<T: DeserializeOwned>(client: &reqwest::Client, url: String, de
 
 /// The list from `base` (the API's address; a test server in the tests) for a computer of `ram`
 /// bytes: newest first, until [`MAX_LISTED`] fit or [`MAX_DETAILS`] repositories were asked about.
-pub async fn fetch(base: &str, ram: u64) -> Fetched {
+/// With `query` (from [`query_of`]), only the repositories matching it, and at most
+/// [`SEARCH_DETAILS`] asked about.
+pub async fn fetch(base: &str, ram: u64, query: Option<&str>) -> Fetched {
     let failed = |message: String| Fetched { models: Vec::new(), skipped: 0, calls: 0, failure: Some(message) };
     if !url::Url::parse(base).is_ok_and(|u| crate::download::may_go(&u)) {
         return failed("https 가 아닌 주소로는 묻지 않습니다".into());
@@ -436,7 +554,7 @@ pub async fn fetch(base: &str, ram: u64) -> Fetched {
     let Ok(client) = client() else { return failed("HTTP 클라이언트를 만들지 못했습니다".into()) };
     let deadline = Instant::now() + OVERALL;
     let calls = AtomicUsize::new(0);
-    let asks: Vec<_> = PUBLISHERS.iter().map(|publisher| get_json::<Vec<ListItem>>(&client, format!("{base}{}", list_path(publisher)), deadline, &calls)).collect();
+    let asks: Vec<_> = PUBLISHERS.iter().map(|publisher| get_json::<Vec<ListItem>>(&client, format!("{base}{}", list_path(publisher, query)), deadline, &calls)).collect();
     let lists: Vec<Result<Vec<ListItem>, String>> = futures::stream::iter(asks).buffered(IN_FLIGHT).collect().await;
     let (mut skipped, mut first_error, mut repos) = (0, None, Vec::new());
     for (priority, list) in lists.into_iter().enumerate() {
@@ -454,7 +572,8 @@ pub async fn fetch(base: &str, ram: u64) -> Fetched {
     }
     let repos = dedupe(repos);
     let mut models = Vec::new();
-    for chunk in repos.chunks(IN_FLIGHT).take(MAX_DETAILS.div_ceil(IN_FLIGHT)) {
+    let max_details = if query.is_some() { SEARCH_DETAILS } else { MAX_DETAILS };
+    for chunk in repos.chunks(IN_FLIGHT).take(max_details.div_ceil(IN_FLIGHT)) {
         if models.len() >= MAX_LISTED {
             break;
         }
@@ -539,6 +658,10 @@ mod tests {
         })
     }
 
+    fn list_path_of(publisher: &str) -> String {
+        list_path(publisher, None)
+    }
+
     fn at(repo: &str, commit: &str) -> String {
         detail_path(repo, commit)
     }
@@ -553,7 +676,7 @@ mod tests {
         let h = "e".repeat(64);
         let g3 = json!(3 * GIB);
         let routes = vec![
-            (list_path("ggml-org"), ok(Value::Array(vec![
+            (list_path_of("ggml-org"), ok(Value::Array(vec![
                 trending(item("ggml-org/Alpha-4B-GGUF", &sha('a'), "2026-11-20T00:00:00.000Z", "text-generation",
                     &["license:mit", "base_model:acme/Alpha-4B", "base_model:quantized:acme/Alpha-4B"],
                     &["Alpha-4B-Q8_0.gguf", "Alpha-4B-Q4_K_M.gguf", "mmproj-Alpha-f16.gguf", "README.md"]), 50.0),
@@ -565,7 +688,7 @@ mod tests {
                 ("Alpha-4B-Q8_0.gguf", json!(5 * GIB), json!(5 * GIB), &h),
                 ("Alpha-4B-Q4_K_M.gguf", g3.clone(), g3.clone(), &h),
             ], "{% if tools %}{{ tools }}{% endif %}"))),
-            (list_path("google"), ok(Value::Array(vec![
+            (list_path_of("google"), ok(Value::Array(vec![
                 // The same base model as ggml-org's, newer: ggml-org's is kept.
                 trending(item("google/alpha-4b-gguf", &sha('c'), "2026-11-25T00:00:00.000Z", "text-generation", &["base_model:quantized:Acme/Alpha-4B"], &["a-q4_0.gguf"]), 99.0),
                 // As trending as LFM-Good, and newer: before it.
@@ -576,10 +699,10 @@ mod tests {
                 ("beta-1b-q4_0.gguf", json!(GIB), json!(GIB), &h),
                 ("beta-1b-UD-Q4_K_XL.gguf", json!(6 * GIB), json!(6 * GIB), &h),
             ], "plain"))),
-            (list_path("lmstudio-community"), (302, "Location: http://evil.example/list\r\n".into(), Vec::new())),
-            (list_path("unsloth"), (200, String::new(), b"<html>not json</html>".to_vec())),
-            (list_path("bartowski"), (200, String::new(), [b"[".as_slice(), &b"0,".repeat(5 << 20), b"0]"].concat())),
-            (list_path("LiquidAI"), ok(Value::Array(vec![
+            (list_path_of("lmstudio-community"), (302, "Location: http://evil.example/list\r\n".into(), Vec::new())),
+            (list_path_of("unsloth"), (200, String::new(), b"<html>not json</html>".to_vec())),
+            (list_path_of("bartowski"), (200, String::new(), [b"[".as_slice(), &b"0,".repeat(5 << 20), b"0]"].concat())),
+            (list_path_of("LiquidAI"), ok(Value::Array(vec![
                 item("LiquidAI/../x", &sha('1'), "2026-11-23T00:00:00.000Z", "text-generation", &[], &["x-Q4_K_M.gguf"]),
                 { let mut evil = item("evil/LFM", &sha('1'), "2026-11-23T00:00:00.000Z", "text-generation", &[], &["x-Q4_K_M.gguf"]); evil["author"] = json!("LiquidAI"); evil },
                 item("LiquidAI/LFM-Names", &sha('1'), "2026-11-23T00:00:00.000Z", "text-generation", &[],
@@ -608,7 +731,7 @@ mod tests {
             (at("LiquidAI/LFM-Good-GGUF", &sha('5')), ok({ let mut d = detail(&sha('5'), &[("LFM-Good-Q4_0.gguf", json!(MIN_FILE_BYTES), json!(MIN_FILE_BYTES), &h)], "{{ messages }}"); d["gguf"].as_object_mut().unwrap().remove("context_length"); d })),
         ];
         let (base, asked) = serve(routes).await;
-        let fetched = fetch(&base, 32 * GIB).await;
+        let fetched = fetch(&base, 32 * GIB, None).await;
         assert_eq!(fetched.failure, None);
         let got: Vec<(&str, &str, &str, &str, u64, Option<bool>)> =
             fetched.models.iter().map(|m| (m.repo.as_str(), m.file.as_str(), m.quant, m.license.as_str(), m.bytes, m.tools_hint)).collect();
@@ -631,7 +754,7 @@ mod tests {
         assert_eq!((alpha.commit.as_str(), alpha.sha256.as_str(), alpha.model_ctx), (sha('a').as_str(), h.as_str(), Some(32768)));
         assert_eq!(file_url(&alpha.repo, &alpha.commit, &alpha.file), format!("https://huggingface.co/ggml-org/Alpha-4B-GGUF/resolve/{}/Alpha-4B-Q4_K_M.gguf", sha('a')));
         assert!(fetched.models.iter().all(|m| m.id.starts_with("h_") && m.id.len() == 18));
-        let again = fetch(&base, 32 * GIB).await;
+        let again = fetch(&base, 32 * GIB, None).await;
         assert_eq!(again.models.iter().map(|m| &m.id).collect::<Vec<_>>(), fetched.models.iter().map(|m| &m.id).collect::<Vec<_>>(), "the same ids each fetch");
 
         let cache = Cache { fetched_at: Some(1), models: fetched.models, skipped: fetched.skipped, ..Cache::default() };
@@ -647,10 +770,10 @@ mod tests {
     #[tokio::test]
     async fn nothing_answering_is_a_readable_failure_and_an_empty_list() {
         let (base, _) = serve(Vec::new()).await;
-        let fetched = fetch(&base, 32 * GIB).await;
+        let fetched = fetch(&base, 32 * GIB, None).await;
         assert!(fetched.models.is_empty());
         assert!(fetched.failure.as_deref().is_some_and(|f| f.contains("HTTP 404")), "{:?}", fetched.failure);
-        assert!(fetch("http://example.invalid", 32 * GIB).await.failure.is_some(), "plain http elsewhere is not asked");
+        assert!(fetch("http://example.invalid", 32 * GIB, None).await.failure.is_some(), "plain http elsewhere is not asked");
     }
 
     #[test]
@@ -674,13 +797,61 @@ mod tests {
         assert_eq!(split_repo("ggml-org/.x"), None);
     }
 
+    #[tokio::test]
+    async fn a_smaller_quantisation_is_taken_when_the_first_does_not_fit() {
+        let h = "e".repeat(64);
+        let routes = vec![
+            (list_path("ggml-org", None), ok(Value::Array(vec![item("ggml-org/Big-GGUF", &sha('a'), "2026-11-20T00:00:00.000Z", "text-generation", &[], &["b-Q4_K_M.gguf", "b-Q4_0.gguf"])]))),
+            (at("ggml-org/Big-GGUF", &sha('a')), ok(detail(&sha('a'), &[("b-Q4_K_M.gguf", json!(35 * GIB), json!(35 * GIB), &h), ("b-Q4_0.gguf", json!(30 * GIB), json!(30 * GIB), &h)], "x"))),
+        ];
+        let (base, _) = serve(routes).await;
+        let got = |ram: u64| {
+            let base = base.clone();
+            async move { fetch(&base, ram * GIB, None).await.models.iter().map(|m| (m.file.clone(), m.quant)).collect::<Vec<_>>() }
+        };
+        assert_eq!(got(64).await, [("b-Q4_K_M.gguf".to_string(), "Q4_K_M")]);
+        assert_eq!(got(48).await, [("b-Q4_0.gguf".to_string(), "Q4_0")], "35 GiB is over 48 GiB's share, 30 GiB is not");
+        assert!(got(32).await.is_empty());
+    }
+
+    #[test]
+    fn a_query_takes_only_a_url_safe_shape() {
+        assert_eq!(query_of("  qwen3   4B "), Ok(Some("qwen3 4B".into())));
+        assert_eq!(query_of(" \t "), Ok(None));
+        for bad in ["qwen&author=evil", "a/b", "a%20b", "a?b", "큐웬", "a#b"] {
+            assert!(query_of(bad).is_err(), "{bad}");
+        }
+        assert!(query_of(&"a".repeat(MAX_QUERY + 1)).is_err());
+        assert_eq!(
+            list_path("unsloth", Some("qwen3 4B")),
+            "/api/models?author=unsloth&search=qwen3%204B&filter=gguf&sort=trendingScore&direction=-1&limit=10&full=true"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_search_asks_for_its_query_and_fewer_details() {
+        let h = "e".repeat(64);
+        let items = (0..20).map(|i| item(&format!("ggml-org/Q{i}-GGUF"), &sha('a'), "2026-11-20T00:00:00.000Z", "text-generation", &[], &["q-Q4_K_M.gguf"])).collect();
+        let mut routes = vec![(list_path("ggml-org", Some("q 4b")), ok(Value::Array(items)))];
+        for i in 0..20 {
+            routes.push((at(&format!("ggml-org/Q{i}-GGUF"), &sha('a')), ok(detail(&sha('a'), &[("q-Q4_K_M.gguf", json!(GIB), json!(GIB), &h)], "x"))));
+        }
+        let (base, asked) = serve(routes).await;
+        let fetched = fetch(&base, 32 * GIB, Some("q 4b")).await;
+        assert_eq!(fetched.failure, None);
+        assert_eq!(fetched.models.len(), SEARCH_DETAILS);
+        assert_eq!(fetched.calls, SEARCH_CALLS);
+        let asked = asked.lock().unwrap();
+        assert!(asked.iter().filter(|p| p.starts_with("/api/models?")).all(|p| p.contains("&search=q%204b&") && p.contains("&limit=10&")), "{asked:?}");
+    }
+
     /// By hand, with the network: `ARI_MODULES=localmodel cargo test --features localmodel --lib
     /// localmodel::hub::tests::the_real_list -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]
     async fn the_real_list() {
         let started = Instant::now();
-        let fetched = fetch(API, 32 * GIB).await;
+        let fetched = fetch(API, 32 * GIB, None).await;
         println!("{} calls, {} skipped, {:?}, failure {:?}", fetched.calls, fetched.skipped, started.elapsed(), fetched.failure);
         let cache = Cache { models: fetched.models, ..Cache::default() };
         for ram in [8, 16, 32] {
@@ -693,5 +864,16 @@ mod tests {
         assert!(fetched.failure.is_none());
         let all = cache.list(32 * GIB).entries;
         assert!(all.iter().all(|e| e.bytes >= MIN_FILE_BYTES && !e.label.to_ascii_lowercase().contains("flux") && !e.label.contains("DSpark")), "no image or draft model");
+
+        let query = std::env::var("HUB_QUERY").unwrap_or_else(|_| "qwen3 4b".into());
+        let ram = std::env::var("HUB_RAM_GIB").ok().and_then(|g| g.parse().ok()).unwrap_or(32) * GIB;
+        let searched = fetch(API, ram, Some(&query)).await;
+        println!("\nsearch {query:?} at {} GiB: {} calls, {} skipped, failure {:?}", ram / GIB, searched.calls, searched.skipped, searched.failure);
+        for m in &searched.models {
+            println!("  {:<44} {:<18} {:>6.2} GiB {:<10}", m.label, m.publisher, m.bytes as f64 / GIB as f64, m.quant);
+        }
+        assert!(searched.failure.is_none() && searched.calls <= SEARCH_CALLS);
+        let first = query.split(' ').next().unwrap_or("").to_ascii_lowercase();
+        assert!(searched.models.iter().all(|m| m.label.to_ascii_lowercase().contains(&first)), "only what matches");
     }
 }

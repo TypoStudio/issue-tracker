@@ -687,584 +687,208 @@ fn the_chat_window_takes_the_agent_on_a_bundled_page_only() {
     ari_base_lib::shell::window_login::forget_window(label);
 }
 
+
 // ---------------------------------------------------------------------------
-// T3: a tracker server's window (IST-122)
+// T3: a server the app's feature trusts, through a fake provider
 // ---------------------------------------------------------------------------
 
-/// A tracker server over loopback http, as far as the app talks to it: the relay manifest, who a
-/// window's login is (`/api/auth/me`), a pairing the page started and its result, the device's
-/// heartbeat and its revocation. One request per connection, `Connection: close`.
+/// The app's feature's rules for other servers (`shell::server_trust::ServerTrust`), reduced to the
+/// part the base asks on every frame and every command: which `(origin, account)` connections stand.
+/// The network half (`status`, `attach`, `enroll`, `retry`) is the provider's own and is not run here.
 #[cfg(feature = "servers")]
-mod tracker_double {
-    use std::collections::HashMap;
+mod fake_servers {
+    use std::collections::HashSet;
     use std::sync::{Arc, Mutex};
 
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-    pub const PAIRING: &str = "pair_t3t3t3t3t3t3t3t3t3t3t3";
+    use ari_base_lib::runtime::toolhost::ToolHost;
+    use ari_base_lib::shell::server_trust::{Answer, ServerGrant, ServerStep, ServerTrust, ServerWindow};
+    use tauri::AppHandle;
 
     #[derive(Default)]
-    pub struct State {
-        pub origin: String,
-        /// `Bearer <token>` → `(userId, name, email)`.
-        pub logins: HashMap<String, (String, String, String)>,
-        /// The page's key, as the enrol call registered it.
-        pub browser_key_id: String,
-        pub browser_public_key: serde_json::Value,
-        /// Whom the result names: the account the page finalised as.
-        pub result_user: String,
-        pub relay_enabled: bool,
-        pub protocol_versions: Vec<u32>,
-        /// What the heartbeat answers: 200 with a lease, or this status.
-        pub heartbeat_status: u16,
-        pub proposals: Vec<serde_json::Value>,
-        pub heartbeats: Vec<(String, String)>,
-        pub revoked: Vec<(String, String)>,
-        pub issued: u32,
-        /// Answers every request with a 302 to this origin and the same path, when set.
-        pub redirect_to: Option<String>,
-        /// `METHOD path` of every request that reached it.
-        pub hits: Vec<String>,
+    pub struct FakeServers {
+        pub held: Mutex<HashSet<(String, String)>>,
     }
 
-    pub struct Double {
-        pub state: Arc<Mutex<State>>,
-    }
-
-    impl Double {
-        pub async fn start() -> Double {
-            let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-            let port = listener.local_addr().unwrap().port();
-            let state = Arc::new(Mutex::new(State {
-                origin: format!("http://127.0.0.1:{port}"),
-                relay_enabled: true,
-                protocol_versions: vec![1, 2],
-                heartbeat_status: 200,
-                ..State::default()
-            }));
-            let shared = Arc::clone(&state);
-            tokio::spawn(async move {
-                loop {
-                    let Ok((socket, _)) = listener.accept().await else { return };
-                    let state = Arc::clone(&shared);
-                    tokio::spawn(async move { serve(socket, state).await });
-                }
-            });
-            Double { state }
+    impl FakeServers {
+        pub fn hold(&self, origin: &str, principal: &str) {
+            self.held.lock().unwrap().insert((origin.into(), principal.into()));
         }
-
-        pub fn origin(&self) -> String {
-            self.state.lock().unwrap().origin.clone()
+        pub fn drop_connection(&self, origin: &str, principal: &str) {
+            self.held.lock().unwrap().remove(&(origin.to_string(), principal.to_string()));
+        }
+        fn manages(&self, origin: &str) -> bool {
+            self.held.lock().unwrap().iter().any(|(o, _)| o == origin)
         }
     }
 
-    fn now_ms() -> i64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
-    }
-
-    async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>) {
-        let mut raw = Vec::new();
-        let mut buf = [0u8; 4096];
-        let head_end = loop {
-            let n = socket.read(&mut buf).await.unwrap_or(0);
-            if n == 0 {
-                return;
-            }
-            raw.extend_from_slice(&buf[..n]);
-            if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-                break at + 4;
-            }
-        };
-        let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
-        let mut lines = head.lines();
-        let request_line = lines.next().unwrap_or_default().to_string();
-        let mut headers = HashMap::new();
-        for line in lines {
-            if let Some((k, v)) = line.split_once(':') {
-                headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
-            }
+    impl ServerTrust for FakeServers {
+        fn status<'a>(&'a self, _window: ServerWindow<'a>) -> Answer<'a, ServerStep> {
+            Box::pin(async { Err("not_in_this_test") })
         }
-        let length: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
-        while raw.len() < head_end + length {
-            let n = socket.read(&mut buf).await.unwrap_or(0);
-            if n == 0 {
-                break;
-            }
-            raw.extend_from_slice(&buf[..n]);
+        fn attach<'a>(&'a self, _window: ServerWindow<'a>) -> Answer<'a, ServerGrant> {
+            Box::pin(async { Err("not_in_this_test") })
         }
-        let body = String::from_utf8_lossy(&raw[head_end..]).to_string();
-        let mut parts = request_line.split(' ');
-        let (method, path) = (parts.next().unwrap_or_default().to_string(), parts.next().unwrap_or_default().to_string());
-        let redirect = {
-            let mut s = state.lock().unwrap();
-            s.hits.push(format!("{method} {path}"));
-            s.redirect_to.clone()
-        };
-        if let Some(target) = redirect {
-            let response = format!("HTTP/1.1 302 Found\r\nlocation: {target}{path}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
-            let _ = socket.write_all(response.as_bytes()).await;
-            let _ = socket.shutdown().await;
-            return;
+        fn enroll<'a>(&'a self, _window: ServerWindow<'a>, _request: serde_json::Value) -> Answer<'a, serde_json::Value> {
+            Box::pin(async { Err("not_in_this_test") })
         }
-        let (status, reply) = route(&state, &method, &path, &headers, &body);
-        let text = reply.to_string();
-        let response = format!(
-            "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
-            text.len()
-        );
-        let _ = socket.write_all(response.as_bytes()).await;
-        let _ = socket.shutdown().await;
-    }
-
-    fn data(value: serde_json::Value) -> (u16, serde_json::Value) {
-        (200, serde_json::json!({ "success": true, "data": value }))
-    }
-
-    fn route(state: &Mutex<State>, method: &str, path: &str, headers: &HashMap<String, String>, body: &str) -> (u16, serde_json::Value) {
-        let mut s = state.lock().unwrap();
-        let auth = headers.get("authorization").cloned().unwrap_or_default();
-        let pairing = format!("/api/agent/devices/pairings/{PAIRING}");
-        match (method, path) {
-            ("GET", "/api/agent/relay/manifest") => data(serde_json::json!({
-                "relay": { "enabled": s.relay_enabled, "deploymentOrigin": s.origin, "protocolVersions": s.protocol_versions }
-            })),
-            ("GET", "/api/auth/me") => match s.logins.get(auth.trim_start_matches("Bearer ")) {
-                Some((id, name, email)) => data(serde_json::json!({ "user": { "userId": id, "name": name, "email": email } })),
-                None => (401, serde_json::json!({ "success": false })),
-            },
-            ("GET", p) if p == pairing => data(serde_json::json!({
-                "pairingId": PAIRING,
-                "browserKeyId": s.browser_key_id,
-                "browserPublicKey": s.browser_public_key,
-                "expiresAt": chrono::DateTime::from_timestamp_millis(now_ms() + 300_000).unwrap().to_rfc3339(),
-                "deploymentOrigin": s.origin,
-                "orgId": "org_t3",
-            })),
-            ("POST", p) if p == format!("{pairing}/proposals") => {
-                s.proposals.push(serde_json::from_str(body).unwrap_or_default());
-                data(serde_json::json!({ "deviceKeyId": "dk_from_the_server" }))
-            }
-            ("GET", p) if p == format!("{pairing}/result") => {
-                if !auth.starts_with("Relay-Pairing dk_from_the_server.") {
-                    return (401, serde_json::json!({ "success": false }));
-                }
-                s.issued += 1;
-                data(serde_json::json!({
-                    "status": "approved",
-                    "deviceId": format!("dev_server_issued_{}", s.issued),
-                    "orgId": "org_t3",
-                    "userId": s.result_user,
-                    "browserKeyId": s.browser_key_id,
-                    "agentToken": format!("itk_agent_{}", s.result_user),
-                }))
-            }
-            ("POST", p) if p.starts_with("/api/agent/devices/") && p.ends_with("/heartbeat") => {
-                let device = p.trim_start_matches("/api/agent/devices/").trim_end_matches("/heartbeat").to_string();
-                s.heartbeats.push((device, auth));
-                if s.heartbeat_status != 200 {
-                    return (s.heartbeat_status, serde_json::json!({ "success": false }));
-                }
-                let now = now_ms();
-                data(serde_json::json!({ "leaseUntil": now + 60_000, "renewEveryMs": 15_000, "serverNowMs": now }))
-            }
-            ("DELETE", p) if p.starts_with("/api/agent/devices/") => {
-                s.revoked.push((p.trim_start_matches("/api/agent/devices/").to_string(), auth));
-                data(serde_json::json!({ "revoked": true }))
-            }
-            _ => (404, serde_json::json!({ "success": false })),
+        fn retry<'a>(&'a self, _window: ServerWindow<'a>) -> Answer<'a, bool> {
+            Box::pin(async { Ok(false) })
         }
+        fn holds(&self, origin: &str, principal: &str) -> bool {
+            self.held.lock().unwrap().contains(&(origin.to_string(), principal.to_string()))
+        }
+        fn live(&self, origin: &str) -> bool {
+            self.manages(origin)
+        }
+        fn active(&self, origin: &str, principal: Option<&str>) -> bool {
+            !self.manages(origin) || principal.is_some_and(|p| self.holds(origin, p))
+        }
+        fn tool_host(&self, _app: &AppHandle, _origin: &str) -> Option<Arc<dyn ToolHost>> {
+            None
+        }
+        fn origin_removed(&self, _app: &AppHandle, _origin: &str) {}
     }
 }
 
-/// T3, end to end against a tracker server double: the manifest and the window's login are checked
-/// (O5, O6), the person's "yes" is the one question, the page's pairing is proposed with this
-/// computer's signature and collected for the window's own account, the account's token lands in its
-/// own slot, the lease starts, the window attaches as that account with the server's device id, a
-/// sealed `conversation.start` reaches the backend recorded as that account — and a revocation on the
-/// server (404) ends it: frames are refused and the page reads 다시 인증 필요.
+/// T3: a server window on a secure origin is trusted only on the feature's word that it holds the
+/// window's account's connection; it attaches as that account, with the device id the server knows,
+/// and every frame asks again — when the connection ends, the next frame is refused, and ending the
+/// account's windows takes their approval.
 #[cfg(feature = "servers")]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_tracker_servers_window_connects_its_account_at_t3_and_loses_it_when_the_server_revokes() {
-    use ari_base_lib::shell::server_trust::{ServerGrant, ServerStep, ServerTrust};
-    use ari_base_lib::tracker::server::{self as tracker, checks, codes, enroll, lease, signing, store};
-    use ecdsa::signature::Verifier;
-
-    let double = tracker_double::Double::start().await;
-    let origin = double.origin();
+#[tokio::test]
+async fn a_server_window_the_feature_holds_attaches_as_its_account_until_the_connection_ends() {
+    use ari_base_lib::shell::server_trust::{ServerGrant, ServerTrust};
+    let _one = one_at_a_time();
+    const ORIGIN: &str = "https://servers.example.com";
+    const ACCOUNT: &str = "account-a";
     let app = App::boot();
+    let servers = fake_servers::FakeServers::default();
     let browser = TestBrowser::new();
-    {
-        let mut s = double.state.lock().unwrap();
-        s.logins.insert("tok_alice".into(), ("alice@t3.test".into(), "Alice".into(), "alice@t3.test".into()));
-        s.browser_key_id = BROWSER_KEY.into();
-        s.browser_public_key = serde_json::to_value(browser.identity_jwk()).unwrap();
-        s.result_user = "alice@t3.test".into();
-    }
-
-    // O5 and O6.
-    assert_eq!(checks::manifest_ok(&origin).await, Ok(()));
-    let alice = checks::account_of(&origin, "tok_alice").await.expect("the window's login");
-    assert_eq!(alice.user_id, "alice@t3.test");
-    assert_eq!(alice.shown_as(), "Alice · alice@t3.test");
-    assert_eq!(checks::account_of(&origin, "tok_nobody").await, Err(codes::NOT_SIGNED_IN));
-    assert_eq!(tracker::next_step(app.ctx.as_ref(), &origin, &alice.user_id), Ok(ServerStep::Enroll));
-
-    // The person says yes, once.
-    app.ctx.ui_script().push_decision(ari_base_lib::runtime::NativeDecision::Approved);
-    assert_eq!(tracker::ask_to_enroll(app.ctx.as_ref(), &origin, &alice.user_id, &alice.shown_as()), Ok(()));
-
-    // Propose: this computer's key, signed over the pairing and the page's key.
-    origins::ensure_origin(app.ctx.as_ref(), &origin, origins::TrustKind::Server, "").expect("the server's row");
-    let proposal = enroll::propose(app.ctx.as_ref(), &origin, tracker_double::PAIRING, BROWSER_KEY, &browser.identity_jwk(), Some(app.handle.port()))
-        .await
-        .expect("proposed");
-    assert_eq!(proposal.device_key_id, "dk_from_the_server");
-    let sent = double.state.lock().unwrap().proposals[0].clone();
-    assert_eq!(sent["protocolVersions"], serde_json::json!([2]));
-    assert_eq!(sent["loopbackPort"], serde_json::json!(app.handle.port()));
-    {
-        use base64::Engine;
-        let device: ari_base_lib::crypto::keys::PublicJwk = serde_json::from_value(sent["devicePublicKey"].clone()).unwrap();
-        let device = ari_base_lib::crypto::keys::jwk_to_public(&device).unwrap();
-        let page = ari_base_lib::crypto::keys::jwk_to_public(&browser.identity_jwk()).unwrap();
-        let code = signing::sas_code(&origin, tracker_double::PAIRING, &page, &device).unwrap();
-        let payload = signing::enrollment_payload(&origin, tracker_double::PAIRING, &code, BROWSER_KEY, &page).unwrap();
-        let raw = base64::engine::general_purpose::STANDARD.decode(sent["deviceSignature"].as_str().unwrap()).unwrap();
-        let signature = p256::ecdsa::Signature::from_slice(&raw).unwrap();
-        assert!(p256::ecdsa::VerifyingKey::from(&device).verify(&payload, &signature).is_ok(), "the server can check the proposal");
-    }
-
-    // A result for another account is revoked at once with this computer's signature, and kept nowhere.
-    double.state.lock().unwrap().result_user = "mallory@t3.test".into();
-    assert_eq!(enroll::collect(app.ctx.as_ref(), &proposal, Some(&alice.user_id), || true).await, Err(enroll::EnrollError::AccountMismatch));
-    let revoked = double.state.lock().unwrap().revoked.clone();
-    assert_eq!(revoked.len(), 1);
-    assert!(revoked[0].1.starts_with(&format!("Relay-Device {}.", revoked[0].0)), "{revoked:?}");
-    assert!(!store::holds(&origin, "mallory@t3.test"));
-
-    // The window's own account is kept: its row, and its token in its own slot.
-    double.state.lock().unwrap().result_user = alice.user_id.clone();
-    let row = enroll::collect(app.ctx.as_ref(), &proposal, Some(&alice.user_id), || true).await.expect("collected");
-    assert_eq!(row.org_id, "org_t3");
-    assert!(row.device_id.starts_with("dev_server_issued_"));
-    assert_eq!(app.ctx.account_token(&origin, &alice.user_id).as_deref(), Some("itk_agent_alice@t3.test"));
-    assert!(tracker::PROVIDER.holds(&origin, &alice.user_id) && tracker::PROVIDER.live(&origin));
-    assert_eq!(tracker::next_step(app.ctx.as_ref(), &origin, &alice.user_id), Ok(ServerStep::Attach));
-
-    // The lease: the first heartbeat is signed as the server's device, and makes new work possible.
-    let identity = Arc::new(ari_base_lib::crypto::device_identity::DeviceIdentity::load_or_create(app.ctx.secrets()).unwrap());
-    let leases = lease::LeaseManager::new(app.ctx.clone(), Arc::new(lease::HttpLeaseApi), Arc::clone(&identity));
-    leases.register(row.clone());
-    leases.renew(&origin, &alice.user_id).await;
-    assert_eq!(leases.state(&origin), Some(lease::LeaseState::Active));
-    let (device, header) = double.state.lock().unwrap().heartbeats[0].clone();
-    assert_eq!(device, row.device_id);
-    assert!(header.starts_with(&format!("Relay-Device {}.", row.device_id)));
-
-    // The window attaches as alice, with the server's device id, and its frames go through.
-    let label = "server-731";
-    commit(label, &format!("{origin}/acme/issues"));
+    let label = "server-751";
+    commit(label, &format!("{ORIGIN}/workspace"));
     let document = agent_document(label).expect("a server document");
-    let trust = decide(label, &document, false, false, false);
-    assert_eq!(trust, Err(Refusal::NotTrusted), "nothing attached yet: the feature is asked");
-    let grant = ServerGrant { device_id: row.device_id.clone(), principal: alice.user_id.clone() };
+
+    // Not held: refused, at attach and on a frame.
+    assert_eq!(decide(label, &document, false, false, false), Err(Refusal::NotTrusted));
+    assert_eq!(
+        frame_allowed(app.transport(), label, &document, false, false, Some(&servers as &dyn ServerTrust)),
+        Err(Refusal::NotTrusted)
+    );
+
+    // Held: T3, and only with the grant that names the account.
+    servers.hold(ORIGIN, ACCOUNT);
+    assert_eq!(decide(label, &document, false, false, true), Ok(Trust::Server));
+    assert_eq!(
+        attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, None, BROWSER_KEY, &browser.identity_jwk()).err(),
+        Some(Refusal::NotTrusted),
+        "T3 without the feature's grant"
+    );
+    let grant = ServerGrant { device_id: "dev_serverIssuedDeviceId00".into(), principal: ACCOUNT.into() };
     let pairing = attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, Some(&grant), BROWSER_KEY, &browser.identity_jwk())
         .expect("attached at T3");
-    assert_eq!(pairing.device_id, row.device_id);
-    assert_eq!(app.browsers.window_approval(label).map(|w| w.entry.principal), Some(alice.user_id.clone()));
-    assert_eq!(app.deployment_row(&origin).map(|r| r.trust_kind), Some(origins::TrustKind::Server));
-    // T3 without a grant, or a grant for T1, is not an attach.
-    assert!(attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, None, BROWSER_KEY, &browser.identity_jwk()).is_err());
+    assert_eq!(pairing.device_id, grant.device_id, "the device id the server knows");
+    let approval = app.browsers.window_approval(label).expect("approved");
+    assert_eq!(approval.entry.principal, ACCOUNT);
+    assert_eq!(app.deployment_row(ORIGIN).map(|r| r.trust_kind), Some(origins::TrustKind::Server));
 
-    let server: &dyn ServerTrust = &tracker::PROVIDER;
-    frame_allowed(app.transport(), label, &document, false, false, Some(server)).expect("frames may go");
-    assert_eq!(frame_allowed(app.transport(), label, &document, false, false, None), Err(Refusal::NotTrusted), "not without the feature");
-    let (session, keys) = common::open_session_over_relay(&app.handle, &browser, &origin, BROWSER_KEY, &pairing.pairing_id).await;
-    let conversation = "conv_t3t3t3t3t3t3t3t3t3t3t3";
-    let body = start_frame(&app, &pairing, &browser, &keys, conversation);
-    frame_allowed(app.transport(), label, &document, false, false, Some(server)).expect("frames may go");
+    // A session and a start, recorded as the window's account.
+    let (session, keys) = common::open_session_over_relay(&app.handle, &browser, ORIGIN, BROWSER_KEY, &pairing.pairing_id).await;
+    frame_allowed(app.transport(), label, &document, false, false, Some(&servers)).expect("held: frames may go");
     let reply = relay_from_window(
         Arc::clone(app.handle.transport()),
-        &document.0,
+        ORIGIN,
         "POST",
-        &format!("/v1/conversations/{conversation}/commands"),
+        "/v1/conversations/conv_serverWindowServerWin/commands",
         &[
             (SESSION_HEADER.to_string(), session.clone()),
             ("Content-Type".to_string(), "application/json".to_string()),
         ],
-        Some(body),
+        Some(start_frame(&app, &pairing, &browser, &keys, "conv_serverWindowServerWin")),
     )
     .await
     .expect("relayed");
-    let event = open_sealed(&keys, &Reply { status: reply.status, headers: Vec::new(), body: reply.body });
-    assert_eq!(event["type"], "command.completed", "{event}");
-    assert_eq!(app.backend.ran(), vec![(origin.clone(), "conversation.start".to_string())]);
-    assert_eq!(*app.backend.principals.lock().unwrap(), vec![Some(alice.user_id.clone())], "recorded as the window's account");
+    let reply = Reply { status: reply.status, headers: Vec::new(), body: reply.body };
+    assert_eq!(open_sealed(&keys, &reply)["type"], "command.completed");
+    assert_eq!(*app.backend.principals.lock().unwrap(), vec![Some(ACCOUNT.to_string())]);
 
-    // The server revokes the device: the next heartbeat hears 404, the connection ends here, the
-    // window's frames are refused, and the page is told 다시 인증 필요.
-    double.state.lock().unwrap().heartbeat_status = 404;
-    leases.renew(&origin, &alice.user_id).await;
-    assert_eq!(leases.state(&origin), Some(lease::LeaseState::Revoked));
-    tracker::disconnect::forget(app.ctx.as_ref(), &origin, Some(&alice.user_id), store::OptOut::Revoked).expect("forgotten");
-    assert!(!tracker::PROVIDER.holds(&origin, &alice.user_id));
-    assert_eq!(app.ctx.account_token(&origin, &alice.user_id), None, "the token went with it");
-    assert_eq!(frame_allowed(app.transport(), label, &document, false, false, Some(server)), Err(Refusal::NotTrusted));
-    assert_eq!(tracker::next_step(app.ctx.as_ref(), &origin, &alice.user_id), Err(codes::REAUTH_REQUIRED));
-    store::set_opt_out(app.ctx.as_ref(), &origin, None).unwrap();
+    // The connection ends: the next frame is refused, and the account's windows go.
+    servers.drop_connection(ORIGIN, ACCOUNT);
+    assert_eq!(frame_allowed(app.transport(), label, &document, false, false, Some(&servers)), Err(Refusal::NotTrusted));
+    agent_window::end_principal_on(app.transport(), ORIGIN, ACCOUNT);
+    assert!(app.browsers.window_approval(label).is_none());
+    ari_base_lib::shell::window_login::forget_window(label);
 }
 
-/// O5 refusals, each with its own reason the page shows: the relay off, another declared origin, and
-/// a server that speaks only protocol v1.
+/// A feature's grant that names no account, a blank one, or the app's own (`LOCAL_ACCOUNT`) is
+/// refused: such a window would read every conversation that records no account as its own
+/// (security review M3).
 #[cfg(feature = "servers")]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_tracker_server_whose_manifest_refuses_is_refused_with_its_reason() {
-    use ari_base_lib::tracker::server::{checks, codes};
-    let double = tracker_double::Double::start().await;
-    let origin = double.origin();
-    double.state.lock().unwrap().relay_enabled = false;
-    assert_eq!(checks::manifest_ok(&origin).await, Err(codes::RELAY_DISABLED));
-
-    for (configure, expected) in [
-        (Box::new(|s: &mut tracker_double::State| s.origin = "https://elsewhere.example.com".into()) as Box<dyn Fn(&mut tracker_double::State)>, codes::ORIGIN_MISMATCH),
-        (Box::new(|s: &mut tracker_double::State| s.protocol_versions = vec![1]), codes::PROTOCOL_MISMATCH),
-    ] {
-        let double = tracker_double::Double::start().await;
-        let origin = double.origin();
-        configure(&mut double.state.lock().unwrap());
-        assert_eq!(checks::manifest_ok(&origin).await, Err(expected), "{expected}");
-    }
-    // Nothing there at all.
-    let gone = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let port = gone.local_addr().unwrap().port();
-    drop(gone);
-    assert_eq!(checks::manifest_ok(&format!("http://127.0.0.1:{port}")).await, Err(codes::UNREACHABLE));
-}
-
-/// IST-75 on T3: two accounts on one server share the conversation partition, and a conversation runs
-/// as the account whose window started it. Bob's window cannot list, read, follow, prompt, interrupt
-/// or answer a prompt of alice's conversation, cannot read her command's outcome by its id or by
-/// resending it — and each refusal is the one a conversation that does not exist gets. Alice can.
-#[cfg(feature = "servers")]
-#[tokio::test(flavor = "multi_thread")]
-async fn one_servers_accounts_do_not_see_each_others_conversations() {
+#[tokio::test]
+async fn a_grant_must_name_a_server_account() {
     use ari_base_lib::shell::server_trust::ServerGrant;
-
-    const ORIGIN: &str = "https://two-accounts.example.com";
-    const ALICE_KEY: &str = "brw_alice000000000000000";
-    const BOB_KEY: &str = "brw_bob00000000000000000";
-    const CONVERSATION: &str = "conv_alicealicealicealice";
-    const MISSING: &str = "conv_nonenonenonenonenone";
-    const START: &str = "cmd_alicestartalicestart";
+    let _one = one_at_a_time();
+    const ORIGIN: &str = "https://servers-local.example.com";
     let app = App::boot();
-
-    struct Page {
-        browser: TestBrowser,
-        pairing: WindowPairing,
-        session: String,
-        keys: SessionKeys,
-        seq: std::cell::Cell<u64>,
-    }
-    let mut pages = Vec::new();
-    for (label, key, account) in [("server-741", ALICE_KEY, "alice@two.test"), ("server-742", BOB_KEY, "bob@two.test")] {
-        let browser = TestBrowser::new();
-        commit(label, &format!("{ORIGIN}/acme/issues"));
-        let document = agent_document(label).expect("a server document");
-        let grant = ServerGrant { device_id: "dev_server_two".into(), principal: account.into() };
-        let pairing = attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, Some(&grant), key, &browser.identity_jwk())
-            .expect("attached at T3");
-        let (session, keys) = common::open_session_over_relay(&app.handle, &browser, ORIGIN, key, &pairing.pairing_id).await;
-        pages.push(Page { browser, pairing, session, keys, seq: std::cell::Cell::new(0) });
-    }
-    let (alice, bob) = (&pages[0], &pages[1]);
-
-    let send = |page: &Page, method: &str, path: String, body: Option<String>| {
-        let transport = Arc::clone(app.handle.transport());
-        let session = page.session.clone();
-        let method = method.to_string();
-        async move {
-            let reply = relay_from_window(
-                transport,
-                ORIGIN,
-                &method,
-                &path,
-                &[
-                    (SESSION_HEADER.to_string(), session),
-                    ("Content-Type".to_string(), "application/json".to_string()),
-                ],
-                body,
-            )
-            .await
-            .expect("relayed");
-            Reply { status: reply.status, headers: Vec::new(), body: reply.body }
-        }
-    };
-    let frame = |page: &Page, conversation: &str, command_id: &str, inner: serde_json::Value| {
-        page.seq.set(page.seq.get() + 1);
-        let spec = FrameSpec::new(
-            ORIGIN,
-            &page.pairing.browser_key_id,
-            &page.pairing.device_id,
-            conversation,
-            command_id,
-            CLIENT_REQUEST_ID,
-            page.seq.get(),
-            app.handle.transport().host.now_ms(),
+    let browser = TestBrowser::new();
+    let label = "server-752";
+    commit(label, &format!("{ORIGIN}/workspace"));
+    let document = agent_document(label).expect("a server document");
+    for principal in ["", "  ", origins::LOCAL_ACCOUNT] {
+        let grant = ServerGrant { device_id: "dev_serverIssuedDeviceId00".into(), principal: principal.into() };
+        assert_eq!(
+            attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Server, Some(&grant), BROWSER_KEY, &browser.identity_jwk()).err(),
+            Some(Refusal::NotTrusted),
+            "{principal:?}"
         );
-        serde_json::to_string(&common::seal(&spec, &page.keys, &page.browser.identity, &inner)).unwrap()
-    };
-    let command = |kind: &str, conversation: &str, command_id: &str, revision: Option<u32>, extra: serde_json::Value| {
-        let mut inner = serde_json::json!({
-            "type": kind,
-            "commandId": command_id,
-            "clientRequestId": CLIENT_REQUEST_ID,
-            "conversationId": conversation,
-            "generation": 1,
-            "issuedAtMs": 1,
-            "expectedRevision": revision,
-        });
-        inner.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        inner
-    };
-    let start = command("conversation.start", CONVERSATION, START, None, serde_json::json!({
-        "workspaceId": "wks_1", "runnerId": "rnr_claude", "model": "sonnet", "mode": "default",
-    }));
-
-    // Alice starts a conversation; it is recorded as hers.
-    let reply = send(alice, "POST", format!("/v1/conversations/{CONVERSATION}/commands"), Some(frame(alice, CONVERSATION, START, start.clone()))).await;
-    assert_eq!(open_sealed(&alice.keys, &reply)["type"], "command.completed");
-    assert_eq!(*app.backend.principals.lock().unwrap(), vec![Some("alice@two.test".to_string())]);
-    // What `RuntimeBackend`'s start arm writes with that principal; this backend runs nothing.
-    ari_base_lib::runtime::conversations::save_start(
-        app.ctx.as_ref(),
-        ORIGIN,
-        CONVERSATION,
-        &ari_base_lib::runtime::conversations::StartMeta { principal: Some("alice@two.test".into()), ..Default::default() },
-    )
-    .unwrap();
-
-    // The list: alice's has it, bob's does not.
-    let mut listed = Vec::new();
-    for page in [alice, bob] {
-        let reply = send(page, "GET", "/v1/conversations".into(), None).await;
-        let ids: Vec<String> = open_sealed(&page.keys, &reply)["conversations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| c["conversationId"].as_str().unwrap().to_string())
-            .collect();
-        listed.push(ids);
     }
-    assert_eq!(listed, vec![vec![CONVERSATION.to_string()], Vec::new()]);
-    let revision = {
-        let reply = send(alice, "GET", "/v1/conversations".into(), None).await;
-        open_sealed(&alice.keys, &reply)["conversations"][0]["revision"].as_u64().unwrap() as u32
-    };
-
-    // The reads: alice gets them, bob gets exactly what a missing conversation gets.
-    for path in ["", "/events?after=-1&wait=0", "/history"] {
-        let mine = send(alice, "GET", format!("/v1/conversations/{CONVERSATION}{path}"), None).await;
-        assert_eq!(mine.status, 200, "alice {path}: {}", mine.body);
-        let theirs = send(bob, "GET", format!("/v1/conversations/{CONVERSATION}{path}"), None).await;
-        let missing = send(bob, "GET", format!("/v1/conversations/{MISSING}{path}"), None).await;
-        assert_eq!(theirs.status, 404, "bob {path}: {}", theirs.body);
-        assert_eq!((theirs.status, theirs.body), (missing.status, missing.body), "bob {path}");
-    }
-
-    // A permission answer: 404 before anything opens, as for a missing conversation.
-    let respond = |page: &Page, conversation: &str, command_id: &str| {
-        let inner = command("permission.respond", conversation, command_id, None, serde_json::json!({
-            "permissionId": "perm_Rb_W3ph7AOl5nbYwDWh1XA", "turnId": "turn_mdsi2P_sA4ZrpT79sGWunw",
-            "requestHash": "bc3S22jn4Nypm8VqsFezXORdq1bfTR2ZR3o2lNazSRI", "decision": "allow", "optionId": "allow-once",
-        }));
-        (format!("/v1/conversations/{conversation}/permissions/perm_Rb_W3ph7AOl5nbYwDWh1XA/respond"), frame(page, conversation, command_id, inner))
-    };
-    let (path, body) = respond(bob, CONVERSATION, "cmd_bobrespondbobrespond");
-    let theirs = send(bob, "POST", path, Some(body)).await;
-    let (path, body) = respond(bob, MISSING, "cmd_bobrespondmissing000");
-    let missing = send(bob, "POST", path, Some(body)).await;
-    assert_eq!(theirs.status, 404, "{}", theirs.body);
-    assert_eq!((theirs.status, theirs.body), (missing.status, missing.body));
-
-    // Commands: bob's prompt and interrupt on alice's conversation are refused with `scope`, like a
-    // prompt on a missing one, and nothing reaches the backend.
-    let prompt = |conversation: &str, command_id: &str| {
-        command("conversation.prompt", conversation, command_id, Some(revision), serde_json::json!({ "text": "hi" }))
-    };
-    let interrupt = command("conversation.interrupt", CONVERSATION, "cmd_bobinterruptbobinter", Some(revision), serde_json::json!({
-        "turnId": "turn_mdsi2P_sA4ZrpT79sGWunw", "reason": "user_requested",
-    }));
-    for (conversation, command_id, inner) in [
-        (CONVERSATION, "cmd_bobpromptbobpromptbo", prompt(CONVERSATION, "cmd_bobpromptbobpromptbo")),
-        (CONVERSATION, "cmd_bobinterruptbobinter", interrupt),
-        (MISSING, "cmd_bobpromptmissing0000", prompt(MISSING, "cmd_bobpromptmissing0000")),
-        // Alice's own command id, resent by bob: the step-9 refusal, not her record.
-        (CONVERSATION, START, start.clone()),
-    ] {
-        let reply = send(bob, "POST", format!("/v1/conversations/{conversation}/commands"), Some(frame(bob, conversation, command_id, inner))).await;
-        let event = open_sealed(&bob.keys, &reply);
-        assert_eq!(event["type"], "command.rejected", "{command_id}: {event}");
-        assert_eq!(event["code"], "scope", "{command_id}: {event}");
-    }
-    assert_eq!(app.backend.ran().len(), 1, "only alice's start ran");
-
-    // A command's outcome by its id: alice's reads `done` to her and `unknown` to bob.
-    let mut states = Vec::new();
-    for page in [alice, bob] {
-        let reply = send(page, "GET", format!("/v1/commands/{START}"), None).await;
-        states.push(open_sealed(&page.keys, &reply)["state"].as_str().unwrap().to_string());
-    }
-    assert_eq!(states, ["done", "unknown"]);
-
-    // Alice drives her own conversation.
-    let reply = send(alice, "POST", format!("/v1/conversations/{CONVERSATION}/commands"), Some(frame(alice, CONVERSATION, "cmd_alicepromptaliceprom", prompt(CONVERSATION, "cmd_alicepromptaliceprom")))).await;
-    assert_eq!(open_sealed(&alice.keys, &reply)["type"], "command.completed");
-    assert_eq!(app.backend.ran().len(), 2);
+    assert!(app.browsers.window_approval(label).is_none());
+    ari_base_lib::shell::window_login::forget_window(label);
 }
 
-/// A tracker server's 3xx is not followed by any request the app makes to it — the manifest, the
-/// window's account, the enrolment proposal, the heartbeat, the revocation — so a device signature or a
-/// login never reaches an address the checks did not cover. Each is a failure instead.
+/// A grant is for a T3 window only: a bundled window handed one is refused, and so is T1 for a
+/// window that is not on a bundled page.
 #[cfg(feature = "servers")]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_tracker_servers_redirect_is_never_followed() {
-    use ari_base_lib::tracker::server::{checks, codes, disconnect, enroll, lease};
-    use lease::LeaseApi;
-
-    let target = tracker_double::Double::start().await;
-    let browser = TestBrowser::new();
-    {
-        let mut s = target.state.lock().unwrap();
-        s.logins.insert("tok_alice".into(), ("alice@t3.test".into(), "Alice".into(), "alice@t3.test".into()));
-        s.browser_key_id = BROWSER_KEY.into();
-        s.browser_public_key = serde_json::to_value(browser.identity_jwk()).unwrap();
-        s.result_user = "alice@t3.test".into();
-    }
-    let redirecting = tracker_double::Double::start().await;
-    redirecting.state.lock().unwrap().redirect_to = Some(target.origin());
-    let origin = redirecting.origin();
+#[tokio::test]
+async fn a_grant_belongs_to_a_t3_window_only() {
+    use ari_base_lib::shell::server_trust::ServerGrant;
+    let _one = one_at_a_time();
     let app = App::boot();
-    origins::ensure_origin(app.ctx.as_ref(), &origin, origins::TrustKind::Server, "").expect("the server's row");
-    let identity = ari_base_lib::crypto::device_identity::DeviceIdentity::load_or_create(app.ctx.secrets()).unwrap();
+    let browser = TestBrowser::new();
+    let label = T1_WINDOWS[0];
+    commit(label, BUNDLED_PAGE);
+    let document = agent_document(label).unwrap();
+    let grant = ServerGrant { device_id: "dev_serverIssuedDeviceId00".into(), principal: "account-a".into() };
+    assert_eq!(
+        attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Bundled, Some(&grant), BROWSER_KEY, &browser.identity_jwk()).err(),
+        Some(Refusal::NotTrusted)
+    );
+    assert!(app.browsers.window_approval(label).is_none(), "nothing installed");
+    let pairing = attach_window(app.transport(), app.ctx.as_ref(), label, &document, Trust::Bundled, None, BROWSER_KEY, &browser.identity_jwk())
+        .expect("T1 as the app's own account");
+    assert_eq!(app.browsers.window_approval(label).unwrap().entry.principal, origins::LOCAL_ACCOUNT);
+    assert_ne!(pairing.device_id, grant.device_id);
+    ari_base_lib::shell::window_login::forget_window(label);
+}
 
-    assert_eq!(checks::manifest_ok(&origin).await, Err(codes::UNREACHABLE));
-    assert!(checks::account_of(&origin, "tok_alice").await.is_err());
-    assert!(enroll::propose(app.ctx.as_ref(), &origin, tracker_double::PAIRING, BROWSER_KEY, &browser.identity_jwk(), Some(app.handle.port()))
-        .await
-        .is_err());
-    let beat = lease::HttpLeaseApi
-        .heartbeat(lease::HeartbeatRequest {
-            origin: origin.clone(),
-            device_id: "dev_redirected".into(),
-            org_id: "org_t3".into(),
-            authorization: "Relay-Device dev_redirected.x".into(),
-            body: b"{}".to_vec(),
-        })
-        .await;
-    assert!(matches!(beat, Err(lease::LeaseError::Unreachable(ref why)) if why == "HTTP 302"), "{beat:?}");
-    assert_eq!(disconnect::revoke_device(app.ctx.as_ref(), &identity, &origin, "dev_redirected", "org_t3").await, Ok(false));
+/// The lease gate a feature with servers installs (`ServerLeaseGate`): new work on a server it
+/// manages needs that account's own connection, and an origin it does not manage is not its to stop.
+/// The guard serves an origin the feature holds a connection to, and the app's own origin always.
+#[cfg(feature = "servers")]
+#[test]
+fn the_features_lease_answers_per_account_and_the_guard_serves_what_it_holds() {
+    use ari_base_lib::auth::LeaseGate;
+    use ari_base_lib::shell::server_trust::{ServerLeaseGate, ServerTrust};
+    const ORIGIN: &str = "https://servers.example.com";
+    let servers: &'static fake_servers::FakeServers = Box::leak(Box::default());
+    servers.hold(ORIGIN, "account-a");
+    let gate = ServerLeaseGate(servers);
+    assert!(gate.is_active(ORIGIN, Some("account-a")));
+    assert!(!gate.is_active(ORIGIN, Some("account-b")), "another account's connection does not count");
+    assert!(!gate.is_active(ORIGIN, None));
+    assert!(gate.is_active(BUNDLED_ORIGIN, Some(origins::LOCAL_ACCOUNT)), "not the feature's origin");
 
-    let asked = redirecting.state.lock().unwrap().hits.clone();
-    assert!(asked.len() >= 5, "every call reached the server it was meant for: {asked:?}");
-    assert_eq!(target.state.lock().unwrap().hits, Vec::<String>::new(), "and none followed it elsewhere");
+    let live = |origin: &str| ari_base_lib::transport::deployment_live(origin, &|_: &str| false, &|o: &str| servers.live(o));
+    assert!(live(ORIGIN));
+    assert!(live(BUNDLED_ORIGIN));
+    assert!(!live("https://other.example.com"));
 }

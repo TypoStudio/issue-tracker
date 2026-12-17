@@ -1,7 +1,8 @@
 // The conversation rows, in the look of AgentLiveDialog.vue: the agent's text in bordered bubbles on
 // the left, the user's in tinted ones on the right, thinking as unboxed italic text, a tool call as a
 // filled row with its detail attached underneath, a run of finished calls folded into one dashed row,
-// and a dashed line where a turn ends. No sender names, avatars or times.
+// and, where a turn ends, a small line under the answer with how long it worked. No sender names or
+// avatars.
 import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '@astryxdesign/core/Button'
 import { IconButton } from '@astryxdesign/core/IconButton'
@@ -15,7 +16,7 @@ import { DiffView } from '../permission/DiffView'
 import type { TimelineItem } from '../types'
 import { AllowIcon, AppToolsIcon, CopyIcon, DeniedIcon, EditIcon, EffortIcon, FileIcon, ReadIcon, TerminalIcon, ToolIcon } from '../icons'
 import { copyMessage } from './copyMessage'
-import { buildRows, formatToolInput, toolKindOf, toolStatus, toolSubject, type ChatRow, type ToolKind } from './chatLogic'
+import { answerTime, buildRows, formatToolInput, toolKindOf, toolStatus, toolSubject, type ChatRow, type ToolKind } from './chatLogic'
 
 type ToolItem = Extract<TimelineItem, { kind: 'tool' }>
 
@@ -65,12 +66,14 @@ function Row({ item, t, onResumeUnverified }: { item: TimelineItem; t: Translate
       )
     case 'tool':
       return <ToolRow item={item} t={t} />
-    case 'turnEnd':
-      return (
-        <div className="aui-turn-end" role="separator">
-          {item.outcome === 'interrupted' ? t('chat.turnInterrupted') : item.outcome === 'failed' ? t('chat.turnFailed') : null}
-        </div>
-      )
+    case 'turnEnd': {
+      // No divider: small text under the bottom-left of the answer above — why the turn did not
+      // finish, if it did not, and how long it worked. A finished turn with no time leaves nothing.
+      const why = item.outcome === 'interrupted' ? t('chat.turnInterrupted') : item.outcome === 'failed' ? t('chat.turnFailed') : null
+      const took = item.durationMs === undefined ? null : t('chat.turnTook', { time: answerTime(item.durationMs, t) })
+      const caption = [why, took].filter(Boolean).join(' · ')
+      return caption ? <div className="aui-turn-took">{caption}</div> : null
+    }
     case 'error':
       return (
         <div className="aui-row-error" role="alert">

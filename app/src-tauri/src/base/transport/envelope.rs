@@ -53,7 +53,7 @@ pub enum EnvelopeError {
     /// Step 7: a value the signature covers disagrees with the same value inside the plaintext.
     InnerMismatch { field: &'static str },
     /// Step 7: the plaintext is JSON, but not a message the §3.2 table — or the app feature's own
-    /// table (§3.6) — describes: an unknown `type`, a missing required field, or a field this app
+    /// table (§3.8) — describes: an unknown `type`, a missing required field, or a field this app
     /// does not understand (`deny_unknown_fields`, see `runtime::protocol`).
     InnerSchema,
     /// Sealing an outbound envelope failed, or the session's outbound counter is exhausted.
@@ -352,8 +352,8 @@ pub async fn run_command(
                 // unless someone changes one without the other.
                 return Err(EnvelopeError::Frame(FrameError::AlreadySeen));
             };
-            if core.hidden_from(&session.deployment_id, &frame.envelope.conversation_id, &session.browser_key_id) {
-                // Another account's command (IST-75): the step-9 refusal, not its record.
+            if core.resend_hidden(&session.deployment_id, &frame.binding.command_id, &frame.envelope.conversation_id, &session.browser_key_id) {
+                // Another account's command: the step-9 refusal, not its record.
                 return serde_json::to_value(
                     core.reject_unrecorded(
                         &frame.binding.command_id,

@@ -987,7 +987,7 @@ async fn without_the_protected_store_only_health_answers() {
 }
 
 // ---------------------------------------------------------------------------
-// An app feature's stored approvals and loopback routes (S9)
+// An app feature's stored approvals and loopback routes (security review S-69, S-70)
 // ---------------------------------------------------------------------------
 
 /// A feature's persistent approvals: one approval that can be dropped.
@@ -1012,7 +1012,12 @@ struct Echo;
 
 impl ari_base_lib::transport::FeatureRoutes for Echo {
     fn knows(&self, path: &str) -> bool {
-        path == "pairings/complete"
+        path == "approvals/finish" || path == "approvals/status"
+    }
+
+    /// Only the route a page calls while its approval is being recorded (second security review L8).
+    fn preflight_before_approval(&self, path: &str) -> bool {
+        path == "approvals/finish"
     }
 
     fn handle(&self, request: ari_base_lib::transport::FeatureRouteRequest<'_>) -> ari_base_lib::transport::FeatureRouteAnswer {
@@ -1025,44 +1030,57 @@ impl ari_base_lib::transport::FeatureRoutes for Echo {
     }
 }
 
-/// A stored approval opens a session like a window's and is re-read on every request; a feature route
-/// answers pre-session only to an origin with an approval, while its preflight answers any origin so a
-/// page still being approved can read the refusal; a path the feature does not have is a 404.
+/// Before the feature installs routes, `/v1/feature/…` is an unknown path for everyone — preflight
+/// included. After: a stored approval opens a session like a window's and is re-read on every
+/// request; a route answers pre-session only to an origin with an approval, while the preflight of a
+/// route that asks for it answers any origin so a page still being approved can read the refusal
+/// (another route's preflight is held to the allow-list); a path the feature does not have is a
+/// 404; the base's old `/v1/pairings/complete` stays gone.
 #[tokio::test]
-async fn a_stored_approval_and_a_feature_route_follow_the_guards_rules() {
+async fn a_feature_route_and_a_stored_approval_follow_the_guards_rules() {
     let browser = TestBrowser::new();
-    let stored: &'static OneStored = Box::leak(Box::new(OneStored(std::sync::Mutex::new(Some(browser.approval(
-        DEPLOYMENT_A,
-        BROWSER_KEY_ID,
-        PAIRING_ID,
-        DEVICE_ID,
-    ))))));
+    // A stored approval acts as a server account, never the app's own (second security review M-A).
+    let stored: &'static OneStored = Box::leak(Box::new(OneStored(std::sync::Mutex::new(Some(
+        ari_base_lib::transport::ApprovedBrowser {
+            principal: "u_alice".into(),
+            ..browser.approval(DEPLOYMENT_A, BROWSER_KEY_ID, PAIRING_ID, DEVICE_ID)
+        },
+    )))));
     let browsers = Arc::new(ApprovedBrowsers::with_stored(stored));
     let harness = serve(browser, browsers, ready());
-    harness.handle.transport().set_feature_routes(Arc::new(Echo));
     let port = harness.port();
-
-    // Pre-session: the approved origin is answered, another origin is refused — but its preflight
-    // is readable.
     let body = br#"{}"#;
-    let reply = send(port, "POST", "/v1/feature/pairings/complete", &json_headers(DEPLOYMENT_A, None), Some(body)).await;
+    let preflight = |origin: &'static str| {
+        [("Origin", origin), ("Access-Control-Request-Method", "POST")]
+    };
+
+    // No routes installed: the default app's answer.
+    for origin in [DEPLOYMENT_A, DEPLOYMENT_B] {
+        let reply = send(port, "POST", "/v1/feature/approvals/finish", &json_headers(origin, None), Some(body)).await;
+        assert_eq!(reply.status, 404, "{origin}");
+        let reply = send(port, "OPTIONS", "/v1/feature/approvals/finish", &preflight(origin), None).await;
+        assert_eq!(reply.status, 404, "{origin}: no preflight exemption without routes");
+        assert!(reply.header("access-control-allow-origin").is_none());
+    }
+
+    harness.handle.transport().set_feature_routes(Arc::new(Echo));
+    let reply = send(port, "POST", "/v1/feature/approvals/finish", &json_headers(DEPLOYMENT_A, None), Some(body)).await;
     assert_eq!(reply.status, 200);
     assert!(reply.body.contains(r#""session":false"#));
-    let reply = send(port, "POST", "/v1/feature/pairings/complete", &json_headers(DEPLOYMENT_B, None), Some(body)).await;
+    let reply = send(port, "POST", "/v1/feature/approvals/finish", &json_headers(DEPLOYMENT_B, None), Some(body)).await;
     assert_eq!(reply.status, 403);
-    let reply = send(
-        port,
-        "OPTIONS",
-        "/v1/feature/pairings/complete",
-        &[("Origin", DEPLOYMENT_B), ("Access-Control-Request-Method", "POST")],
-        None,
-    )
-    .await;
+    let reply = send(port, "OPTIONS", "/v1/feature/approvals/finish", &preflight(DEPLOYMENT_B), None).await;
     assert_eq!(reply.status, 204);
     assert_eq!(reply.header("access-control-allow-origin"), Some(DEPLOYMENT_B));
-    let reply = send(port, "POST", "/v1/feature/pairings/other", &json_headers(DEPLOYMENT_A, None), Some(body)).await;
+    // A route that did not ask for it: its preflight is refused to an origin nobody approved, like
+    // any other request — it would tell every website the route exists.
+    let reply = send(port, "OPTIONS", "/v1/feature/approvals/status", &preflight(DEPLOYMENT_B), None).await;
+    assert_eq!(reply.status, 403);
+    assert!(reply.header("access-control-allow-origin").is_none());
+    let reply = send(port, "OPTIONS", "/v1/feature/approvals/status", &preflight(DEPLOYMENT_A), None).await;
+    assert_eq!(reply.status, 204, "an approved origin's preflight");
+    let reply = send(port, "POST", "/v1/feature/approvals/other", &json_headers(DEPLOYMENT_A, None), Some(body)).await;
     assert_eq!(reply.status, 404);
-    // The base's own v1 path stays gone.
     let reply = send(port, "POST", "/v1/pairings/complete", &json_headers(DEPLOYMENT_A, None), Some(body)).await;
     assert_eq!(reply.status, 404);
 

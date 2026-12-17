@@ -11,17 +11,50 @@ import { Icon } from '@astryxdesign/core/Icon'
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
 import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { Text } from '@astryxdesign/core/Text'
+import { TextInput } from '@astryxdesign/core/TextInput'
 import { Cpu, FolderOpen, Globe, Pause, Play, RotateCcw, Search, Square, Trash2 } from 'lucide-react'
 import type { AppApi, LocalModelAdded, LocalModelFound, LocalModelHub, LocalModelStatus } from '../platform/api'
-import { ErrorNotice, Loading, SectionTitle, useAction, useResource, useWords, type Words } from '../ui'
+import { ErrorNotice, Loading, SectionTitle, errorText, useAction, useLang, useResource, useWords, type Words } from '../ui'
 
 const SMALL = { fontSize: 'var(--font-size-sm)' } as const
 
+/** How long typing rests before the search is sent. */
+export const SEARCH_DELAY_MS = 500
+
 /** Gigabytes as the download page counts them (10^9), one decimal. */
 export const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
+/** Whole megabytes (10^6), grouped: a download of many gigabytes visibly moves. */
+export const mb = (bytes: number) => `${Math.floor(bytes / 1e6).toLocaleString('en-US')} MB`
+/** A rate in megabytes a second, one decimal. */
+export const mbps = (bytesPerSecond: number) => `${(bytesPerSecond / 1e6).toFixed(1)} MB/s`
+
+/**
+ * How fast `received` grows, in bytes a second, over the last few seconds of readings; `null`
+ * until two readings a second apart, and again from a reading that went back or while `active`
+ * is false (a pause, or a check of what an earlier run kept).
+ */
+export function useRate(received: number | null, active: boolean): number | null {
+  const samples = useRef<{ at: number; received: number }[]>([])
+  const [rate, setRate] = useState<number | null>(null)
+  useEffect(() => {
+    if (!active || received == null) {
+      samples.current = []
+      setRate(null)
+      return
+    }
+    const at = Date.now()
+    const kept = samples.current.filter((s) => at - s.at <= 5000 && s.received <= received)
+    samples.current = [...kept, { at, received }]
+    const first = samples.current[0]!
+    const seconds = (at - first.at) / 1000
+    setRate(seconds >= 1 ? (received - first.received) / seconds : null)
+  }, [received, active])
+  return rate
+}
 
 export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => void }) {
   const w = useWords()
+  const lang = useLang()
   const [poll, setPoll] = useState(0)
   const resource = useResource(api.localModelStatus, poll)
   const action = useAction()
@@ -31,9 +64,19 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
   const [discarding, setDiscarding] = useState(false)
   const [found, setFound] = useState<LocalModelFound | null>(null)
   const [hub, setHub] = useState<LocalModelHub | null>(null)
-  const [loadingList, setLoadingList] = useState<'found' | 'hub' | null>(null)
+  // The Hugging Face tab: what is typed, the last search's answer, and whether a fetch is under way.
+  const [hubQuery, setHubQuery] = useState('')
+  const [searched, setSearched] = useState<LocalModelHub | null>(null)
+  const [listLoading, setListLoading] = useState(false)
+  const [searchLoading, setSearchLoading] = useState(false)
+  // Only the newest ask of each kind is shown.
+  const listAsk = useRef(0)
+  const searchAsk = useRef(0)
+  const [loadingList, setLoadingList] = useState<'found' | null>(null)
   const v = resource.value
   const phase = v?.phase.state
+  const downloading = v?.phase.state === 'downloading' ? v.phase : null
+  const rate = useRate(downloading?.received ?? null, !!downloading && !downloading.checking)
   // No events: ask again once a second, only while a download or a start is under way.
   useEffect(() => setPoll(phase === 'downloading' || phase === 'starting' ? 1000 : 0), [phase])
   // A finished download or start adds or changes the runner in the accounts list.
@@ -51,10 +94,10 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       resource.setValue(next)
       if (changed) onChanged?.()
     })
-  // What an earlier click already loaded; nothing here scans or uses the network.
+  // What was already loaded; nothing here scans or uses the network (the Hugging Face tab does once opened).
   useEffect(() => {
     api.localModelFound(false).then(setFound, () => {})
-    api.localModelHub(false).then(setHub, () => {})
+    api.localModelHub(false).then((cached) => setHub((h) => (h && (h.fetchedAt != null || h.failure != null) ? h : cached)), () => {})
   }, [api])
   const locked = action.busy || phase === 'downloading' || phase === 'starting'
   const added = v?.added ?? []
@@ -64,7 +107,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
   const paused = v?.paused ?? null
   const drops = (id: string | null) => !!(paused && paused.id !== id)
   const askDownload = (id: string) => (drops(id) ? setReplacing(id) : download(id))
-  const load = (which: 'found' | 'hub', read: () => Promise<void>) =>
+  const load = (which: 'found', read: () => Promise<void>) =>
     action.run(async () => {
       setLoadingList(which)
       try {
@@ -75,7 +118,51 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
     })
   const scan = () => load('found', async () => setFound(await api.localModelFound(true)))
   const pick = () => load('found', async () => setFound(await api.localModelPickFile()))
-  const fetchHub = () => load('hub', async () => setHub(await api.localModelHub(true)))
+  // The list of what is popular, and a search of it. Neither takes the action lock, so other buttons
+  // stay usable while they load.
+  const fetchList = async () => {
+    const ask = ++listAsk.current
+    setListLoading(true)
+    try {
+      const next = await api.localModelHub(true)
+      if (ask === listAsk.current) setHub(next)
+    } catch (e) {
+      if (ask === listAsk.current) setHub((h) => ({ query: null, fetchedAt: null, skipped: 0, entries: [], ...h, failure: errorText(e, lang === 'ko') }))
+    } finally {
+      if (ask === listAsk.current) setListLoading(false)
+    }
+  }
+  const fetchSearch = async (query: string) => {
+    const ask = ++searchAsk.current
+    setSearchLoading(true)
+    try {
+      const next = await api.localModelHub(true, query)
+      if (ask === searchAsk.current) setSearched(next)
+    } catch (e) {
+      if (ask === searchAsk.current) setSearched({ query, fetchedAt: null, failure: errorText(e, lang === 'ko'), skipped: 0, entries: [] })
+    } finally {
+      if (ask === searchAsk.current) setSearchLoading(false)
+    }
+  }
+  const hubLoaded = hub != null && (hub.fetchedAt != null || hub.failure != null)
+  const query = hubQuery.trim()
+  const searching = query !== ''
+  // Opening the tab loads the list by itself, once; typing searches after a short rest.
+  useEffect(() => {
+    if (tab !== 'hub') return
+    if (searching) {
+      const timer = setTimeout(() => void fetchSearch(query), SEARCH_DELAY_MS)
+      return () => clearTimeout(timer)
+    }
+    // Cleared: an answer still coming for an earlier search is dropped.
+    searchAsk.current++
+    setSearched(null)
+    setSearchLoading(false)
+    if (!hubLoaded && !listLoading) void fetchList()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the fetches are new each render; their inputs are listed
+  }, [tab, query, hubLoaded])
+  const hubLoading = searching ? searchLoading : listLoading
+  const shownHub = searching ? searched : hub
   const ours = removing?.kind !== 'found'
   // Where a model comes from, readable: the built-in list, a store, or a Hugging Face repo.
   const sourceName = (kind: string, source: string) =>
@@ -114,7 +201,6 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
     small_context: w('한 번에 읽을 수 있는 글이 너무 짧은 모델입니다.', 'A model that can read too little text at once.', '一度に読める文章が短すぎるモデルです。'),
     not_gguf: w('AI 모델 파일이 아닙니다.', 'Not an AI model file.', 'AI モデルのファイルではありません。'),
   }
-  const hubLoaded = hub != null && (hub.fetchedAt != null || hub.failure != null)
   const isAdded = <Text type="supporting">{w('추가됨', 'Added', '追加済み')}</Text>
   // A found model is tried, and added once it runs.
   const add = (id: string) => (
@@ -229,29 +315,44 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           <div className="lm-tab-head">
             <Text type="supporting">
               {w(
-                'Hugging Face 에서 가져옵니다. 널리 알려진 게시자의 모델만 보이고, 내려받는 동안 파일이 맞는지 확인합니다. 이 앱에서 직접 써 본 모델은 아닙니다.',
-                'These come from Hugging Face. Only models from well-known publishers are listed, and each file is checked while it downloads. This app has not tried them itself.',
-                'Hugging Face から取得します。よく知られた公開元のモデルのみを表示し、ダウンロード中にファイルが正しいか確認します。このアプリで実際に試したモデルではありません。',
+                'Hugging Face 에서 가져옵니다. 널리 알려진 게시자의 모델만 보이고(검색도 그 안에서 합니다), 내려받는 동안 파일이 맞는지 확인합니다. 이 앱에서 직접 써 본 모델은 아닙니다.',
+                'These come from Hugging Face. Only models from well-known publishers are listed (and searched), and each file is checked while it downloads. This app has not tried them itself.',
+                'Hugging Face から取得します。よく知られた公開元のモデルのみを表示し（検索もその中で行います）、ダウンロード中にファイルが正しいか確認します。このアプリで実際に試したモデルではありません。',
               )}
             </Text>
             <div className="actions">
               <Button
-                label={hub?.failure ? w('다시 시도', 'Try again', '再試行') : hubLoaded ? w('새로 고침', 'Refresh', '更新') : w('목록 불러오기', 'Load the list', '一覧を読み込む')}
+                label={shownHub?.failure ? w('다시 시도', 'Try again', '再試行') : w('새로 고침', 'Refresh', '更新')}
                 icon={<Icon icon={Globe} />}
                 size="sm" style={SMALL}
-                isDisabled={locked}
-                onClick={() => void fetchHub()}
+                isDisabled={hubLoading}
+                onClick={() => void (searching ? fetchSearch(query) : fetchList())}
               />
             </div>
           </div>
-          {loadingList === 'hub' && <Loading />}
-          {hub?.failure && loadingList !== 'hub' && <Text role="status">{hub.failure}</Text>}
-          {hubLoaded && !hub?.failure && hub.entries.length === 0 && loadingList !== 'hub' && (
-            <Text type="supporting">{w('이 컴퓨터에 맞는 새 모델이 없습니다', 'No new model fits this computer', 'このコンピューターに合う新しいモデルはありません')}</Text>
+          <TextInput
+            type="search"
+            label={w('모델 검색', 'Search models', 'モデルを検索')}
+            isLabelHidden
+            placeholder={w('모델 이름으로 검색 (예: qwen, gemma)', 'Search by model name (e.g. qwen, gemma)', 'モデル名で検索（例: qwen、gemma）')}
+            startIcon={Search}
+            value={hubQuery}
+            onChange={setHubQuery}
+            hasClear
+            width="100%"
+          />
+          {hubLoading && <Loading />}
+          {shownHub?.failure && !hubLoading && <Text role="status">{shownHub.failure}</Text>}
+          {shownHub && (shownHub.fetchedAt != null || shownHub.failure != null) && !shownHub.failure && shownHub.entries.length === 0 && !hubLoading && (
+            <Text type="supporting">
+              {searching
+                ? w('이 컴퓨터에 맞는 검색 결과가 없습니다', 'No result fits this computer', 'このコンピューターに合う検索結果はありません')
+                : w('이 컴퓨터에 맞는 새 모델이 없습니다', 'No new model fits this computer', 'このコンピューターに合う新しいモデルはありません')}
+            </Text>
           )}
-          {hub && hub.entries.length > 0 && (
+          {shownHub && shownHub.entries.length > 0 && (
             <div className="aui-list">
-              {hub.entries.map((m) => (
+              {shownHub.entries.map((m) => (
                 <Row
                   key={m.id}
                   name={m.label}
@@ -281,7 +382,9 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           </Text>
           <Text type="supporting">{`llama.cpp — ${v.engine.license}`}</Text>
           {v.mlxEngine && <Text type="supporting">{`Ollama (MLX) — ${v.mlxEngine.license}`}</Text>}
-          {[...v.models, ...(hub?.entries ?? [])].map((m) => (
+          {[...v.models, ...(hub?.entries ?? []), ...(searched?.entries ?? [])]
+            .filter((m, at, all) => all.findIndex((n) => n.id === m.id) === at)
+            .map((m) => (
             <Button
               key={m.id}
               label={`${m.label} — ${m.license}`}
@@ -331,14 +434,17 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
             {v.phase.state === 'downloading' && (
               <div className="lm-block">
                 <Text role="status" weight="semibold">
-                  {v.phase.what === 'engine'
-                    ? w('AI 를 돌리는 프로그램을 내려받는 중입니다', 'Downloading the program that runs the AI', 'AI を動かすプログラムをダウンロードしています')
-                    : w('모델을 내려받는 중입니다', 'Downloading the model', 'モデルをダウンロードしています')}
+                  {v.phase.checking
+                    ? w('이어받기 전에 받아 둔 부분을 확인하는 중입니다', 'Checking what was already downloaded before going on', '再開する前に、ダウンロード済みの部分を確認しています')
+                    : v.phase.what === 'engine'
+                      ? w('AI 를 돌리는 프로그램을 내려받는 중입니다', 'Downloading the program that runs the AI', 'AI を動かすプログラムをダウンロードしています')
+                      : w('모델을 내려받는 중입니다', 'Downloading the model', 'モデルをダウンロードしています')}
                 </Text>
                 {progress(v.phase.received, v.phase.total)}
                 <div className="lm-block-foot">
                   <Text type="supporting">
-                    {gb(v.phase.received)} / {v.phase.total > 0 ? gb(v.phase.total) : '…'}
+                    {mb(v.phase.received)} / {v.phase.total > 0 ? mb(v.phase.total) : '…'}
+                    {rate != null && ` · ${mbps(rate)}`}
                   </Text>
                   <Button
                     label={w('일시중지', 'Pause', '一時停止')}

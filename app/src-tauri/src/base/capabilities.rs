@@ -18,7 +18,7 @@
 //! `unsupported`. P4 added `tools` and `accounts` and flipped `instructions` to `direct`; the rows
 //! were written with the contract (P4 lane S) and the behaviour behind them by the lanes after it.
 //!
-//! An app feature adds its own rows, keyed `<label>.<name>` (protocol/README.md §3.6), beside these —
+//! An app feature adds its own rows, keyed `<label>.<name>` (protocol/README.md §3.8), beside these —
 //! [`answer`] puts them in. A build whose feature adds none answers exactly the base table.
 //!
 //! What this is **not**: a permission check. Answering `Direct` says the app implements the

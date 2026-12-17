@@ -101,6 +101,13 @@ pub trait ScopeCheck: Send + Sync {
     /// Records a conversation this app just started, so later commands for it pass.
     fn remember_conversation(&self, deployment_id: &str, conversation_id: &str);
 
+    /// The app window whose approval `browser_key_id` is on `deployment_id`
+    /// (`transport::ApprovedBrowsers::window_of`). `None` — the default — for a key that is no app
+    /// window's, or a scope that does not know.
+    fn window(&self, _deployment_id: &str, _browser_key_id: &str) -> Option<String> {
+        None
+    }
+
     /// The account an approved browser key acts as (`transport::ApprovedBrowser::principal`), which
     /// a conversation it starts is recorded under. `None` — the default — for a scope that does not
     /// know, which records none.
@@ -108,8 +115,8 @@ pub trait ScopeCheck: Send + Sync {
         None
     }
 
-    /// Whether `browser_key_id` may see and drive `conversation_id` (IST-75): the conversation is
-    /// this server's **and** it runs as the account that key acts as. Two accounts on one server
+    /// Whether `browser_key_id` may see and drive `conversation_id`: the conversation is this
+    /// origin's **and** it runs as the account that key acts as. Several accounts on one origin
     /// share the conversation partition while each conversation's tools act as its own account, so
     /// a page of one account reading or prompting another's would act with the other's access. A
     /// conversation that is not visible answers exactly as one that does not exist.
@@ -117,13 +124,6 @@ pub trait ScopeCheck: Send + Sync {
     /// The default — for a scope that records no accounts — is ownership alone.
     fn visible_to(&self, deployment_id: &str, conversation_id: &str, _browser_key_id: &str) -> bool {
         self.owns_conversation(deployment_id, conversation_id)
-    }
-
-    /// The app window whose approval `browser_key_id` is on `deployment_id`
-    /// (`transport::ApprovedBrowsers::window_of`). `None` — the default — for a key that is no app
-    /// window's, or a scope that does not know.
-    fn window(&self, _deployment_id: &str, _browser_key_id: &str) -> Option<String> {
-        None
     }
 }
 
@@ -230,6 +230,10 @@ impl ScopeCheck for RegistryScope {
 
     fn remember_conversation(&self, _deployment_id: &str, _conversation_id: &str) {}
 
+    fn window(&self, deployment_id: &str, browser_key_id: &str) -> Option<String> {
+        self.browsers.window_of(deployment_id, browser_key_id)
+    }
+
     fn principal(&self, deployment_id: &str, browser_key_id: &str) -> Option<String> {
         self.browsers.find(deployment_id, browser_key_id).map(|entry| entry.principal)
     }
@@ -241,10 +245,6 @@ impl ScopeCheck for RegistryScope {
             super::conversations::visible_to(self.ctx.as_ref(), deployment_id, conversation_id, &principal)
                 .unwrap_or(false)
         })
-    }
-
-    fn window(&self, deployment_id: &str, browser_key_id: &str) -> Option<String> {
-        self.browsers.window_of(deployment_id, browser_key_id)
     }
 }
 
@@ -269,11 +269,11 @@ pub struct BackendRequest {
     /// baseline or what this computer granted. Every launch takes its mode and the CLI's skip flag
     /// from this, so a stored mode above it is launched as the default.
     pub elevation: Elevation,
-    /// The core's feature protocol (README §3.6), for the arms that answer about the whole table
+    /// The core's feature protocol (README §3.8), for the arms that answer about the whole table
     /// (`capabilities.get`).
     pub feature: Option<&'static dyn FeatureProtocol>,
     /// The account the sending browser key acts as (`ScopeCheck::principal`), for the start arm to
-    /// record on the conversation: its tools act as that account (`StartMeta::principal`).
+    /// record on the conversation (`StartMeta::principal`).
     pub principal: Option<String>,
 }
 
@@ -363,20 +363,26 @@ pub struct CommandCore {
     tool_gate: Arc<super::toolhost::gate::ToolGate>,
     /// The app feature's label and protocol (`AppFeature.label`, `.protocol`): the commands decode
     /// reads beside the base's, what runs them, and the label a reader names to be handed the
-    /// feature's events (README §4.4). The app's own by default.
+    /// feature's events (README §4.5). The app's own by default.
     feature: Option<(&'static str, &'static dyn FeatureProtocol)>,
 }
 
 /// A feature's label and protocol as a core takes them. A table `validate` refuses is a build that
-/// must not run, so a debug build stops here rather than serve it.
+/// must not run: a debug build stops here, and a release build serves no feature protocol at all
+/// rather than one whose names could be read under two labels or shadow a base type (security
+/// review L4) — its commands are then unknown types.
 fn checked_feature(
     feature: Option<(&'static str, &'static dyn FeatureProtocol)>,
 ) -> Option<(&'static str, &'static dyn FeatureProtocol)> {
-    if let Some((label, protocol)) = feature {
-        let valid = super::feature_protocol::validate(label, protocol);
-        debug_assert!(valid.is_ok(), "{valid:?}");
+    let (label, protocol) = feature?;
+    match super::feature_protocol::validate(label, protocol) {
+        Ok(()) => Some((label, protocol)),
+        Err(e) => {
+            debug_assert!(false, "{e}");
+            eprintln!("[relay] 앱 기능의 프로토콜 표가 올바르지 않아 쓰지 않습니다: {e}");
+            None
+        }
     }
-    feature
 }
 
 impl CommandCore {
@@ -415,19 +421,19 @@ impl CommandCore {
         self
     }
 
-    /// The feature protocol commands are decoded and run with (`transport::envelope::run_command`).
-    /// Whether the app's feature runs a conversation started with `start`'s context (S1b).
+    /// Whether the app's feature runs a conversation started with `start`'s context itself.
     fn feature_claims(&self, start: &super::protocol::ConversationStart) -> bool {
         self.feature_protocol()
             .is_some_and(|f| start.context.as_ref().is_some_and(|c| f.claims_context_kind(&c.kind)))
     }
 
+    /// The feature protocol commands are decoded and run with (`transport::envelope::run_command`).
     pub fn feature_protocol(&self) -> Option<&'static dyn FeatureProtocol> {
         self.feature.map(|(_, protocol)| protocol)
     }
 
     /// The feature's label, when it has a protocol: what a reader names (`?feature=`) to be handed
-    /// the feature's events (README §4.4).
+    /// the feature's events (README §4.5).
     pub fn feature_label(&self) -> Option<&'static str> {
         self.feature.map(|(label, _)| label)
     }
@@ -513,7 +519,7 @@ impl CommandCore {
             .begin(deployment_id, &command_id, &conversation_id, &client_request_id)
         {
             Ok(Begin::Fresh(token)) => token,
-            Ok(Begin::Duplicate(_)) if self.hidden_from(deployment_id, &conversation_id, &meta.browser_key_id) => {
+            Ok(Begin::Duplicate(_)) if self.resend_hidden(deployment_id, &command_id, &conversation_id, &meta.browser_key_id) => {
                 return self.reject_unrecorded(
                     &command_id,
                     &client_request_id,
@@ -755,7 +761,7 @@ impl CommandCore {
         let mode_asked = match inner.base() {
             Some(InnerCommand::ConversationStart(start)) => Some((
                 super::sessions::initial_mode(self.ctx.as_ref(), &start.runner_id, &start.mode).await,
-                Some(super::conversations::StartMeta::of(start)),
+                Some(self.started_as(deployment_id, &meta.browser_key_id, start)),
                 self.unrestricted_runner(&start.runner_id).await,
                 self.prompt_in_argv(&start.runner_id).await,
             )),
@@ -792,13 +798,19 @@ impl CommandCore {
             let stored = super::conversations::load_start(self.ctx.as_ref(), deployment_id, &conversation_id).unwrap_or_default();
             let described = start.as_ref().unwrap_or(&stored);
             let folder = self.folder_shown(deployment_id, &described.workspace_id).await;
-            let baseline = super::permissions::baseline(self.ctx.as_ref(), deployment_id);
-            let held = self.elevations.level(&super::permissions::GrantKey::new(
-                deployment_id,
-                &described.runner_id,
-                &folder,
-                &key,
-            ));
+            let baseline =
+                super::permissions::baseline(self.ctx.as_ref(), deployment_id, described.principal.as_deref());
+            let held = super::permissions::held(
+                self.ctx.as_ref(),
+                &self.elevations,
+                &super::permissions::GrantKey::new(
+                    deployment_id,
+                    described.principal.as_deref(),
+                    &described.runner_id,
+                    &folder,
+                    &key,
+                ),
+            );
             // A mode change to one nothing is granted for ends what the conversation has in
             // flight, even when the new mode needs no question. The runner's grants stay.
             if matches!(inner.base(), Some(InnerCommand::ConversationSetMode(_))) && held == Elevation::None {
@@ -865,15 +877,19 @@ impl CommandCore {
         // +1"), which is the same value the old order reached by creating it at 1 and skipping the
         // bump — stated once now instead of twice.
         let row = if let Some(InnerCommand::ConversationStart(start)) = inner.base() {
-            let created = turns::create(
+            // The account is recorded with the row, in one write (security review M3): from here
+            // on the conversation is its account's whatever happens to the run.
+            let created = turns::create_started(
                 self.ctx.as_ref(),
                 &ConversationRow {
                     deployment_id: deployment_id.to_string(),
                     conversation_id: conversation_id.clone(),
-                    // Plan P3 §1.7 — the run path, chosen once from the runner. A conversation the
-                    // app's feature runs itself (S1b) is answered turn by turn like a one-shot one,
-                    // whatever its runner: the feature records its own turns, so a session behind
-                    // it is joined for its process only (`bridge`), never for its answer.
+                    // Plan P3 §1.7 — the run path, chosen once from the runner. A conversation the app's
+                    // feature runs itself is answered turn by turn whatever its runner, so it takes
+                    // the one-shot rules at the gate and a session behind it is joined for its process
+                    // only (`bridge`); what keeps the base from running it is the start record's mark
+                    // (`StartMeta::run_by_feature`, written in this same INSERT), not this column, whose
+                    // CHECK (schema v1) allows `resident` and `oneshot` only.
                     run_path: if self.feature_claims(start) {
                         super::oneshot::RUN_PATH_ONESHOT.into()
                     } else {
@@ -882,6 +898,7 @@ impl CommandCore {
                     revision: 0,
                     generation: start.generation.max(1),
                 },
+                &self.started_as(deployment_id, &meta.browser_key_id, start),
             );
             if let Err(e) = created {
                 return self
@@ -1059,6 +1076,15 @@ impl CommandCore {
             )
             .await;
 
+        // And again once the runner is written (second security review L2): a question that went
+        // up between the end above and the write read a generation the end had already moved
+        // past, so its yes would grant the runner as edited — what the window never showed.
+        match inner.base() {
+            Some(InnerCommand::RunnersUpdate(update)) => self.elevations.end_runner(update.runner_id.as_str()),
+            Some(InnerCommand::RunnersRemove(remove)) => self.elevations.end_runner(remove.runner_id.as_str()),
+            _ => {}
+        }
+
         let result = match outcome {
             Executed::Ok(value) => CommandResult::Completed {
                 outcome: "ok".into(),
@@ -1170,6 +1196,22 @@ impl CommandCore {
             .await
     }
 
+    /// What a `conversation.start` will record (`StartMeta::of`), with the account the sending key
+    /// acts as — the one the start arm records (`BackendRequest::principal`), and so the one its
+    /// grants are asked and looked up for (S-01) before the record exists.
+    fn started_as(
+        &self,
+        deployment_id: &str,
+        browser_key_id: &str,
+        start: &super::protocol::ConversationStart,
+    ) -> super::conversations::StartMeta {
+        super::conversations::StartMeta {
+            principal: self.scope.principal(deployment_id, browser_key_id),
+            run_by_feature: self.feature_claims(start),
+            ..super::conversations::StartMeta::of(start)
+        }
+    }
+
     /// The working folder of `workspace_id` as the elevation question shows it, and as a grant is
     /// bound to — [`permissions::folder_shown`](super::permissions::folder_shown).
     async fn folder_shown(&self, deployment_id: &str, workspace_id: &str) -> String {
@@ -1204,22 +1246,23 @@ impl CommandCore {
                 "이 컴퓨터에서 허용하지 않았습니다.".to_string(),
             )
         };
-        // Read before the question goes up: a stop or remove of this conversation (or 전체 작업 중단)
-        // while it is on screen ends the elevation, and a yes after that must not grant it again
-        // (P2 verify P-2).
-        let generation = self.elevations.generation(deployment_id, conversation_id);
-        if self
-            .elevations
-            .recently_refused(deployment_id, level, self.ctx.monotonic())
-        {
-            return Err(denied());
-        }
-        let asking = self.elevations.begin_ask(deployment_id).ok_or_else(denied)?;
         let start = match start {
             Some(start) => start,
             None => super::conversations::load_start(self.ctx.as_ref(), deployment_id, conversation_id)
                 .unwrap_or_default(),
         };
+        let account = super::permissions::account_of(start.principal.as_deref()).to_string();
+        // Read before the question goes up, with nothing awaited before it: a stop or remove of
+        // this conversation, the end of its account or its runner's edit (or 전체 작업 중단) while it
+        // is on screen, and a yes after that must not grant it again (P2 verify P-2).
+        let generation = self.elevations.grant_generation(deployment_id, &account, &start.runner_id, conversation_id);
+        if self
+            .elevations
+            .recently_refused(deployment_id, &account, level, self.ctx.monotonic())
+        {
+            return Err(denied());
+        }
+        let asking = self.elevations.begin_ask(deployment_id, &account).ok_or_else(denied)?;
         let folder = self.folder_shown(deployment_id, &start.workspace_id).await;
         let mode = match mode {
             Some(mode) => mode,
@@ -1227,6 +1270,7 @@ impl CommandCore {
         };
         let grant = super::permissions::GrantKey::new(
             deployment_id,
+            Some(&account),
             &start.runner_id,
             &folder,
             &grant_key.unwrap_or_else(|| mode.clone()),
@@ -1235,12 +1279,13 @@ impl CommandCore {
         // The in-flight marker travels with the question, so it is held as long as the window is
         // up even if this command is dropped, and comes back to be released after the answer is
         // recorded below.
-        let request = elevation_question(deployment_id, level, &start, &runner, &folder, &mode, trigger.as_ref());
+        let request = elevation_question(deployment_id, level, &start, &account, &runner, &folder, &mode, trigger.as_ref());
         let ctx = Arc::clone(&self.ctx);
         let (decision, _asking) = match tokio::task::spawn_blocking(move || (ctx.ui().confirm(request), asking)).await {
             Ok((decision, asking)) => (decision, Some(asking)),
             Err(_) => (NativeDecision::Unavailable, None),
         };
+        super::permissions::end_account_unless_live(self.ctx.as_ref(), &self.elevations, deployment_id, &account);
         match decision {
             NativeDecision::Approved => {
                 if self.elevations.grant(&grant, conversation_id, level, generation) {
@@ -1248,13 +1293,13 @@ impl CommandCore {
                 } else {
                     Err((
                         reject::NATIVE_CONFIRM_REQUIRED,
-                        "허용하기 전에 이 대화가 중지되어 허용을 적용하지 않았습니다.".to_string(),
+                        "허용하기 전에 이 대화가 중지되었거나 허용이 끝나 적용하지 않았습니다.".to_string(),
                     ))
                 }
             }
             NativeDecision::Denied => {
                 self.elevations
-                    .refuse(deployment_id, level, self.ctx.monotonic());
+                    .refuse(deployment_id, &account, level, self.ctx.monotonic());
                 Err(denied())
             }
             NativeDecision::Unavailable => Err((
@@ -1351,7 +1396,7 @@ impl CommandCore {
         // A start launches its runner in the folder it names; every other command the start
         // record's.
         let started = match inner {
-            InnerCommand::ConversationStart(start) => Some(super::conversations::StartMeta::of(start)),
+            InnerCommand::ConversationStart(start) => Some(self.started_as(deployment_id, browser_key_id, start)),
             _ => None,
         };
         let mode = match inner {
@@ -1421,6 +1466,7 @@ impl CommandCore {
             local,
             principal: self.scope.principal(deployment_id, browser_key_id),
             elevation,
+            trust: super::origins::trust_kind_of(self.ctx.as_ref(), deployment_id),
             new_work_allowed: !self.pauses.is_paused(deployment_id)
                 && self
                     .lease_gate
@@ -1480,15 +1526,29 @@ impl CommandCore {
         CommandOutcome { response, seq }
     }
 
-    /// Whether `conversation_id` is a conversation of this server that `browser_key_id` may **not**
-    /// see (IST-75) — for the answers given from a command's record rather than through step 9: a
-    /// resend and `GET /v1/commands/:id`. Either would otherwise hand one account the recorded
-    /// outcome of another's command. The control conversation belongs to no account, and a
-    /// conversation that does not exist holds nothing to hide (a refused start's record).
+    /// Whether `conversation_id` is a conversation of this origin that `browser_key_id` may **not**
+    /// see — for the answers given from a command's record rather than through step 9: a resend and
+    /// `GET /v1/commands/:id`. Either would otherwise hand one account the recorded outcome of
+    /// another's command. The control conversation belongs to no account, and a conversation that
+    /// does not exist holds nothing to hide (a refused start's record).
     pub fn hidden_from(&self, deployment_id: &str, conversation_id: &str, browser_key_id: &str) -> bool {
         conversation_id != CONTROL_CONVERSATION_ID
             && self.scope.owns_conversation(deployment_id, conversation_id)
             && !self.scope.visible_to(deployment_id, conversation_id, browser_key_id)
+    }
+
+    /// Whether a resend of `command_id` must be answered with the step-9 refusal instead of its
+    /// record: judged by the conversation the **recorded** command was sent on
+    /// (`Dedupe::stored_conversation`), not by the resend's envelope (security review L1). A resend
+    /// that names another conversation than the record's is not the same command — refused, so a
+    /// page cannot read the record of a command sent on another account's conversation by naming a
+    /// conversation of its own; one that names the record's is refused when that conversation is
+    /// hidden from the sender.
+    pub fn resend_hidden(&self, deployment_id: &str, command_id: &str, conversation_id: &str, browser_key_id: &str) -> bool {
+        match self.dedupe.stored_conversation(deployment_id, command_id) {
+            Some(stored) if stored != conversation_id => true,
+            _ => self.hidden_from(deployment_id, conversation_id, browser_key_id),
+        }
     }
 
     /// §3.4 — a repeat is answered from the record, and nothing runs.
@@ -1649,6 +1709,7 @@ fn elevation_question(
     deployment_id: &str,
     level: Elevation,
     start: &super::conversations::StartMeta,
+    account: &str,
     runner: &str,
     folder: &str,
     mode: &str,
@@ -1657,22 +1718,28 @@ fn elevation_question(
     let bypass = level >= Elevation::Bypass;
     let title = one_line(start.title.as_deref().unwrap_or(""), 120);
     let runner = one_line(runner, 120);
-    // The grant is keyed by origin and runner, not by document or conversation: every screen of the
-    // origin holds it, for every conversation of this agent in this folder, so the sentence names
-    // the origin and says so.
+    // The grant is keyed by origin, account and runner, not by document or conversation: every
+    // screen of the origin that acts as this account holds it, for every conversation of this agent
+    // in this folder, so the sentence names the origin — and the account, when the origin has
+    // accounts of its own — and says so.
     let origin = one_line(deployment_id, 120);
+    let account = (account != super::origins::LOCAL_ACCOUNT).then(|| one_line(account, 120));
+    let screens = match &account {
+        Some(account) => format!("{origin} 에서 계정 {account} 로 연 모든 화면"),
+        None => format!("{origin} 의 모든 화면"),
+    };
     let (summary, meaning) = if bypass {
         (
             "이 에이전트를 확인 없이 실행하도록 할까요?",
             format!(
-                "허용하면 앱을 끝낼 때까지 {origin} 의 모든 화면이 이 작업 폴더에서 이 에이전트의 대화(새 대화 포함)를 아래에 표시된 모드로 실행하고, 그 대화의 도구 사용(파일 쓰기·명령 실행)도 승인할 수 있습니다."
+                "허용하면 앱을 끝낼 때까지 {screens}이 이 작업 폴더에서 이 에이전트의 대화(새 대화 포함)를 아래에 표시된 모드로 실행하고, 그 대화의 도구 사용(파일 쓰기·명령 실행)도 승인할 수 있습니다."
             ),
         )
     } else {
         (
             "이 에이전트의 도구 승인을 이 출처의 화면에 맡길까요?",
             format!(
-                "허용하면 앱을 끝낼 때까지 {origin} 의 모든 화면이 이 작업 폴더에서 이 에이전트의 대화(새 대화 포함)의 \
+                "허용하면 앱을 끝낼 때까지 {screens}이 이 작업 폴더에서 이 에이전트의 대화(새 대화 포함)의 \
                  도구 사용(파일 쓰기·명령 실행)을 승인할 수 있습니다."
             ),
         )
@@ -1682,8 +1749,9 @@ fn elevation_question(
         deployment_id: deployment_id.to_string(),
         summary: summary.to_string(),
         detail: format!(
-            "요청한 곳\t{}\n대화\t{}\n에이전트\t{}\n작업 폴더\t{}\n모드\t{}\n{}{meaning}",
+            "요청한 곳\t{}\n{}대화\t{}\n에이전트\t{}\n작업 폴더\t{}\n모드\t{}\n{}{meaning}",
             origin,
+            account.as_ref().map(|a| format!("계정\t{a}\n")).unwrap_or_default(),
             if title.is_empty() { "(제목 없음)".to_string() } else { title },
             if runner.is_empty() { "(기본)".to_string() } else { runner },
             one_line(folder, 240),
@@ -1784,7 +1852,7 @@ fn question_title(text: &str) -> Option<String> {
     Some(title).filter(|t| !t.is_empty())
 }
 
-/// Which commands start new work — the ones a pause or an inactive lease refuses (design §8). A
+/// Which commands start new work — the ones a pause or an inactive lease refuses. A
 /// feature command says so itself (`CommandClass::starts_work`).
 fn starts_work(inner: &IncomingCommand) -> bool {
     match inner {
@@ -1927,8 +1995,15 @@ impl RuntimeBackend {
             .is_some_and(|row| row.run_path == super::oneshot::RUN_PATH_ONESHOT)
     }
 
-    /// Whether `feature` runs this conversation (S1b): the kind its start recorded is one the
-    /// feature claims. An unreadable start record is not claimed — the base answers it as before.
+    /// Whether the conversation was started as one the app's feature runs (`StartMeta::run_by_feature`).
+    /// An unreadable start record answers yes — refused rather than run by the base (fail closed).
+    fn is_feature_run(&self, deployment_id: &str, conversation_id: &str) -> bool {
+        super::conversations::load_start(self.ctx.as_ref(), deployment_id, conversation_id)
+            .map_or(true, |start| start.run_by_feature)
+    }
+
+    /// Whether `feature` runs this conversation: the kind its start recorded is one the feature
+    /// claims. An unreadable start record is not claimed.
     fn claimed_by(&self, feature: &dyn FeatureProtocol, deployment_id: &str, conversation_id: &str) -> bool {
         super::conversations::load_start(self.ctx.as_ref(), deployment_id, conversation_id)
             .ok()
@@ -1982,10 +2057,8 @@ impl RuntimeBackend {
     }
 
     /// Records the join in both places. The row is the truth; the map is the copy that costs no
-    /// query on the hot path.
-    ///
-    /// Public for S10: a conversation the app's feature opens on its own (work it took from a
-    /// queue) is joined to its session here, as one a page started is.
+    /// query on the hot path. Public for a feature that opens a session for a conversation of its
+    /// own making (work it took from a queue) and binds the two the same way.
     pub fn join(&self, deployment_id: &str, conversation_id: &str, session_id: &str) {
         self.session_ids.lock().expect("session map lock").insert(
             (deployment_id.to_string(), conversation_id.to_string()),
@@ -2203,6 +2276,17 @@ impl RuntimeBackend {
         within
     }
 
+    /// `Ok` when `workspace_id` is this origin's and a page acting as `principal` manages it
+    /// (`Workspace::managed_by`); another account's workspace is refused exactly like a missing one.
+    fn managed_workspace(&self, deployment_id: &str, workspace_id: &str, principal: Option<&str>) -> Result<(), String> {
+        let workspace = super::workspaces::resolve(self.ctx.as_ref(), deployment_id, workspace_id).map_err(workspace_rejection)?;
+        if workspace.managed_by(principal) {
+            Ok(())
+        } else {
+            Err(workspace_rejection(super::workspaces::WorkspaceError::NotFound))
+        }
+    }
+
     async fn workspace_root(
         &self,
         deployment_id: &str,
@@ -2297,20 +2381,50 @@ impl CommandBackend for RuntimeBackend {
             let command_id = request.command.common().command_id.to_string();
             let elevation = request.elevation;
             let principal = request.principal;
+            // A start runs as the account its row was filed under, in the same write that created
+            // it (`turns::create_started`) — not as whatever the sending key's approval says now
+            // (second security review L5): an approval revoked while the start was on its way
+            // would otherwise record no account, and the conversation would be the app's own. A
+            // different account now is a failed start.
+            let principal = match &request.command {
+                InnerCommand::ConversationStart(_) => {
+                    let filed = super::conversations::load_start(self.ctx.as_ref(), &deployment, &conversation)
+                        .map_err(|e| e.to_string())?
+                        .principal;
+                    if super::permissions::account_of(filed.as_deref())
+                        != super::permissions::account_of(principal.as_deref())
+                    {
+                        return Err(coded_rejection(
+                            reject::RUNTIME,
+                            "대화를 시작하는 사이에 이 화면의 계정 승인이 바뀌었습니다. 다시 시작하세요.",
+                        ));
+                    }
+                    filed
+                }
+                _ => principal,
+            };
+            // Uploads sent on the control conversation are kept per account (security review M1).
+            let bucket = super::attachments::bucket_of(&conversation, principal.as_deref());
             let feature = request.feature;
             option_values_ok(&request.command)?;
-            // S1b — the app's feature runs this conversation itself, so none of its commands
-            // reaches a runner here. `conversation.start` decides it from its own `context`; every
-            // later command from the context the start recorded.
+            // A conversation the app's feature runs itself: none of its commands reaches a runner
+            // here. `conversation.start` decides it from its own `context`, every later command
+            // from the mark the start recorded (`StartMeta::run_by_feature`) and its context.
             let claimed = match &request.command {
-                InnerCommand::ConversationStart(start) => feature.filter(|f| {
-                    start.context.as_ref().is_some_and(|c| f.claims_context_kind(&c.kind))
-                }),
+                InnerCommand::ConversationStart(start) => {
+                    feature.filter(|f| start.context.as_ref().is_some_and(|c| f.claims_context_kind(&c.kind)))
+                }
                 InnerCommand::ConversationPrompt(_)
                 | InnerCommand::ConversationInterrupt(_)
                 | InnerCommand::ConversationStop(_)
-                | InnerCommand::ConversationResume(_) => {
-                    feature.filter(|f| self.claimed_by(*f, &deployment, &conversation))
+                | InnerCommand::ConversationResume(_)
+                    if self.is_feature_run(&deployment, &conversation) =>
+                {
+                    // Filed as the feature's, so never the base's to run: a build whose feature no
+                    // longer claims it refuses rather than launch a runner nobody asked for.
+                    Some(feature.filter(|f| self.claimed_by(*f, &deployment, &conversation)).ok_or_else(|| {
+                        coded_rejection(reject::RUNTIME, "이 대화는 이 앱의 기능이 실행하는 대화인데 그 기능이 없습니다.")
+                    })?)
                 }
                 _ => None,
             };
@@ -2329,10 +2443,11 @@ impl CommandBackend for RuntimeBackend {
 
             match request.command {
                 InnerCommand::ConversationStart(start) if claimed.is_some() => {
-                    // What `conversation.start` records for any conversation — the start record
-                    // with its principal, the context — and no launch.
+                    // What `conversation.start` records for any conversation — the start record with
+                    // its account, the context — and no launch.
                     let mut recorded = super::conversations::StartMeta::of(&start);
                     recorded.principal = principal.clone();
+                    recorded.run_by_feature = true;
                     recorded.model = super::sessions::initial_model(self.ctx.as_ref(), &start.runner_id, &start.model).await;
                     let project_effort = super::workspaces::resolve(self.ctx.as_ref(), &deployment, &recorded.workspace_id)
                         .ok()
@@ -2352,28 +2467,20 @@ impl CommandBackend for RuntimeBackend {
                     .map_err(|e| e.to_string())?;
                     super::conversations::save_context(self.ctx.as_ref(), &deployment, &conversation, &recorded)
                         .map_err(|e| e.to_string())?;
-                    let feature = claimed.expect("claimed");
-                    feature
+                    claimed
+                        .expect("claimed")
                         .run_conversation(Arc::clone(&self.ctx), claimed_call(super::feature_protocol::ConversationCall::Start, None))
                         .await
                 }
-                InnerCommand::ConversationInterrupt(_) if claimed.is_some() => {
-                    let feature = claimed.expect("claimed");
-                    feature
-                        .run_conversation(Arc::clone(&self.ctx), claimed_call(super::feature_protocol::ConversationCall::Interrupt, None))
-                        .await
-                }
-                InnerCommand::ConversationStop(_) if claimed.is_some() => {
-                    let feature = claimed.expect("claimed");
-                    feature
-                        .run_conversation(Arc::clone(&self.ctx), claimed_call(super::feature_protocol::ConversationCall::Stop, None))
-                        .await
-                }
-                InnerCommand::ConversationResume(_) if claimed.is_some() => {
-                    let feature = claimed.expect("claimed");
-                    feature
-                        .run_conversation(Arc::clone(&self.ctx), claimed_call(super::feature_protocol::ConversationCall::Resume, None))
-                        .await
+                InnerCommand::ConversationInterrupt(_) | InnerCommand::ConversationStop(_) | InnerCommand::ConversationResume(_)
+                    if claimed.is_some() =>
+                {
+                    let call = match request.command {
+                        InnerCommand::ConversationInterrupt(_) => super::feature_protocol::ConversationCall::Interrupt,
+                        InnerCommand::ConversationStop(_) => super::feature_protocol::ConversationCall::Stop,
+                        _ => super::feature_protocol::ConversationCall::Resume,
+                    };
+                    claimed.expect("claimed").run_conversation(Arc::clone(&self.ctx), claimed_call(call, None)).await
                 }
                 InnerCommand::ConversationStart(start) => {
                     // Plan P3 §1.7. A one-shot conversation starts no child here: each prompt is one
@@ -2536,7 +2643,7 @@ impl CommandBackend for RuntimeBackend {
                             text
                         }
                     };
-                    // S1b — the feature's own turn, with the question as the runner should read it.
+                    // The feature's own turn, with the question as a runner should read it.
                     if let Some(feature) = claimed {
                         return feature
                             .run_conversation(
@@ -2751,6 +2858,22 @@ impl CommandBackend for RuntimeBackend {
                 // RLY-3-11 — the delete the 에이전트 관리 screen had greyed out. What would be an
                 // error is the row surviving, and `remove_conversation` reports whether it was there.
                 InnerCommand::ConversationRemove(_) => {
+                    // A conversation the app's feature runs is stopped by the feature first (second
+                    // security review L4): the base launched nothing for it, so ending its sessions
+                    // below would leave whatever the feature launched running until stop-all-work.
+                    if self.is_feature_run(&deployment, &conversation) {
+                        if let Some(feature) = feature.filter(|f| self.claimed_by(*f, &deployment, &conversation)) {
+                            if let Err(e) = feature
+                                .run_conversation(
+                                    Arc::clone(&self.ctx),
+                                    claimed_call(super::feature_protocol::ConversationCall::Stop, None),
+                                )
+                                .await
+                            {
+                                eprintln!("[relay] the feature did not stop the conversation it runs before removal: {e}");
+                            }
+                        }
+                    }
                     let removed = self.remove_conversation(&deployment, &conversation).await?;
                     if !removed {
                         return Err(coded_rejection(
@@ -2878,7 +3001,7 @@ impl CommandBackend for RuntimeBackend {
                     let copies = match ask.attachment_ids.as_deref() {
                         None | Some([]) => None,
                         Some(ids) => Some(
-                            super::attachments::materialize(self.ctx.as_ref(), &deployment, &conversation, ids)
+                            super::attachments::materialize(self.ctx.as_ref(), &deployment, &bucket, ids)
                                 .map_err(attachment_rejection)?,
                         ),
                     };
@@ -3031,6 +3154,7 @@ impl CommandBackend for RuntimeBackend {
                     }))
                 }
                 InnerCommand::WorkspaceSetDefaults(set) => {
+                    self.managed_workspace(&deployment, &set.workspace_id, principal.as_deref())?;
                     let updated = super::workspaces::set_defaults(
                         self.ctx.as_ref(),
                         &deployment,
@@ -3040,6 +3164,7 @@ impl CommandBackend for RuntimeBackend {
                             default_model: set.default_model.clone(),
                             extra_prompt: set.extra_prompt.clone(),
                             default_effort: set.default_effort.clone(),
+                            owner: None,
                         },
                     )
                     .await
@@ -3054,14 +3179,19 @@ impl CommandBackend for RuntimeBackend {
                     // row; the folder still comes from the dialog below, so nothing here grants a
                     // path. (The key rides in the old `project_prefix` column until the schema
                     // restart.)
-                    let workspace_id = super::workspaces::ensure(
+                    let workspace = super::workspaces::ensure_as(
                         self.ctx.as_ref(),
                         &deployment,
                         register.key.as_str(),
+                        principal.as_deref(),
                     )
                     .await
-                    .map_err(workspace_rejection)?
-                    .workspace_id;
+                    .map_err(workspace_rejection)?;
+                    // Another account's key answers like a missing one (security review M1).
+                    if !workspace.managed_by(principal.as_deref()) {
+                        return Err(workspace_rejection(super::workspaces::WorkspaceError::NotFound));
+                    }
+                    let workspace_id = workspace.workspace_id;
                     let updated = super::workspaces::register_root(
                         self.ctx.as_ref(),
                         &deployment,
@@ -3075,6 +3205,7 @@ impl CommandBackend for RuntimeBackend {
                     Ok(updated.to_json_for(request.local))
                 }
                 InnerCommand::WorkspaceRemove(remove) => {
+                    self.managed_workspace(&deployment, &remove.workspace_id, principal.as_deref())?;
                     super::workspaces::remove(self.ctx.as_ref(), &deployment, &remove.workspace_id)
                         .await
                         .map_err(workspace_rejection)?;
@@ -3089,6 +3220,9 @@ impl CommandBackend for RuntimeBackend {
                 // unregistered workspace is `native_confirm_required` and another server's is
                 // `workspace_not_found`. The path is in neither the request nor the answer.
                 InnerCommand::WorkspaceCliSessions(list) => {
+                    // The folder's CLI history holds what every conversation run there said: only
+                    // the account that manages the folder reads it (security review M1).
+                    self.managed_workspace(&deployment, &list.workspace_id, principal.as_deref())?;
                     let root = self.workspace_root(&deployment, &list.workspace_id).await?;
                     let limit = (list.limit.unwrap_or(DEFAULT_CLI_SESSIONS) as usize)
                         .clamp(1, MAX_CLI_SESSIONS);
@@ -3106,7 +3240,7 @@ impl CommandBackend for RuntimeBackend {
                     let outcome = super::attachments::put(
                         self.ctx.as_ref(),
                         &deployment,
-                        &conversation,
+                        &bucket,
                         super::attachments::PutChunk {
                             attachment_id: &put.attachment_id,
                             filename: &put.filename,
@@ -3124,21 +3258,22 @@ impl CommandBackend for RuntimeBackend {
                 }
                 InnerCommand::AttachmentList(_) => {
                     let list =
-                        super::attachments::list(self.ctx.as_ref(), &deployment, &conversation)
+                        super::attachments::list(self.ctx.as_ref(), &deployment, &bucket)
                             .map_err(attachment_rejection)?;
                     Ok(serde_json::json!({
                         "attachments": list.iter().map(|a| a.to_json()).collect::<Vec<_>>(),
                     }))
                 }
-                InnerCommand::AttachmentPreview(get) => super::attachments::preview(
-                    self.ctx.as_ref(),
-                    &deployment,
-                    &get.attachment_id,
-                    get.max_bytes,
-                )
-                .await
-                .map_err(attachment_rejection),
+                InnerCommand::AttachmentPreview(get) => {
+                    super::attachments::reachable_by(self.ctx.as_ref(), &deployment, &get.attachment_id, principal.as_deref())
+                        .map_err(attachment_rejection)?;
+                    super::attachments::preview(self.ctx.as_ref(), &deployment, &get.attachment_id, get.max_bytes)
+                        .await
+                        .map_err(attachment_rejection)
+                }
                 InnerCommand::AttachmentRemove(remove) => {
+                    super::attachments::reachable_by(self.ctx.as_ref(), &deployment, &remove.attachment_id, principal.as_deref())
+                        .map_err(attachment_rejection)?;
                     super::attachments::remove(self.ctx.as_ref(), &deployment, &remove.attachment_id)
                         .await
                         .map_err(attachment_rejection)?;
@@ -3149,7 +3284,7 @@ impl CommandBackend for RuntimeBackend {
                 // the browser shows as 대상 컴퓨터에서 파일 선택 필요.
                 InnerCommand::AttachmentPick(_) => {
                     let picked =
-                        super::attachments::pick(self.ctx.as_ref(), &deployment, &conversation)
+                        super::attachments::pick(self.ctx.as_ref(), &deployment, &bucket)
                             .await
                             .map_err(attachment_rejection)?;
                     Ok(serde_json::json!({
@@ -3536,6 +3671,7 @@ mod tests {
                 context: None,
                 instructions: None,
                 principal: None,
+                run_by_feature: false,
             },
         )
         .expect("start meta");
@@ -3640,7 +3776,8 @@ mod tests {
                     title: None,
                     context: None,
                     instructions: None,
-                    principal: None,
+                    principal: Some("account-a".into()),
+                    run_by_feature: false,
                 },
             )
             .expect("start meta");
@@ -3669,6 +3806,7 @@ mod tests {
         run("conv_1", ("mode", "acceptEdits")).await.expect("mode kept");
         let start = super::super::conversations::load_start(ctx.as_ref(), A, "conv_1").expect("start");
         assert_eq!((start.model.as_str(), start.mode.as_str()), ("sonnet", "acceptEdits"));
+        assert_eq!(start.principal.as_deref(), Some("account-a"), "a later write keeps whose conversation it is");
 
         // Pushed as a snapshot, which is what moves the pickers in every tab.
         let shared: Arc<dyn super::super::RuntimeContext> = ctx.clone();
@@ -3685,6 +3823,75 @@ mod tests {
             run("conv_2", ("model", "sonnet")).await,
             Err("세션이 종료되었습니다".to_string())
         );
+    }
+
+    /// Security review M1: what a page reaches by id or on the control conversation is its own
+    /// account's. Account B does not list A's composer uploads, cannot preview or remove A's
+    /// attachment, and cannot remove, re-target, change or read the CLI history of A's work folder —
+    /// each refused like a missing one — while A can. A conversation's own attachments stay its
+    /// account's through the conversation (`ScopeCheck::visible_to`).
+    #[tokio::test]
+    async fn another_accounts_attachments_and_work_folders_answer_like_missing_ones() {
+        use base64::Engine as _;
+        use sha2::Digest as _;
+        let ctx = Arc::new(InMemoryRuntimeContext::new());
+        ctx.register_deployment(A);
+        let backend = RuntimeBackend::new(ctx.clone() as Arc<dyn super::super::RuntimeContext>);
+        let run = |who: &str, conversation: &str, fields: serde_json::Value| {
+            let mut command = serde_json::json!({
+                "commandId": "cmd_a", "clientRequestId": "req_a", "conversationId": conversation,
+                "generation": 1, "issuedAtMs": 1, "expectedRevision": null,
+            });
+            command.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+            backend.run(BackendRequest {
+                deployment_id: A.into(),
+                command: serde_json::from_value(command).expect("command"),
+                browser_key_id: "bk_1".into(),
+                local: false,
+                elevation: Elevation::None,
+                feature: None,
+                principal: Some(who.to_string()),
+            })
+        };
+        let bytes = b"hello";
+        let put = serde_json::json!({
+            "type": "attachment.put", "attachmentId": "att_aliceAliceAliceAlice0", "filename": "a.txt",
+            "mimeType": "text/plain", "byteLength": bytes.len(),
+            "sha256": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(bytes)),
+            "chunkIndex": 0, "chunkCount": 1,
+            "data": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes),
+        });
+        run("alice", "-", put).await.expect("alice uploads to her composer");
+        let listed = |value: serde_json::Value| value["attachments"].as_array().map_or(0, Vec::len);
+        assert_eq!(listed(run("alice", "-", serde_json::json!({ "type": "attachment.list" })).await.unwrap()), 1);
+        assert_eq!(listed(run("bob", "-", serde_json::json!({ "type": "attachment.list" })).await.unwrap()), 0);
+        let preview = serde_json::json!({ "type": "attachment.preview", "attachmentId": "att_aliceAliceAliceAlice0" });
+        let missing = serde_json::json!({ "type": "attachment.preview", "attachmentId": "att_missingMissingMissin" });
+        let theirs = run("bob", "-", preview.clone()).await.unwrap_err();
+        assert_eq!(theirs, run("bob", "-", missing).await.unwrap_err(), "like a missing one");
+        let remove = serde_json::json!({ "type": "attachment.remove", "attachmentId": "att_aliceAliceAliceAlice0" });
+        assert_eq!(run("bob", "-", remove.clone()).await.unwrap_err(), theirs);
+        assert!(run("alice", "-", preview).await.is_ok(), "alice reads her own");
+
+        // A work folder alice named first.
+        ctx.ui_script().push_folder(Some(std::env::temp_dir()));
+        let registered = run("alice", "-", serde_json::json!({ "type": "workspace.register-root", "key": "board/1" })).await;
+        let workspace = super::super::workspaces::load_all(ctx.as_ref(), A).expect("list").pop().expect("named");
+        assert_eq!(workspace.owner.as_deref(), Some("alice"), "{registered:?}");
+        let id = workspace.workspace_id.clone();
+        let not_found = run("bob", "-", serde_json::json!({ "type": "workspace.remove", "workspaceId": "wks_missingMissingMissin" }))
+            .await
+            .unwrap_err();
+        for fields in [
+            serde_json::json!({ "type": "workspace.remove", "workspaceId": id }),
+            serde_json::json!({ "type": "workspace.cli-sessions", "workspaceId": id }),
+            serde_json::json!({ "type": "workspace.set-defaults", "workspaceId": id, "defaultModel": "x" }),
+            serde_json::json!({ "type": "workspace.register-root", "key": "board/1" }),
+        ] {
+            assert_eq!(run("bob", "-", fields.clone()).await.unwrap_err(), not_found, "{fields}");
+        }
+        assert!(super::super::workspaces::resolve(ctx.as_ref(), A, &id).is_ok(), "still there");
+        assert!(run("alice", "-", serde_json::json!({ "type": "workspace.remove", "workspaceId": id })).await.is_ok());
     }
 
     /// RLY-5-62. A conversation opens in the folder its project is mapped to.
@@ -4015,7 +4222,7 @@ mod tests {
         assert_eq!(outcome.rejected_code(), Some(reject::STALE_GENERATION));
     }
 
-    // ---- the feature seam (protocol/README.md §3.6, §4.4) ----
+    // ---- the feature seam (protocol/README.md §3.8, §4.5) ----
 
     use crate::runtime::feature_protocol::test_feature::{BOARD, LIST, MOVE, MOVED};
     use crate::runtime::native::NativeDecision;
@@ -4073,6 +4280,7 @@ mod tests {
         assert_eq!(done.revision, 4, "§3.3 — the class says it changes state");
         assert_eq!(done.result["type"], MOVE);
         assert_eq!(done.result["elevation"], "Approve", "it ran with the grant it was asked for");
+        assert_eq!(done.result["trust"], "Some(Standalone)", "the feature is told the origin's stored trust");
         assert_eq!(kinds(&core), vec!["command.accepted", MOVED, "command.completed"]);
 
         let again = core.handle(A, card_move("cmd_1", Some(3)), meta()).await;
@@ -4138,9 +4346,13 @@ mod tests {
         let ctx = Arc::new(InMemoryRuntimeContext::new());
         ctx.register_deployment(A);
         let (core, _scope) = core(&ctx);
-        let (gone, kept) = (GrantKey::new(A, "rnr_gone", "/w", "bypassPermissions"), GrantKey::new(A, "rnr_kept", "/w", "bypassPermissions"));
+        let (gone, kept) = (
+            GrantKey::new(A, None, "rnr_gone", "/w", "bypassPermissions"),
+            GrantKey::new(A, None, "rnr_kept", "/w", "bypassPermissions"),
+        );
         for grant in [&gone, &kept] {
-            assert!(core.elevations.grant(grant, "conv_1", Elevation::Bypass, core.elevations.generation(A, "conv_1")));
+            let generation = core.elevations.grant_generation(A, &grant.account, &grant.runner_id, "conv_1");
+            assert!(core.elevations.grant(grant, "conv_1", Elevation::Bypass, generation));
         }
         let remove: InnerCommand = serde_json::from_value(serde_json::json!({
             "type": "runners.remove", "runnerId": "rnr_gone", "commandId": "cmd_1", "clientRequestId": "req_1",
@@ -4150,6 +4362,44 @@ mod tests {
         core.handle(A, remove, meta()).await;
         assert_eq!(core.elevations.level(&gone), Elevation::None);
         assert_eq!(core.elevations.level(&kept), Elevation::Bypass);
+    }
+
+    /// Second security review L2: a question answered while `runners.update` is writing the runner
+    /// read its generation after the first end, so its yes would grant the edited runner; the end
+    /// after the write takes it back.
+    #[tokio::test]
+    async fn a_yes_given_while_the_runner_is_written_grants_nothing() {
+        use super::super::permissions::GrantKey;
+        struct GrantsMeanwhile(std::sync::OnceLock<Arc<Elevations>>);
+        impl CommandBackend for GrantsMeanwhile {
+            fn run<'a>(&'a self, _request: BackendRequest) -> BackendFuture<'a, Result<serde_json::Value, String>> {
+                Box::pin(async move {
+                    let elevations = self.0.get().expect("elevations");
+                    let grant = GrantKey::new(A, None, "rnr_edited", "/w", "bypassPermissions");
+                    let generation = elevations.grant_generation(A, &grant.account, &grant.runner_id, "conv_1");
+                    assert!(elevations.grant(&grant, "conv_1", Elevation::Bypass, generation), "a yes during the write");
+                    Ok(serde_json::json!({}))
+                })
+            }
+        }
+        let ctx = Arc::new(InMemoryRuntimeContext::new());
+        ctx.register_deployment(A);
+        let scope = Arc::new(InMemoryScope::new());
+        scope.approve_browser(A, BROWSER);
+        let backend = Arc::new(GrantsMeanwhile(std::sync::OnceLock::new()));
+        let core = CommandCore::new(ctx.clone() as Arc<dyn RuntimeContext>, scope as Arc<dyn ScopeCheck>, backend.clone());
+        backend.0.set(Arc::clone(core.elevations())).ok();
+        let update: InnerCommand = serde_json::from_value(serde_json::json!({
+            "type": "runners.update", "runnerId": "rnr_edited", "commandId": "cmd_1",
+            "runner": { "type": "ollama", "name": "x", "models": ["m"], "baseUrl": "http://localhost:11434/v1" },
+            "clientRequestId": "req_1", "conversationId": "-", "generation": 0, "issuedAtMs": 1, "expectedRevision": null,
+        }))
+        .expect("runners.update");
+        core.handle(A, update, meta()).await;
+        assert_eq!(
+            core.elevations.level(&GrantKey::new(A, None, "rnr_edited", "/w", "bypassPermissions")),
+            Elevation::None
+        );
     }
 
     /// The revision and the conversation's ownership gate a feature command as they gate a base one.
@@ -4209,7 +4459,7 @@ mod tests {
         assert!(ctx.ui_script().requests().is_empty(), "refused before anything was asked");
     }
 
-    // ---- S1b: a conversation the app's feature runs itself ----
+    // ---- a conversation the app's feature runs itself ----
 
     fn board_start(command_id: &str) -> IncomingCommand {
         IncomingCommand::decode(
@@ -4217,41 +4467,54 @@ mod tests {
                 "type": "conversation.start", "commandId": command_id, "clientRequestId": "req_1",
                 "conversationId": "conv_1", "generation": 1, "issuedAtMs": 1, "expectedRevision": null,
                 "runnerId": "r_cli", "model": "", "mode": "",
-                "context": { "kind": "board", "id": "board-1", "meta": { "orgId": "org_a" } },
+                "context": { "kind": "board", "id": "board-1" },
             }),
             Some(&BOARD),
         )
         .expect("a start")
     }
 
-    fn backend_request(command: InnerCommand) -> BackendRequest {
+    fn board_request(command: InnerCommand, feature: Option<&'static dyn FeatureProtocol>) -> BackendRequest {
         BackendRequest {
             deployment_id: A.into(),
             command,
             browser_key_id: BROWSER.into(),
             local: false,
             elevation: Elevation::None,
-            feature: Some(&BOARD),
+            feature,
             principal: Some("u_alice".into()),
         }
     }
 
-    /// The core files a claimed start one turn at a time, whatever its runner: the feature records its
-    /// own turns, so a session behind it must never be read for its answer (`bridge`).
+    fn board_stop(command_id: &str) -> InnerCommand {
+        serde_json::from_value(serde_json::json!({
+            "type": "conversation.stop", "commandId": command_id, "clientRequestId": "req_1",
+            "conversationId": "conv_1", "generation": 1, "issuedAtMs": 1, "expectedRevision": null,
+            "reason": "user",
+        }))
+        .expect("a stop")
+    }
+
+    /// The core files a claimed start turn by turn whatever its runner, and marks it as the
+    /// feature's in the same write (`StartMeta::run_by_feature`): the run path alone would let a
+    /// build without the feature run it as a one-shot conversation.
     #[tokio::test]
-    async fn a_claimed_start_is_filed_as_a_one_shot_conversation() {
+    async fn a_claimed_start_is_marked_as_the_features_with_its_row() {
         let ctx = Arc::new(InMemoryRuntimeContext::new());
         ctx.register_deployment(A);
         let (core, _scope) = board_core(&ctx);
         let outcome = core.handle(A, board_start("cmd_1"), meta()).await;
         assert!(outcome.rejected_code().is_none(), "{:?}", outcome.response);
         let row = turns::read(ctx.as_ref(), A, "conv_1").unwrap().expect("the row");
-        assert_eq!(row.run_path, super::super::oneshot::RUN_PATH_ONESHOT);
+        assert_eq!(row.run_path, super::super::oneshot::RUN_PATH_ONESHOT, "it takes the one-shot rules at the gate");
+        let recorded = super::super::conversations::load_start(ctx.as_ref(), A, "conv_1").unwrap();
+        assert!(recorded.run_by_feature, "marked as the feature's with the row");
     }
 
-    /// S1b in the backend: the start records what any start records — the principal, the context —
-    /// and launches nothing; a prompt records the user's line and reaches the feature with the text;
-    /// interrupt and stop reach it too. A conversation of another kind is the base's as before.
+    /// The backend: a claimed start records what any start records — the account, the context — and
+    /// launches nothing; a prompt records the user's line and reaches the feature with the text and
+    /// the page's elevation; stop reaches it too. A conversation filed as the feature's in a build
+    /// whose feature does not claim it is refused, never run by the base.
     #[tokio::test]
     async fn a_claimed_conversations_commands_reach_the_feature_and_launch_nothing() {
         let ctx = Arc::new(InMemoryRuntimeContext::new());
@@ -4268,44 +4531,62 @@ mod tests {
             },
         )
         .unwrap();
+        // The row's start record names its account, as the core files it (`turns::create_started`).
+        let filed = super::super::conversations::StartMeta { principal: Some("u_alice".into()), ..Default::default() };
+        super::super::conversations::save_start(ctx.as_ref(), A, "conv_1", &filed).unwrap();
+        // Second security review L5: a start whose key acts as another account by now fails, and
+        // the record keeps the account it was filed under.
+        let IncomingCommand::Base(start) = board_start("cmd_0") else { unreachable!() };
+        let moved = BackendRequest { principal: Some("u_bob".into()), ..board_request(start, Some(&BOARD)) };
+        let refused = backend.run(moved).await.unwrap_err();
+        assert!(refused.contains(reject::RUNTIME), "{refused}");
+        let IncomingCommand::Base(start) = board_start("cmd_0") else { unreachable!() };
+        let revoked = BackendRequest { principal: None, ..board_request(start, Some(&BOARD)) };
+        assert!(backend.run(revoked).await.is_err(), "an approval gone by now is not the app's own account");
+        assert_eq!(
+            super::super::conversations::load_start(ctx.as_ref(), A, "conv_1").unwrap().principal.as_deref(),
+            Some("u_alice")
+        );
         let IncomingCommand::Base(start) = board_start("cmd_1") else { unreachable!() };
-        let started = backend.run(backend_request(start)).await.expect("started");
+        let started = backend.run(board_request(start, Some(&BOARD))).await.expect("started");
         assert_eq!(started["call"], "Start");
         assert!(backend.session_for(A, "conv_1").is_none(), "no runner was launched");
         let recorded = super::super::conversations::load_start(ctx.as_ref(), A, "conv_1").unwrap();
         assert_eq!(recorded.principal.as_deref(), Some("u_alice"));
         assert_eq!(recorded.context.as_ref().map(|c| c.kind.as_str()), Some("board"));
 
-        let answered = backend.run(backend_request(prompt("cmd_2", Some(1)))).await.expect("prompted");
+        let answered = backend.run(board_request(prompt("cmd_2", Some(1)), Some(&BOARD))).await.expect("prompted");
         assert!(answered["call"].as_str().unwrap().starts_with("Prompt"), "{answered}");
-        assert_eq!(answered["principal"], "u_alice");
+        assert_eq!((answered["principal"].as_str(), answered["elevation"].as_str()), (Some("u_alice"), Some("None")));
         let events = EventLog::new(ctx.clone() as Arc<dyn RuntimeContext>)
             .events_after(A, "conv_1", 1, crate::runtime::outbox::CURSOR_START)
             .unwrap();
         assert!(events.iter().any(|e| e.kind == "conversation.delta"), "the question is written down");
 
-        let stop = InnerCommand::ConversationStop(ConversationStop {
-            command_id: "cmd_3".parse().unwrap(),
-            client_request_id: "req_1".parse().unwrap(),
-            conversation_id: "conv_1".parse().unwrap(),
-            generation: 1,
-            issued_at_ms: 1,
-            expected_revision: None,
-            reason: "user".into(),
-        });
-        assert_eq!(backend.run(backend_request(stop)).await.expect("stopped")["call"], "Stop");
+        assert_eq!(backend.run(board_request(board_stop("cmd_3"), Some(&BOARD))).await.expect("stopped")["call"], "Stop");
 
-        // Without the feature the same conversation is the base's: a stop looks for a session.
-        let stop = InnerCommand::ConversationStop(ConversationStop {
-            command_id: "cmd_4".parse().unwrap(),
-            client_request_id: "req_1".parse().unwrap(),
-            conversation_id: "conv_1".parse().unwrap(),
-            generation: 1,
-            issued_at_ms: 1,
-            expected_revision: None,
-            reason: "user".into(),
-        });
-        let without = BackendRequest { feature: None, ..backend_request(stop) };
-        assert!(backend.run(without).await.is_err());
+
+        // Without the feature: refused, not handed to a runner.
+        let refused = backend.run(board_request(board_stop("cmd_4"), None)).await.unwrap_err();
+        assert!(refused.contains(reject::RUNTIME), "{refused}");
+        let refused = backend.run(board_request(prompt("cmd_5", Some(1)), None)).await.unwrap_err();
+        assert!(refused.contains(reject::RUNTIME), "{refused}");
+        assert!(backend.session_for(A, "conv_1").is_none());
+
+        // A removal: the feature stops what it launched first (second security review L4).
+        let remove: InnerCommand = serde_json::from_value(serde_json::json!({
+            "type": "conversation.remove", "commandId": "cmd_rmclaimedrmclaimedrmc", "clientRequestId": "req_1",
+            "conversationId": "conv_1", "generation": 1, "issuedAtMs": 1, "expectedRevision": null,
+        }))
+        .expect("a remove");
+        // (This backend has no one-shot coordinator, so the removal of the row itself fails here.)
+        let _ = backend.run(board_request(remove, Some(&BOARD))).await;
+        assert!(
+            crate::runtime::feature_protocol::test_feature::CALLS
+                .lock()
+                .unwrap()
+                .contains(&("cmd_rmclaimedrmclaimedrmc".to_string(), "Stop".to_string())),
+            "the feature heard the removal as a stop"
+        );
     }
 }

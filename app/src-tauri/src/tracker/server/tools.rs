@@ -75,8 +75,8 @@ impl AccountRoutedHost {
         if caller.origin != self.origin {
             return None;
         }
-        let start = crate::runtime::conversations::load_start(self.ctx.as_ref(), caller.origin, caller.conversation_id.as_str()).ok()?;
-        start.principal.filter(|account| store::holds(&self.origin, account))
+        // The account the gate read from the conversation's start record (security review L6).
+        caller.principal.filter(|account| store::holds(&self.origin, account)).map(str::to_string)
     }
 
     fn client(&self, caller: &ToolCaller<'_>) -> Result<Arc<dyn ToolHost>, ToolError> {
@@ -200,7 +200,7 @@ pub fn forget(origin: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::conversations::{save_start, StartMeta};
+    use crate::runtime::conversations::{load_start, save_start, StartMeta};
     use crate::runtime::ids::ConversationId;
     use crate::runtime::test_ctx::InMemoryRuntimeContext;
     use crate::runtime::toolhost::CallPath;
@@ -311,8 +311,8 @@ mod tests {
         let host = AccountRoutedHost::new(ctx, A);
         let conversation = ConversationId::parse("conv_aaaaaaaaaaaaaaaaaaaaaa").unwrap();
         let args = json!({ "intent": "update_issue_fields", "params": {} });
-        let ours = ToolCaller { origin: A, conversation_id: &conversation, turn_id: "", path: CallPath::Proxy };
-        let other = ToolCaller { origin: "https://elsewhere.test", conversation_id: &conversation, turn_id: "", path: CallPath::Proxy };
+        let ours = ToolCaller { origin: A, conversation_id: &conversation, turn_id: "", path: CallPath::Proxy, principal: None };
+        let other = ToolCaller { origin: "https://elsewhere.test", conversation_id: &conversation, turn_id: "", path: CallPath::Proxy, principal: None };
         assert!(ToolHost::low_risk(&host, &ours, &apply_intent(), &args));
         assert!(!ToolHost::low_risk(&host, &other, &apply_intent(), &args));
     }
@@ -330,8 +330,10 @@ mod tests {
         let bobs = conversation(&ctx, "conv_bbbbbbbbbbbbbbbbbbbbbb", Some("bob@tools.test"));
         let nobodys = conversation(&ctx, "conv_cccccccccccccccccccccc", None);
         let host = AccountRoutedHost::new(ctx.clone(), A);
+        // As the gate does: the principal comes from the conversation's start record.
         let caller = |conversation: &ConversationId| -> Option<String> {
-            let caller = ToolCaller { origin: A, conversation_id: conversation, turn_id: "", path: CallPath::Loop };
+            let principal = load_start(ctx.as_ref(), A, conversation.as_str()).ok().and_then(|start| start.principal);
+            let caller = ToolCaller { origin: A, conversation_id: conversation, turn_id: "", path: CallPath::Loop, principal: principal.as_deref() };
             host.account_of(&caller)
         };
         assert_eq!(caller(&alices).as_deref(), Some("alice@tools.test"));
@@ -341,7 +343,7 @@ mod tests {
         assert_eq!(caller(&bobs), None, "a disconnected account has no tools");
         assert_eq!(caller(&alices).as_deref(), Some("alice@tools.test"));
         // Another origin's caller is not this host's.
-        let other = ToolCaller { origin: "https://elsewhere.test", conversation_id: &alices, turn_id: "", path: CallPath::Loop };
+        let other = ToolCaller { origin: "https://elsewhere.test", conversation_id: &alices, turn_id: "", path: CallPath::Loop, principal: Some("alice@tools.test") };
         assert_eq!(host.account_of(&other), None);
         store::remove(ctx.as_ref(), A, None).unwrap();
     }

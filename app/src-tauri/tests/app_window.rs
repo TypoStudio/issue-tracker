@@ -186,7 +186,7 @@ async fn ending_an_origin_closes_its_windows_and_their_sessions() {
     assert_ne!(reply.status, 200);
 }
 
-/// T3, IST-75: two accounts of one server, each in its own window. One account's connection ending
+/// T3: two accounts of one server, each in its own window. One account's connection ending
 /// (the server revoked it, or the page disconnected it) closes that account's windows and sessions,
 /// and the other account's keep working.
 #[tokio::test]

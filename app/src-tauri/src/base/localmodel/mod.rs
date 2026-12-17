@@ -121,6 +121,8 @@ struct Progress {
     what: What,
     received: u64,
     total: u64,
+    /// The bytes kept from an earlier run are being checked: `received` of `total` of them.
+    checking: bool,
 }
 
 /// Where the built-in model stands, for the settings window.
@@ -129,7 +131,9 @@ struct Progress {
 pub enum Phase {
     Unsupported,
     Absent,
-    Downloading { what: What, received: u64, total: u64 },
+    /// `checking`: what an earlier run kept is read back before the download goes on; `received`
+    /// of `total` of it.
+    Downloading { what: What, received: u64, total: u64, checking: bool },
     Ready,
     Starting,
     Running,
@@ -325,6 +329,7 @@ impl LocalModel {
     /// Where `sel`'s server answers — started, after room is made for it, when it does not run —
     /// with the name requests give the model.
     async fn ensure(&self, sel: &Selection) -> Result<Endpoint, String> {
+        self.engine_for(sel).await?;
         let spec = self.spec(sel).await?;
         let server = self.slot(sel);
         let running = server.state() == State::Running;
@@ -336,6 +341,30 @@ impl LocalModel {
         up.model.get_or_insert_with(|| sel.alias.clone());
         self.learn(&sel.alias);
         Ok(up)
+    }
+
+    /// Fetches `sel`'s engine when it is not in place: after an update pins a newer llama.cpp, the
+    /// models added before run on it from their next turn, with no step of the user's.
+    async fn engine_for(&self, sel: &Selection) -> Result<(), String> {
+        let Some(engine) = catalog::engine(sel.engine()) else { return Ok(()) };
+        if self.layout.engine_installed_of(engine) {
+            return Ok(());
+        }
+        let _one = self.starting.lock().await;
+        if self.layout.engine_installed_of(engine) {
+            return Ok(());
+        }
+        eprintln!("[localmodel] 엔진 {} 을 받습니다", engine.tag);
+        let client = crate::download::client().map_err(|e| format!("엔진을 받지 못했습니다: {e}"))?;
+        let cancel = AtomicBool::new(false);
+        match install::engine(&client, engine, &engine.pin(), &self.layout, &cancel, &mut |_, _, _| {}).await {
+            Ok(()) => Ok(()),
+            Err(InstallError::Failed(message)) => {
+                eprintln!("[localmodel] 엔진 {} 을 받지 못했습니다: {message}", engine.tag);
+                Err(format!("엔진을 받지 못했습니다: {message}"))
+            }
+            Err(InstallError::Cancelled) => Err("엔진 받기가 멈췄습니다".into()),
+        }
     }
 
     /// The added model `model` names, else the default: a conversation that names a model since
@@ -466,7 +495,7 @@ impl LocalModel {
         // A download that failed does not hide a server that works.
         let phase = match (reason, progress, failed, failure) {
             (Some(_), ..) => Phase::Unsupported,
-            (_, Some(p), ..) => Phase::Downloading { what: p.what, received: p.received, total: p.total },
+            (_, Some(p), ..) => Phase::Downloading { what: p.what, received: p.received, total: p.total, checking: p.checking },
             (_, _, Some(message), _) => Phase::Failed { message },
             _ if states.contains(&State::Starting) => Phase::Starting,
             _ if states.contains(&State::Running) => Phase::Running,
@@ -563,10 +592,10 @@ impl LocalModel {
         Ok(())
     }
 
-    fn report(&self, what: What) -> impl FnMut(u64, u64) + Send + '_ {
-        move |received: u64, total: u64| {
+    fn report(&self, what: What) -> impl FnMut(u64, u64, bool) + Send + '_ {
+        move |received: u64, total: u64, checking: bool| {
             if let Some(progress) = self.job().progress.as_mut() {
-                *progress = Progress { what, received, total };
+                *progress = Progress { what, received, total, checking };
             }
         }
     }
@@ -605,9 +634,9 @@ impl LocalModel {
         // What is fetched first: an engine already in place is not fetched again; a model's kept
         // bytes show at once.
         let first = if self.layout.engine_installed() {
-            Progress { what: What::Model, received: self.part_bytes(name.as_deref(), file.bytes), total: file.bytes }
+            Progress { what: What::Model, received: self.part_bytes(name.as_deref(), file.bytes), total: file.bytes, checking: false }
         } else {
-            Progress { what: What::Engine, received: 0, total: engine.bytes }
+            Progress { what: What::Engine, received: 0, total: engine.bytes, checking: false }
         };
         self.claim(Some(first), false)?;
         let this = Arc::clone(self);
@@ -694,7 +723,7 @@ impl LocalModel {
             claimed.failure = self.adopt(ctx.as_ref(), candidate).await.err();
             return Ok(());
         }
-        self.claim(engine_missing.then_some(Progress { what: What::Engine, received: 0, total: engine.bytes }), true)?;
+        self.claim(engine_missing.then_some(Progress { what: What::Engine, received: 0, total: engine.bytes, checking: false }), true)?;
         let this = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
             let mut claimed = Claimed { state: &this, failure: None };
@@ -838,8 +867,35 @@ impl LocalModel {
 
     /// The live list for a computer of `ram` bytes; fetched again first when `refresh` asks and
     /// the last fetch is a minute old.
-    pub async fn hub_list(&self, refresh: bool, ram: u64) -> hub::HubList {
-        self.hub_list_from(hub::API, refresh, ram).await
+    /// The list of what is popular, or with `query` (as typed) a search's.
+    pub async fn hub_list(&self, refresh: bool, query: Option<&str>, ram: u64) -> hub::HubList {
+        match hub::query_of(query.unwrap_or("")) {
+            Ok(None) => self.hub_list_from(hub::API, refresh, ram).await,
+            Ok(Some(query)) => self.hub_search_from(hub::API, refresh, query, ram).await,
+            Err(why) => hub::HubList::failed(None, why),
+        }
+    }
+
+    /// A search, made when `refresh`, not within a minute of the last one of the same query, and
+    /// only while the budget of calls allows it.
+    async fn hub_search_from(&self, base: &str, refresh: bool, query: String, ram: u64) -> hub::HubList {
+        if refresh {
+            let _one = self.hub_fetch.lock().await;
+            if self.hub().search_due(&query) {
+                if self.hub().budget_left() < hub::SEARCH_CALLS {
+                    let mut list = self.hub().list_search(&query, ram);
+                    list.failure = Some("검색을 너무 자주 했습니다. 몇 분 뒤에 다시 검색하십시오.".into());
+                    return list;
+                }
+                let attempted = std::time::Instant::now();
+                let fetched = hub::fetch(base, ram, Some(&query)).await;
+                let mut cache = self.hub();
+                cache.spend(fetched.calls);
+                let search = hub::Search { query: query.clone(), attempted, fetched_at: Some(now_ms()), failure: fetched.failure, skipped: fetched.skipped, models: fetched.models };
+                cache.keep(search);
+            }
+        }
+        self.hub().list_search(&query, ram)
     }
 
     async fn hub_list_from(&self, base: &str, refresh: bool, ram: u64) -> hub::HubList {
@@ -848,8 +904,9 @@ impl LocalModel {
             if self.hub().due() {
                 let attempted = Some(std::time::Instant::now());
                 self.hub().attempted = attempted;
-                let fetched = hub::fetch(base, ram).await;
+                let fetched = hub::fetch(base, ram, None).await;
                 let mut cache = self.hub();
+                cache.spend(fetched.calls);
                 cache.fetched_at = Some(now_ms());
                 cache.failure = fetched.failure;
                 // A failed refresh keeps what the last one listed (and its ids, still valid).
@@ -1157,7 +1214,7 @@ mod tests {
         assert_eq!(status["phase"], serde_json::json!({ "state": "absent" }));
         assert_eq!(status["selected"], serde_json::Value::Null);
         assert!(status.get("installed").is_none(), "the field is gone");
-        assert_eq!(status["engine"], serde_json::json!({ "tag": "b12844", "license": "MIT", "installed": false }));
+        assert_eq!(status["engine"], serde_json::json!({ "tag": "b13409", "license": "MIT", "installed": false }));
         assert!(status["freeDiskBytes"].as_u64().is_some_and(|b| b > 0));
         let models = status["models"].as_array().unwrap();
         assert_eq!(models.len(), MODELS.len());
@@ -1175,10 +1232,10 @@ mod tests {
         assert_eq!(intel.phase, Phase::Unsupported);
         assert!(intel.reason.is_some() && intel.models.iter().all(|m| !m.recommended));
 
-        state.claim(Some(Progress { what: What::Model, received: 5, total: 10 }), false).unwrap();
+        state.claim(Some(Progress { what: What::Model, received: 5, total: 10, checking: false }), false).unwrap();
         assert_eq!(
             serde_json::to_value(state.status(&mac(16)).phase).unwrap(),
-            serde_json::json!({ "state": "downloading", "what": "model", "received": 5, "total": 10 })
+            serde_json::json!({ "state": "downloading", "what": "model", "received": 5, "total": 10, "checking": false })
         );
         drop(Claimed { state: &state, failure: Some("HTTP 404".into()) });
         assert_eq!(state.status(&mac(16)).phase, Phase::Failed { message: "HTTP 404".into() });
@@ -1419,7 +1476,7 @@ mod tests {
         state.start_job(ctx.clone(), pinned(&MODELS[0], stalled), engine).unwrap();
         assert!(matches!(state.status(&mac(16)).phase, Phase::Downloading { what: What::Engine, .. }));
         assert_eq!(state.claim(None, false).unwrap_err().code, "BUSY");
-        phase_becomes(&state, |p| matches!(p, Phase::Downloading { what: What::Model, received: 100_000, total: 300_000 })).await;
+        phase_becomes(&state, |p| matches!(p, Phase::Downloading { what: What::Model, received: 100_000, total: 300_000, checking: false })).await;
         assert!(state.layout.engine_installed());
         assert!(state.status(&mac(16)).paused.is_none(), "not while it runs");
         state.cancel();
@@ -1853,6 +1910,33 @@ mod tests {
         assert!(state.hub_list_from("http://127.0.0.1:9", false, 16 * GIB).await.failure.is_some(), "false only reads");
     }
 
+    /// A search keeps its models apart from the popular list, its ids download, a failed one keeps
+    /// what it found, and none is made past the budget or for a query out of shape.
+    #[tokio::test]
+    async fn a_search_is_kept_and_held_to_its_budget() {
+        let state = LocalModel::new(Layout::in_dir(&tempfile::tempdir().unwrap().path().join("lm")));
+        let model = hub_model("ggml-org/Found-GGUF", b"f");
+        state.hub().keep(hub::Search { query: "found".into(), attempted: std::time::Instant::now() - hub::MIN_REFRESH, fetched_at: Some(1), failure: None, skipped: 0, models: vec![model.clone()] });
+        assert!(state.hub().list(16 * GIB).entries.is_empty(), "the popular list is apart");
+        assert!(state.check_download(&model.id, &mac(16), Some(100 * GIB)).is_ok(), "a searched id downloads");
+        let base = serve(b"not json".to_vec(), None).await;
+        let list = state.hub_search_from(&base, true, "found".into(), 16 * GIB).await;
+        assert_eq!(list.query.as_deref(), Some("found"));
+        assert!(list.failure.is_some());
+        assert_eq!(list.entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), [model.id.as_str()], "a failed search keeps what it found");
+        assert!(state.hub().budget_left() < hub::BUDGET, "its calls are counted");
+        assert!(state.hub_search_from(&base, false, "other".into(), 16 * GIB).await.fetched_at.is_none(), "false only reads");
+        state.hub().spend(hub::BUDGET);
+        let asked = state.hub_search_from(&base, true, "other".into(), 16 * GIB).await;
+        assert!(asked.failure.is_some_and(|f| f.contains("너무 자주")));
+        assert!(state.hub().searches.iter().all(|s| s.query != "other"), "not made past the budget");
+        assert!(state.hub_list(true, Some("a&b"), 16 * GIB).await.failure.is_some());
+        for i in 0..hub::MAX_SEARCHES + 2 {
+            state.hub().keep(hub::Search { query: format!("q{i}"), attempted: std::time::Instant::now(), fetched_at: None, failure: None, skipped: 0, models: Vec::new() });
+        }
+        assert_eq!(state.hub().searches.len(), hub::MAX_SEARCHES);
+    }
+
     #[tokio::test]
     async fn a_scan_and_a_pick_at_once_both_land() {
         let dir = tempfile::tempdir().unwrap();
@@ -1969,7 +2053,7 @@ mod tests {
     }
 
     /// By hand, against the real engine and a real model, run as a picked file:
-    /// `ARI_MODULES=localmodel ARI_LOCALMODEL_GGUF=/path/to.gguf ARI_LOCALMODEL_ENGINE_DIR=/path/to/llama-b12844
+    /// `ARI_MODULES=localmodel ARI_LOCALMODEL_GGUF=/path/to.gguf ARI_LOCALMODEL_ENGINE_DIR=/path/to/llama-b13409
     /// cargo test --features localmodel --lib localmodel::tests::a_found_file_runs_in_place -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]

@@ -12,18 +12,6 @@ pub const SIGNATURE_LABEL: &[u8] = b"SITKRELAY-SIG-v1";
 pub const KEY_INFO_DEVICE_TO_BROWSER: &[u8] = b"SITKRELAY-KEY-v1:device-to-browser";
 pub const KEY_INFO_BROWSER_TO_DEVICE: &[u8] = b"SITKRELAY-KEY-v1:browser-to-device";
 
-/// HKDF info and salt label for wrapping a record key for one recipient browser (RLY-4-4).
-pub const RECORD_WRAP_LABEL: &[u8] = b"SITKRELAY-RECWRAP-v1";
-
-/// Associated data and signing label for a per-recipient key envelope (RLY-4-4).
-pub const RECORD_ENVELOPE_LABEL: &[u8] = b"SITKRELAY-RECENV-v1";
-
-/// What a browser signs with its long-term identity key to claim a record-agreement public key
-/// (RLY-4-4): `lp(deploymentId) ‖ lp(browserKeyId) ‖ lp(browserAgreePub SEC1)`. Without it the app
-/// would be wrapping record keys for whatever public key the deployment server offered, which is
-/// the auto-trust design §7.2 forbids.
-pub const RECORD_AGREEMENT_LABEL: &[u8] = b"SITKRELAY-RECAGREE-v1";
-
 /// Maximum length of a single length-prefixed field. Keeps the u16 prefix honest.
 pub const MAX_FIELD_LEN: usize = u16::MAX as usize;
 

@@ -144,7 +144,7 @@ export function createFakeApi(
     reason: null,
     ramBytes: 16 * gib,
     freeDiskBytes: 200 * gib,
-    engine: { tag: 'b12844', license: 'MIT', installed: state === 'ready' || state === 'running' || state === 'error' },
+    engine: { tag: 'b13409', license: 'MIT', installed: state === 'ready' || state === 'running' || state === 'error' },
     mlxEngine: { tag: 'ollama-v0.40.21', license: 'MIT', installed: false },
     models: localModelModels,
     selected: null,
@@ -185,7 +185,7 @@ export function createFakeApi(
   let hubMode: 'ok' | 'empty' | 'offline' = 'ok'
   // Which model the download under way is of: a pause keeps it as `paused`.
   let downloadingId = 'gemma-4-e4b'
-  let hub: LocalModelHub = { fetchedAt: null, failure: null, skipped: 0, entries: [] }
+  let hub: LocalModelHub = { query: null, fetchedAt: null, failure: null, skipped: 0, entries: [] }
   let question: ConfirmView | null =
     state === 'expired' || state === 'empty'
       ? null
@@ -705,13 +705,24 @@ export function createFakeApi(
       localModel = { ...localModel, added, selected: model, phase }
       return copy(localModel)
     },
-    localModelHub: async (refresh) => {
-      record('localModelHub', refresh)
+    localModelHub: async (refresh, query) => {
+      record('localModelHub', query ? { refresh, query } : refresh)
+      const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+      if (words.length) {
+        const found = hubSeed.filter((m) => words.every((word) => m.repo.toLowerCase().includes(word)))
+        return copy(
+          !refresh
+            ? { query: words.join(' '), fetchedAt: null, failure: null, skipped: 0, entries: [] }
+            : hubMode === 'offline'
+              ? { query: words.join(' '), fetchedAt: null, failure: 'Cannot reach huggingface.co.', skipped: 0, entries: [] }
+              : { query: words.join(' '), fetchedAt: Date.now(), failure: null, skipped: 0, entries: hubMode === 'ok' ? found : [] },
+        )
+      }
       if (refresh) {
         hub =
           hubMode === 'offline'
-            ? { fetchedAt: null, failure: 'Cannot reach huggingface.co.', skipped: 0, entries: [] }
-            : { fetchedAt: Date.now(), failure: null, skipped: 0, entries: hubMode === 'ok' ? hubSeed : [] }
+            ? { query: null, fetchedAt: null, failure: 'Cannot reach huggingface.co.', skipped: 0, entries: [] }
+            : { query: null, fetchedAt: Date.now(), failure: null, skipped: 0, entries: hubMode === 'ok' ? hubSeed : [] }
       }
       return copy(hub)
     },

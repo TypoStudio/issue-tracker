@@ -93,8 +93,7 @@ use sha2::{Digest, Sha256};
 use crate::crypto::keys::{b64, jwk_to_public, public_sec1, public_to_jwk, unb64, KeyError, PublicJwk};
 use crate::crypto::session::{shared_secret, SessionKeys};
 use crate::crypto::wire::{
-    put_bytes, put_u32, put_u64, put_u8, WireError, KEY_INFO_BROWSER_TO_DEVICE,
-    KEY_INFO_DEVICE_TO_BROWSER, RECORD_AGREEMENT_LABEL, RECORD_ENVELOPE_LABEL, RECORD_WRAP_LABEL,
+    put_bytes, put_u32, put_u64, put_u8, WireError, KEY_INFO_BROWSER_TO_DEVICE, KEY_INFO_DEVICE_TO_BROWSER,
 };
 use crate::crypto::PROTOCOL_VERSION;
 use crate::storage::secrets::{SecretError, SecretScope, SecretStore};
@@ -102,6 +101,19 @@ use crate::storage::secrets::{SecretError, SecretScope, SecretStore};
 /// Associated data label of a sealed record, **v2**: the layout gained the execution generation and
 /// the per-seal salt (see the module note). Mirrors `records.ts`.
 pub const RECORD_AAD_LABEL: &[u8] = b"SITKRELAY-REC-v2";
+
+/// HKDF info and salt label for wrapping a record key for one recipient browser (RLY-4-4). The
+/// records are the tracker's, so their labels live here rather than in the base's wire module.
+pub const RECORD_WRAP_LABEL: &[u8] = b"SITKRELAY-RECWRAP-v1";
+
+/// Associated data and signing label for a per-recipient key envelope (RLY-4-4).
+pub const RECORD_ENVELOPE_LABEL: &[u8] = b"SITKRELAY-RECENV-v1";
+
+/// What a browser signs with its long-term identity key to claim a record-agreement public key
+/// (RLY-4-4): `lp(deploymentId) ‖ lp(browserKeyId) ‖ lp(browserAgreePub SEC1)`. Without it the app
+/// would be wrapping record keys for whatever public key the deployment server offered, which is
+/// the auto-trust design §7.2 forbids.
+pub const RECORD_AGREEMENT_LABEL: &[u8] = b"SITKRELAY-RECAGREE-v1";
 
 /// HKDF salt and info label of a record's own key ([`record_subkey`]).
 pub const RECORD_SUBKEY_LABEL: &[u8] = b"SITKRELAY-RECSUB-v1";

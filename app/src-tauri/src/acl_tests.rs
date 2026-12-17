@@ -303,6 +303,9 @@ fn the_agent_connection_is_a_server_windows_and_nothing_elses() {
 fn the_features_server_commands_are_a_server_windows_and_nothing_elses() {
     use crate::shell::window_login::passes_gate;
     assert!(!TRACKER_SERVER.is_empty());
+    for command in crate::tracker::command_names::SERVER_LOGIN_COMMANDS {
+        assert!(TRACKER_SERVER.contains(command), "{command} signs in to a server, so it is a server command");
+    }
     for command in TRACKER_SERVER {
         assert!(!names::ALL.contains(command), "{command} is the base's");
         assert!(crate::feature::app().server_commands.contains(command), "{command}");
@@ -319,18 +322,34 @@ fn the_features_server_commands_are_a_server_windows_and_nothing_elses() {
             assert!(!allowed(authority, command, "main", &third), "{command} third party");
             assert!(!allowed(authority, command, "main", &Origin::Local), "{command} a local page");
         }
-        // The gate: the committed document's own origin, in a server window.
+        // The gate: the committed document's own origin, in a server window — and, but for signing
+        // in, a server this computer is connected to (security review M2).
         let label = "server-acl-t3";
         crate::shell::window_login::record_commit(label, &Url::parse("https://issue.example.com/acme").unwrap(), false);
         for command in TRACKER_SERVER {
             let from_server = authority.resolve_access(command, label, label, &page).unwrap_or_else(|| panic!("{command}"));
-            assert!(passes_gate(command, label, &from_server), "{command}: its own document");
+            let signing_in = crate::tracker::command_names::SERVER_LOGIN_COMMANDS.contains(command);
+            assert_eq!(passes_gate(command, label, &from_server), signing_in, "{command}: its own document, not connected");
+        }
+        let ctx = crate::runtime::test_ctx::InMemoryRuntimeContext::new();
+        ctx.register_deployment("https://issue.example.com");
+        let connected = crate::tracker::server::store::Enrolled {
+            origin: "https://issue.example.com".into(),
+            account_user_id: "acl@tracker.test".into(),
+            device_id: "dev_acl".into(),
+            org_id: "o".into(),
+        };
+        crate::tracker::server::store::record(&ctx, &connected).unwrap();
+        for command in TRACKER_SERVER {
+            let from_server = authority.resolve_access(command, label, label, &page).unwrap_or_else(|| panic!("{command}"));
+            assert!(passes_gate(command, label, &from_server), "{command}: its own document, connected");
         }
         crate::shell::window_login::record_commit(label, &Url::parse("https://other.example.com/").unwrap(), false);
         for command in TRACKER_SERVER {
             let from_server = authority.resolve_access(command, label, label, &page).unwrap_or_else(|| panic!("{command}"));
             assert!(!passes_gate(command, label, &from_server), "{command}: the document before");
         }
+        crate::tracker::server::store::remove(&ctx, "https://issue.example.com", None).unwrap();
         crate::shell::window_login::forget_window(label);
     });
 }
@@ -1123,9 +1142,15 @@ fn every_react_ipc_name_is_registered_or_an_explicit_disabled_proposal() {
         assert!(source.contains(&format!("unavailableCommand('{command}')")), "{command} must fail closed explicitly");
     }
     let shared = include_str!("../../../packages/agent-client/src/relay/appWindow.ts");
-    assert_eq!(shared.matches("invoke<").count(), names::AGENT_LOCAL.len());
-    for command in names::AGENT_LOCAL {
+    // The window's agent connection, and a T3 server window's two ways to connect its account
+    // (server-window commands, `CONNECTED_SERVER`, registered only with the `servers` module).
+    let t3 = ["agent_window_enroll", "agent_window_retry"];
+    assert_eq!(shared.matches("invoke<").count(), names::AGENT_LOCAL.len() + t3.len());
+    for command in names::AGENT_LOCAL.iter().chain(&t3) {
         assert!(shared.contains(&format!("('{command}'")), "shared window transport: {command}");
+    }
+    for command in t3 {
+        assert!(names::CONNECTED_SERVER.contains(&command) && names::SERVERS_COMMANDS.contains(&command), "{command}");
     }
 }
 

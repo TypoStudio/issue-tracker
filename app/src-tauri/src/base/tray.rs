@@ -91,8 +91,8 @@ fn version_entry() -> MenuEntry {
     disabled(ID_VERSION, version_label())
 }
 
-/// The work the app's feature runs outside any conversation turn right now (S8,
-/// `FeatureProtocol::running_work`) — `0` for a feature that runs none.
+/// The work the app's feature runs outside any conversation turn right now
+/// (`FeatureProtocol::running_work`) — `0` for a feature that runs none.
 fn running_jobs() -> usize {
     crate::feature::app().protocol.map_or(0, |feature| feature.running_work())
 }
@@ -347,7 +347,7 @@ const BUSY_ICONS: [tauri::image::Image<'static>; BUSY_FRAMES] = [
 ];
 
 /// Whether the app counts as working: any session starting or in a turn — on any server (D8),
-/// since there is one icon for all of them — or any work the feature is running (S8).
+/// since there is one icon for all of them — or any work the feature is running.
 fn is_busy(statuses: &[crate::runtime::sessions::SessionStatus], running_work: usize) -> bool {
     use crate::runtime::sessions::SessionStatus;
     running_work > 0
@@ -654,7 +654,7 @@ mod tests {
         assert!(!is_busy(&[Idle, Exited, Failed], 0), "an open but quiet session is not work");
         assert!(is_busy(&[Idle, Running], 0), "one server's turn is enough (D8)");
         assert!(is_busy(&[Starting], 0));
-        assert!(is_busy(&[Idle], 1), "work the feature runs counts (S8)");
+        assert!(is_busy(&[Idle], 1), "work the feature runs counts");
 
         assert_eq!(next_frame(None, false), None);
         assert_eq!(next_frame(None, true), Some(0));

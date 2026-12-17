@@ -144,7 +144,7 @@ const SUPPORT_VALUES = ['direct', 'native', 'unsupported']
 // A variant is named `<type>.<what it shows>.json` and does not count toward coverage.
 const VARIANTS = join(FIXTURES, 'variants')
 
-// README §3.6, §4.4 — a feature's own messages, `<label>.<name>`. The examples belong to the base's made-up
+// README §3.8, §4.5 — a feature's own messages, `<label>.<name>`. The examples belong to the base's made-up
 // test feature (`TEST_FEATURE` in app/src-tauri/src/base/feature.rs, label `board`), and sit in their own
 // subdirectory because the top level is the base's tables, one file per type. A product's own feature
 // messages are checked by that product's own script beside its own fixtures.
@@ -504,7 +504,7 @@ function checkFeatureFixture(file, path) {
   } else {
     if (outer.direction !== 'device-to-browser') fail(file, 'events must be device-to-browser')
     if ('signature' in outer) fail(file, 'events must not carry outer.signature')
-    // §4.4 — a feature event is recorded in a conversation that has a row, never in the control envelope.
+    // §4.5 — a feature event is recorded in a conversation that has a row, never in the control envelope.
     if (inner.conversationId === CONTROL_CONVERSATION) fail(file, 'a feature event belongs to a conversation, not to "-"')
     if (!isNonNegativeInt(inner.seq)) fail(file, 'inner.seq must be a non-negative integer')
     if (!isNonNegativeInt(inner.emittedAtMs)) fail(file, 'inner.emittedAtMs must be a non-negative integer')
@@ -519,7 +519,7 @@ const featureTypes = new Set(featureFiles.map((f) => checkFeatureFixture(`featur
 for (const type of [...FEATURE_COMMAND_TYPES, ...FEATURE_EVENT_TYPES]) {
   if (!featureTypes.has(type)) errors.push(`fixtures/feature/: no fixture for "${type}"`)
 }
-// README §4.4 — what `/events` makes of one record: the base's events only for a page that did not name the
+// README §4.5 — what `/events` makes of one record: the base's events only for a page that did not name the
 // feature, the feature's too for one that did, and a cursor past the last event read either way.
 const FEATURE_PAGES = join(FEATURE_FIXTURES, 'pages')
 const pageFiles = readdirSync(FEATURE_PAGES).filter((f) => f.endsWith('.json')).sort()
@@ -549,7 +549,7 @@ for (const f of pageFiles) {
   const expect = (name, shown) => {
     const page = doc[name]
     const want = { events: doc.log.filter((e) => shown(e.type)), cursor, generation: doc.generation }
-    if (JSON.stringify(page) !== JSON.stringify(want)) fail(file, `${name} is not the log as §4.4 pages it`)
+    if (JSON.stringify(page) !== JSON.stringify(want)) fail(file, `${name} is not the log as §4.5 pages it`)
   }
   expect('plain', (type) => EVENT_TYPES.includes(type))
   expect('optedIn', (type) => EVENT_TYPES.includes(type) || type.startsWith(`${doc.label}.`))

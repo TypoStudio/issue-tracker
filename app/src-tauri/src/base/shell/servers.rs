@@ -1141,11 +1141,14 @@ pub fn server_capability(url: &Url) -> serde_json::Value {
             .map(|c| serde_json::Value::from(command_names::permission_of(c))),
     );
     // The feature's own server-window commands (`feature::AppFeature::server_commands`), held to the
-    // committed document's origin by `window_login::passes_gate` as the gated ones above are.
+    // committed document's origin by `window_login::passes_gate` as the gated ones above are — and,
+    // like them, only those this build registered (`build.rs` names them in `ARI_FEATURE_COMMANDS`).
+    let registered_by_the_feature: Vec<&str> = env!("ARI_FEATURE_COMMANDS").split(',').collect();
     permissions.extend(
         crate::feature::app()
             .server_commands
             .iter()
+            .filter(|c| registered_by_the_feature.contains(c))
             .map(|c| serde_json::Value::from(command_names::permission_of(c))),
     );
 
@@ -1710,10 +1713,10 @@ pub async fn open_deep_link(app: &tauri::AppHandle, target: &str) -> Result<(), 
     Ok(())
 }
 
-/// Show `target` without moving a page the user is working in, in answer to a link a third party's
-/// page may make: a server window already on that address's origin and path, or the picker, takes it;
-/// otherwise it opens in a new tab beside the front window. Only confirmed servers, as for
-/// [`open_deep_link`]. Answers the label of the window it is shown in.
+/// Show `target` without moving a page the user is working in, in answer to a link someone else's
+/// page may have made: a server window already on that address's origin and path, or the picker,
+/// takes it; otherwise it opens in a new tab beside the front window. Only confirmed servers, as
+/// for [`open_deep_link`]. Answers the label of the window it is shown in.
 pub async fn open_link_beside(app: &tauri::AppHandle, target: &str) -> Result<String, String> {
     let (normalized, origin) = link_target(app, target).await?;
     let path = Url::parse(&normalized).map(|u| u.path().to_string()).unwrap_or_default();

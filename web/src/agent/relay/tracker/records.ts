@@ -26,20 +26,26 @@
 
 import { b64, importPeerAgreementKey, publicJwkToSec1, subtle, unb64, type PublicJwk } from '../crypto/keys'
 import { importVerifyKey } from '../crypto/keys'
-import {
-  KEY_INFO_BROWSER_TO_DEVICE,
-  KEY_INFO_DEVICE_TO_BROWSER,
-  RECORD_AGREEMENT_LABEL,
-  RECORD_ENVELOPE_LABEL,
-  RECORD_WRAP_LABEL,
-  SAS_LABEL,
-  Writer,
-  bs,
-} from '../crypto/wire'
+import { KEY_INFO_BROWSER_TO_DEVICE, KEY_INFO_DEVICE_TO_BROWSER, Writer, bs } from '../crypto/wire'
 import type { Direction, SessionKeys } from '../crypto/session'
 
 // The tracker's own record labels, beside `records/crypto.rs`. Not in the vendored `crypto/wire.ts`:
 // they belong to the tracker's record layer, not to the base protocol.
+
+/**
+ * The short authentication string the user compares between the native window and this browser
+ * (RLY-4-4, condition C3). Must match `SAS_LABEL` in the app.
+ */
+export const SAS_LABEL = 'SITKRELAY-SAS-v1'
+
+/** HKDF info and salt label for wrapping a record key for one recipient browser (RLY-4-4). */
+export const RECORD_WRAP_LABEL = 'SITKRELAY-RECWRAP-v1'
+
+/** Associated data and signing label for a per-recipient key envelope (RLY-4-4). */
+export const RECORD_ENVELOPE_LABEL = 'SITKRELAY-RECENV-v1'
+
+/** What a browser signs to claim a record agreement public key (RLY-4-4). */
+export const RECORD_AGREEMENT_LABEL = 'SITKRELAY-RECAGREE-v1'
 
 /** Associated data of a sealed record, **v2** — the layout gained the execution generation and the salt. */
 export const RECORD_AAD_LABEL = 'SITKRELAY-REC-v2'

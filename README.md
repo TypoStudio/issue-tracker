@@ -910,4 +910,4 @@ If Simple Issue Tracker helps you, you can support its development.
 
 Issue Tracker uses the [Functional Source License, Version 1.1, ALv2 Future License](./LICENSE) (FSL-1.1-ALv2). You may use, copy, modify and redistribute it for any purpose other than a competing use: making it available to others in a commercial product or service that substitutes for it or offers the same or substantially similar functionality. Each version also becomes available under the Apache License 2.0 two years after it is released.
 
-The parts that come from [Ari Base](https://github.com/TypoStudio/ari-base) — mainly `app/` outside the tracker's own folders, `packages/`, `protocol/` outside `protocol/tracker/`, and `scripts/` — are covered by the [Ari Base License 1.0](./LICENSE-Ari-Base) instead.
+The parts that come from [Ari Base](https://github.com/TypoStudio/ari-base) — mainly `app/` outside the tracker's own folders, `packages/`, `protocol/` outside `protocol/tracker/`, and `scripts/` — are covered by the [Apache License 2.0](./LICENSE-Ari-Base) instead, with its [NOTICE](./NOTICE).

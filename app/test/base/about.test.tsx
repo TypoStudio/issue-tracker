@@ -4,12 +4,13 @@ import licenseOriginal from '../../../LICENSE?raw'
 import licenseKorean from '../../../LICENSE.ko.md?raw'
 import baseLicenseOriginal from '../../../LICENSE-Ari-Base?raw'
 import baseLicenseKorean from '../../../LICENSE-Ari-Base.ko.md?raw'
+import baseNotice from '../../../NOTICE?raw'
 import termsOriginal from '../../../TERMS.md?raw'
 import termsKorean from '../../../TERMS.ko.md?raw'
 import { App } from '../../src/base/App'
 import { createFakeApi } from '../../src/base/platform/fake'
 
-const licenseText = [licenseKorean, licenseOriginal, baseLicenseKorean, baseLicenseOriginal].join('\n---\n')
+const licenseText = [licenseKorean, licenseOriginal, baseLicenseKorean, baseLicenseOriginal, baseNotice].join('\n---\n')
 const termsText = `${termsKorean}\n---\n${termsOriginal}`
 const brand = __BRAND__
 const setBrand = (patch: Partial<typeof brand>) => {

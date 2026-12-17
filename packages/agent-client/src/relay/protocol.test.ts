@@ -192,7 +192,7 @@ describe('parseFixture rejects', () => {
   })
 })
 
-// README §3.6, §4.4 — the base's test feature's messages (`protocol/fixtures/feature/`), which the app's
+// README §3.8, §4.5 — the base's test feature's messages (`protocol/fixtures/feature/`), which the app's
 // own test decodes with the same feature's table.
 describe('feature messages', () => {
   const FEATURE = join(FIXTURES, 'feature')

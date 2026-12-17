@@ -97,11 +97,13 @@ describe('connectAppWindow', () => {
       agent_window_status: () => ({ state: 'needs_enrollment' }),
       agent_window_enroll: (args) => {
         order.push('propose')
-        expect(args).toEqual({
+        const registration = {
           pairingId: 'pair_1',
           browserKeyId: identity.browserKeyId,
           browserPublicKey: identity.publicSignJwk,
-        })
+        }
+        // The new app reads `request`; an app before 0.3.16 reads the fields beside it.
+        expect(args).toEqual({ request: registration, ...registration })
         return { deviceKeyId: 'dk_1' }
       },
       agent_window_attach: () => {

@@ -24,6 +24,13 @@ pub const SERVER_COMMANDS: &[&str] = &[
     "agent_window_revoke_browser",
 ];
 
+/// The part of [`SERVER_COMMANDS`] a server window's sign-in page calls before this computer is
+/// connected to that server (`AppFeature::server_login_commands`): signing in through the system
+/// browser, since the webview cannot (Google refuses it, passkeys do not show).
+/// (`build.rs` includes this file too and has no use for it.)
+#[allow(dead_code)]
+pub const SERVER_LOGIN_COMMANDS: &[&str] = &["start_google_oauth", "start_slack_oauth", "cancel_oauth"];
+
 /// What a third-party page in an external window may call (`AppFeature::external_commands`, the
 /// `servers` module's): the site widget's request for a server window the user is on
 /// (`tracker::widget`). Answered only to the window's committed document, from its own origin.
