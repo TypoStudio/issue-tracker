@@ -449,7 +449,7 @@ pub async fn standalone_pick_dev_source(app: AppHandle) -> Result<StandaloneView
     use tauri_plugin_dialog::DialogExt;
     let state = state_of(&app)?;
     refuse_dev_source_change(&state)?;
-    let title = super::tr("저장소 루트 폴더 선택", "Choose the repository root").to_string();
+    let title = super::tr("저장소 루트 폴더 선택", "Choose the repository root", "リポジトリのルートフォルダーを選択").to_string();
     let picker = app.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || {
         picker.dialog().file().set_title(title).blocking_pick_folder().and_then(|p| p.into_path().ok())
@@ -511,7 +511,7 @@ async fn switch_dev_source(app: &AppHandle, state: &SharedStandalone, dir: Optio
 pub fn standalone_set_resources(app: AppHandle, resources: Resources) -> Result<StandaloneView, IpcError> {
     let state = state_of(&app)?;
     resources::save(state.layout.root(), resources)
-        .map_err(|e| IpcError::new("IO", format!("{}: {e}", super::tr("성능 설정을 저장하지 못했습니다", "Could not save the performance setting"))))?;
+        .map_err(|e| IpcError::new("IO", format!("{}: {e}", super::tr("성능 설정을 저장하지 못했습니다", "Could not save the performance setting", "パフォーマンス設定を保存できませんでした"))))?;
     Ok(view_of(&state))
 }
 

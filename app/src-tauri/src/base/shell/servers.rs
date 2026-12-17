@@ -141,7 +141,7 @@ pub fn app_page_title(url: &Url) -> String {
     if !is_standalone_page(url) {
         return DEFAULT_TITLE.to_string();
     }
-    let title = if super::menu::menu_in_korean() { "단독버전" } else { "Standalone" };
+    let title = super::menu::ui_lang().pick("단독버전", "Standalone", "スタンドアロン版");
     title.to_string()
 }
 

@@ -68,15 +68,15 @@ export function Settings({ api }: { api: AppApi }) {
     }
   }, [])
   const sections: [Section, string, IconType][] = [
-    ['general', w('일반', 'General'), SettingsIcon],
-    ['accounts', w('AI 에이전트', 'AI agents'), Bot],
-    ['updates', w('업데이트', 'Updates'), Download],
-    ...(api.storageResetAvailable ? [['storage', w('저장소 복구', 'Storage recovery'), LifeBuoy] as [Section, string, IconType]] : []),
+    ['general', w('일반', 'General', '一般'), SettingsIcon],
+    ['accounts', w('AI 에이전트', 'AI agents', 'AIエージェント'), Bot],
+    ['updates', w('업데이트', 'Updates', 'アップデート'), Download],
+    ...(api.storageResetAvailable ? [['storage', w('저장소 복구', 'Storage recovery', 'ストレージの復旧'), LifeBuoy] as [Section, string, IconType]] : []),
   ]
   return (
     <main className="page settings-page">
-      <PageHead title={w('설정', 'Settings')} />
-      <nav className="settings-tabs" aria-label={w('설정 항목', 'Settings sections')}>
+      <PageHead title={w('설정', 'Settings', '設定')} />
+      <nav className="settings-tabs" aria-label={w('설정 항목', 'Settings sections', '設定項目')}>
         {sections.map(([id, label, icon]) => (
           <Button key={id} label={label} icon={<Icon icon={icon} />} variant={id === section ? 'primary' : 'ghost'} onClick={() => select(id)} />
         ))}
@@ -116,18 +116,19 @@ function GeneralForm({ api, initial }: { api: AppApi; initial: SettingsView }) {
       {value.protectedStoreUnavailable && (
         <Banner
           status="warning"
-          title={w('보호된 저장소를 사용할 수 없습니다', 'Protected storage is unavailable')}
+          title={w('보호된 저장소를 사용할 수 없습니다', 'Protected storage is unavailable', '保護されたストレージを利用できません')}
           description={w(
             api.storageResetAvailable ? '키체인을 확인하십시오. 키를 잃었다면 저장소 복구에서 초기화하십시오.' : '키체인을 확인하십시오.',
             api.storageResetAvailable ? 'Check the keychain. If the key is lost, reset storage in Storage recovery.' : 'Check the keychain.',
+            api.storageResetAvailable ? 'キーチェーンを確認してください。キーを失った場合は、ストレージの復旧で初期化してください。' : 'キーチェーンを確認してください。',
           )}
         />
       )}
       <Card>
         <div className="stack">
-          <SectionTitle icon={Rocket}>{w('시작', 'Startup')}</SectionTitle>
+          <SectionTitle icon={Rocket}>{w('시작', 'Startup', '起動')}</SectionTitle>
           <Switch
-            label={w('로그인 시 자동 시작', 'Start at login')}
+            label={w('로그인 시 자동 시작', 'Start at login', 'ログイン時に自動で起動')}
             value={value.autostart}
             isDisabled={action.busy}
             onChange={(v) => void action.run(async () => setValue({ ...value, autostart: await api.setAutostart(v) }))}
@@ -135,7 +136,7 @@ function GeneralForm({ api, initial }: { api: AppApi; initial: SettingsView }) {
           {/* Only a build with a tray (brand.json `tray`) has somewhere to start in. */}
           {__BRAND__.tray && (
             <Switch
-              label={w('창을 열지 않고 트레이에서 시작', 'Start in the tray')}
+              label={w('창을 열지 않고 트레이에서 시작', 'Start in the tray', 'ウィンドウを開かずにトレイで起動')}
               value={value.startInTray}
               isDisabled={action.busy}
               onChange={(v) =>
@@ -185,18 +186,18 @@ function About({ api, version }: { api: AppApi; version: string }) {
   const w = useWords()
   const [shown, setShown] = useState<'terms' | 'license' | null>(null)
   const action = useAction()
-  const title = shown === 'terms' ? w('이용약관', 'Terms of use') : w('라이선스', 'License')
+  const title = shown === 'terms' ? w('이용약관', 'Terms of use', '利用規約') : w('라이선스', 'License', 'ライセンス')
   return (
     <Card>
       <div className="stack">
-        <SectionTitle icon={Info}>{w('정보', 'About')}</SectionTitle>
+        <SectionTitle icon={Info}>{w('정보', 'About', '情報')}</SectionTitle>
         <Text>
-          {__BRAND__.productName} · {w('버전', 'Version')} {version}
+          {__BRAND__.productName} · {w('버전', 'Version', 'バージョン')} {version}
         </Text>
         <Text type="supporting">{__BRAND__.copyright}</Text>
         <div className="actions">
-          <Button label={w('이용약관', 'Terms of use')} variant="ghost" onClick={() => setShown('terms')} />
-          <Button label={w('라이선스', 'License')} variant="ghost" onClick={() => setShown('license')} />
+          <Button label={w('이용약관', 'Terms of use', '利用規約')} variant="ghost" onClick={() => setShown('terms')} />
+          <Button label={w('라이선스', 'License', 'ライセンス')} variant="ghost" onClick={() => setShown('license')} />
           {__BRAND__.repoUrl && (
             <Button label="GitHub" icon={<GitHubMark />} variant="ghost" onClick={() => void action.run(() => api.openLink(__BRAND__.repoUrl!))} />
           )}
@@ -251,7 +252,7 @@ function Accounts({ api, active }: { api: AppApi; active: boolean }) {
                   ...(costs.every((cost) => cost !== undefined)
                     ? { costMicros: costs.reduce<number>((sum, cost) => sum + (cost ?? 0), 0) }
                     : {}),
-                  range: w('최근 30일', 'Last 30 days'),
+                  range: w('최근 30일', 'Last 30 days', '過去30日間'),
                 },
               }
             : {}),
@@ -335,11 +336,11 @@ function Accounts({ api, active }: { api: AppApi; active: boolean }) {
       {ready && (
         <Banner
           status="success"
-          title={w('AI 에이전트를 쓸 준비가 됐습니다', 'An AI agent is ready')}
-          description={w('대화 창에서 이 에이전트와 대화할 수 있습니다.', 'You can talk to it in the conversation window.')}
+          title={w('AI 에이전트를 쓸 준비가 됐습니다', 'An AI agent is ready', 'AIエージェントを使う準備ができました')}
+          description={w('대화 창에서 이 에이전트와 대화할 수 있습니다.', 'You can talk to it in the conversation window.', '会話ウィンドウでこのエージェントと会話できます。')}
           endContent={
             <Button
-              label={w('대화 창 열기', 'Open conversations')}
+              label={w('대화 창 열기', 'Open conversations', '会話ウィンドウを開く')}
               icon={<Icon icon={MessagesSquare} />}
               size="sm"
               onClick={() => void action.run(() => api.openWindow('agent'))}
@@ -397,13 +398,13 @@ function Accounts({ api, active }: { api: AppApi; active: boolean }) {
       {login && (
         <Card>
           <div className="stack">
-            <SectionTitle icon={LogIn} level={3}>{w('계정 로그인', 'Account sign-in')}</SectionTitle>
+            <SectionTitle icon={LogIn} level={3}>{w('계정 로그인', 'Account sign-in', 'アカウントのログイン')}</SectionTitle>
             <pre className="exact-text" role="log">
               {login.text}
             </pre>
             {login.running && (
               <Button
-                label={w('로그인 취소', 'Cancel sign-in')}
+                label={w('로그인 취소', 'Cancel sign-in', 'ログインをキャンセル')}
                 isLoading={cancelLogin.busy}
                 onClick={() =>
                   void cancelLogin.run(async () => {
@@ -467,19 +468,19 @@ function CredentialDialog({ account, api, onClose, onSaved }: { account: Account
   const w = useWords()
   const action = useAction()
   const [credential, setCredential] = useState('')
-  const title = w('API 키 변경', 'Change API key')
+  const title = w('API 키 변경', 'Change API key', 'API キーを変更')
   return <Dialog isOpen onOpenChange={(open) => !open && !action.busy && onClose()} width={460} aria-label={title}>
     <DialogHeader title={title} subtitle={account.label} onOpenChange={(open) => !open && !action.busy && onClose()} />
     <div className="stack">
-      <TextInput label={w('새 API 키', 'New API key')} type="password" value={credential} onChange={setCredential} width="100%" />
+      <TextInput label={w('새 API 키', 'New API key', '新しい API キー')} type="password" value={credential} onChange={setCredential} width="100%" />
       <ErrorNotice error={action.error} />
       <div className="actions">
-        <Button label={w('저장', 'Save')} variant="primary" isDisabled={!credential} isLoading={action.busy} onClick={() => void action.run(async () => {
+        <Button label={w('저장', 'Save', '保存')} variant="primary" isDisabled={!credential} isLoading={action.busy} onClick={() => void action.run(async () => {
           await api.setAccountCredential(account.id, credential)
           onSaved()
           onClose()
         })} />
-        <Button label={w('취소', 'Cancel')} isDisabled={action.busy} onClick={onClose} />
+        <Button label={w('취소', 'Cancel', 'キャンセル')} isDisabled={action.busy} onClick={onClose} />
       </div>
     </div>
   </Dialog>
@@ -489,19 +490,19 @@ function RenameAccountDialog({ account, api, onClose, onSaved }: { account: Acco
   const w = useWords()
   const action = useAction()
   const [name, setName] = useState(account.label)
-  const title = w('이름 변경', 'Rename')
+  const title = w('이름 변경', 'Rename', '名前を変更')
   return <Dialog isOpen onOpenChange={(open) => !open && !action.busy && onClose()} width={460} aria-label={title}>
     <DialogHeader title={title} onOpenChange={(open) => !open && !action.busy && onClose()} />
     <div className="stack">
-      <TextInput label={w('표시 이름', 'Display name')} value={name} onChange={setName} width="100%" />
+      <TextInput label={w('표시 이름', 'Display name', '表示名')} value={name} onChange={setName} width="100%" />
       <ErrorNotice error={action.error} />
       <div className="actions">
-        <Button label={w('저장', 'Save')} variant="primary" isDisabled={!name.trim()} isLoading={action.busy} onClick={() => void action.run(async () => {
+        <Button label={w('저장', 'Save', '保存')} variant="primary" isDisabled={!name.trim()} isLoading={action.busy} onClick={() => void action.run(async () => {
           await api.setAccountName(account.id, name.trim())
           onSaved()
           onClose()
         })} />
-        <Button label={w('취소', 'Cancel')} isDisabled={action.busy} onClick={onClose} />
+        <Button label={w('취소', 'Cancel', 'キャンセル')} isDisabled={action.busy} onClick={onClose} />
       </div>
     </div>
   </Dialog>
@@ -532,7 +533,7 @@ function EnvDialog({
     setRows((rs) => rs?.map((r) => (r.key === key ? { ...r, ...patch } : r)) ?? rs)
   const valid = list.every((r) => r.name.length > 0 && !/[=\0]/.test(r.name) && !r.value.includes('\0'))
   const close = (open: boolean) => !open && !action.busy && onClose()
-  const title = w('환경변수', 'Environment variables')
+  const title = w('환경변수', 'Environment variables', '環境変数')
   return (
     <Dialog isOpen onOpenChange={close} width={560} aria-label={title}>
       <Layout
@@ -541,7 +542,7 @@ function EnvDialog({
           <LayoutFooter hasDivider>
             <div className="actions">
               <Button
-                label={w('저장', 'Save')}
+                label={w('저장', 'Save', '保存')}
                 variant="primary"
                 isDisabled={rows === null || !valid}
                 isLoading={action.busy}
@@ -556,7 +557,7 @@ function EnvDialog({
                   })
                 }
               />
-              <Button label={w('취소', 'Cancel')} isDisabled={action.busy} onClick={onClose} />
+              <Button label={w('취소', 'Cancel', 'キャンセル')} isDisabled={action.busy} onClick={onClose} />
             </div>
           </LayoutFooter>
         }
@@ -567,6 +568,7 @@ function EnvDialog({
                 {w(
                   '이 에이전트를 실행할 때 적용할 환경변수입니다.',
                   'These environment variables apply when this agent runs.',
+                  'このエージェントを実行するときに適用する環境変数です。',
                 )}
               </Text>
               {names.loading && rows === null ? <Loading /> : null}
@@ -574,24 +576,24 @@ function EnvDialog({
               {list.map((r, i) => (
                 <div className="env-row" key={r.key}>
                   <TextInput
-                    label={w(`이름 ${i + 1}`, `Name ${i + 1}`)}
+                    label={w(`이름 ${i + 1}`, `Name ${i + 1}`, `名前 ${i + 1}`)}
                     isLabelHidden
-                    placeholder={w('이름 (예: ANTHROPIC_API_KEY)', 'Name (e.g. ANTHROPIC_API_KEY)')}
+                    placeholder={w('이름 (예: ANTHROPIC_API_KEY)', 'Name (e.g. ANTHROPIC_API_KEY)', '名前（例: ANTHROPIC_API_KEY）')}
                     value={r.name}
                     onChange={(name) => set(r.key, { name })}
                     width="100%"
                   />
                   <TextInput
-                    label={w(`값 ${i + 1}`, `Value ${i + 1}`)}
+                    label={w(`값 ${i + 1}`, `Value ${i + 1}`, `値 ${i + 1}`)}
                     isLabelHidden
                     type="text"
-                    placeholder={w('값 (비워 둘 수 있음)', 'Value (may be empty)')}
+                    placeholder={w('값 (비워 둘 수 있음)', 'Value (may be empty)', '値（空欄可）')}
                     value={r.value}
                     onChange={(value) => set(r.key, { value })}
                     width="100%"
                   />
                   <Button
-                    label={w('지우기', 'Remove')}
+                    label={w('지우기', 'Remove', '削除')}
                     icon={<Icon icon={Trash2} />}
                     size="sm"
                     variant="ghost"
@@ -600,11 +602,11 @@ function EnvDialog({
                 </div>
               ))}
               {rows !== null && !list.length ? (
-                <Text type="supporting">{w('환경변수가 없습니다.', 'No environment variables.')}</Text>
+                <Text type="supporting">{w('환경변수가 없습니다.', 'No environment variables.', '環境変数はありません。')}</Text>
               ) : null}
               <div>
                 <Button
-                  label={w('변수 추가', 'Add a variable')}
+                  label={w('변수 추가', 'Add a variable', '変数を追加')}
                   icon={<Icon icon={Plus} />}
                   size="sm"
                   variant="secondary"
@@ -649,11 +651,11 @@ function PricesDialog({
     <Dialog
       isOpen
       width={480}
-      aria-label={w('모델 가격', 'Model prices')}
+      aria-label={w('모델 가격', 'Model prices', 'モデルの価格')}
       onOpenChange={(open) => !open && !action.busy && onClose()}
     >
       <DialogHeader
-        title={w('모델 가격', 'Model prices')}
+        title={w('모델 가격', 'Model prices', 'モデルの価格')}
         subtitle={account.label}
         onOpenChange={(open) => !open && !action.busy && onClose()}
       />
@@ -662,10 +664,11 @@ function PricesDialog({
           {w(
             '백만 토큰당 USD 가격입니다. 기존 모델의 가격은 유지됩니다.',
             'USD per million tokens. Other model prices are kept.',
+            '100万トークンあたりの USD 価格です。他のモデルの価格はそのまま残ります。',
           )}
         </Text>
         <TextInput
-          label={w('모델 이름', 'Model name')}
+          label={w('모델 이름', 'Model name', 'モデル名')}
           value={model}
           width="100%"
           onChange={(v) => {
@@ -674,20 +677,21 @@ function PricesDialog({
             setOutput(String(account.prices?.[v]?.outPerMTok ?? ''))
           }}
         />
-        <TextInput label={w('입력 가격', 'Input price')} value={input} onChange={setInput} width="100%" />
-        <TextInput label={w('출력 가격', 'Output price')} value={output} onChange={setOutput} width="100%" />
+        <TextInput label={w('입력 가격', 'Input price', '入力価格')} value={input} onChange={setInput} width="100%" />
+        <TextInput label={w('출력 가격', 'Output price', '出力価格')} value={output} onChange={setOutput} width="100%" />
         {!known && (
           <Text>
             {w(
               '앱이 저장된 가격을 알려 주지 않아 여기서는 저장할 수 없습니다. 저장하면 다른 모델의 가격이 지워집니다.',
               'Prices cannot be saved here: the app does not report the stored prices, and saving would delete the other models’ prices.',
+              'アプリが保存済みの価格を返さないため、ここでは保存できません。保存すると他のモデルの価格が削除されます。',
             )}
           </Text>
         )}
         <ErrorNotice error={action.error} />
         <div className="actions">
           <Button
-            label={w('가격 저장', 'Save prices')}
+            label={w('가격 저장', 'Save prices', '価格を保存')}
             variant="primary"
             isDisabled={!valid || action.busy}
             isLoading={action.busy}
@@ -703,7 +707,7 @@ function PricesDialog({
               })
             }
           />
-          <Button label={w('취소', 'Cancel')} isDisabled={action.busy} onClick={onClose} />
+          <Button label={w('취소', 'Cancel', 'キャンセル')} isDisabled={action.busy} onClick={onClose} />
         </div>
       </div>
     </Dialog>
@@ -777,7 +781,7 @@ function ModelsDialog({
   const close = (open: boolean) => !open && !action.busy && onClose()
   // A CLI agent's dialog holds its two defaults too, first: under a long list of models they were
   // out of sight.
-  const title = efforts.length || takesModes || account.kind === 'http' ? w('모델 · 사고모드 · 권한', 'Models, effort and permission') : w('모델 선택', 'Choose models')
+  const title = efforts.length || takesModes || account.kind === 'http' ? w('모델 · 사고모드 · 권한', 'Models, effort and permission', 'モデル・思考モード・権限') : w('모델 선택', 'Choose models', 'モデルを選択')
   return (
     <Dialog isOpen onOpenChange={close} width={480} aria-label={title}>
       <Layout
@@ -786,7 +790,7 @@ function ModelsDialog({
           <LayoutFooter hasDivider>
             <div className="actions">
               <Button
-                label={w('저장', 'Save')}
+                label={w('저장', 'Save', '保存')}
                 variant="primary"
                 isLoading={action.busy}
                 onClick={() =>
@@ -803,7 +807,7 @@ function ModelsDialog({
                   })
                 }
               />
-              <Button label={w('취소', 'Cancel')} isDisabled={action.busy} onClick={onClose} />
+              <Button label={w('취소', 'Cancel', 'キャンセル')} isDisabled={action.busy} onClick={onClose} />
             </div>
           </LayoutFooter>
         }
@@ -811,21 +815,22 @@ function ModelsDialog({
           <LayoutContent>
             <div className="stack">
               {account.kind === 'http' && (
-                <Selector label={w('기본 모델', 'Default model')} value={selectedDefaultModel} options={[
-                  { value: '', label: w('에이전트 기본값', 'Agent default') },
+                <Selector label={w('기본 모델', 'Default model', 'デフォルトのモデル')} value={selectedDefaultModel} options={[
+                  { value: '', label: w('에이전트 기본값', 'Agent default', 'エージェントのデフォルト') },
                   ...offered.filter((model) => chosen.includes(model)).map((model) => ({ value: model, label: model })),
                 ]} onChange={setDefaultModel} width="100%" />
               )}
               {efforts.length > 0 && (
                 <Selector
-                  label={w('기본 사고모드', 'Default thinking effort')}
+                  label={w('기본 사고모드', 'Default thinking effort', 'デフォルトの思考モード')}
                   description={w(
                     '이 에이전트로 시작하는 새 대화의 사고모드입니다. 작업 폴더에 정한 값이 있으면 그 값이 먼저입니다.',
                     'The effort a new conversation on this agent starts with. A work folder’s own setting comes first.',
+                    'このエージェントで始める新しい会話の思考モードです。作業フォルダーに設定がある場合は、そちらが優先されます。',
                   )}
                   value={effort}
                   options={[
-                    { value: '', label: w('CLI 기본값', 'The CLI’s default') },
+                    { value: '', label: w('CLI 기본값', 'The CLI’s default', 'CLI のデフォルト') },
                     ...efforts.map((e) => ({ value: e, label: t(`effort.${e}` as MessageKey) })),
                   ]}
                   onChange={setEffort}
@@ -834,13 +839,14 @@ function ModelsDialog({
               )}
               {(takesModes || account.kind === 'http') && (
                 <Selector
-                  label={w('기본 권한', 'Default permission')}
+                  label={w('기본 권한', 'Default permission', 'デフォルトの権限')}
                   description={w(
                     '대화를 시작할 때 권한을 고르지 않으면 이 권한으로 시작합니다.',
                     'A conversation started without a permission picked starts in this one.',
+                    '会話の開始時に権限を選ばなかった場合は、この権限で開始します。',
                   )}
                   value={mode}
-                  options={(account.kind === 'http' ? ['', 'bypassPermissions'] : PERMISSION_MODES).map((m) => ({ value: m, label: m ? t(`mode.${m}` as MessageKey) : account.kind === 'http' ? w('쓰기 전 확인', 'Confirm writes') : w('CLI 기본값', 'The CLI’s default') }))}
+                  options={(account.kind === 'http' ? ['', 'bypassPermissions'] : PERMISSION_MODES).map((m) => ({ value: m, label: m ? t(`mode.${m}` as MessageKey) : account.kind === 'http' ? w('쓰기 전 확인', 'Confirm writes', '書き込み前に確認') : w('CLI 기본값', 'The CLI’s default', 'CLI のデフォルト') }))}
                   onChange={setMode}
                   width="100%"
                 />
@@ -849,22 +855,23 @@ function ModelsDialog({
                 {w(
                   '대화에서 고를 수 있게 할 모델을 선택하십시오. 아무것도 고르지 않으면 에이전트의 기본 모델을 씁니다.',
                   'Choose the models conversations can pick from. With none chosen, the agent’s own default model is used.',
+                  '会話で選べるようにするモデルを選択してください。何も選ばない場合は、エージェントのデフォルトのモデルを使います。',
                 )}
               </Text>
               {offered.length > 1 && (
                 <div className="model-add">
                   <Text type="supporting">
-                    {w(`모델 ${offered.length}개 중 ${chosen.length}개 선택`, `${chosen.length} of ${offered.length} chosen`)}
+                    {w(`모델 ${offered.length}개 중 ${chosen.length}개 선택`, `${chosen.length} of ${offered.length} chosen`, `${offered.length}件中${chosen.length}件を選択`)}
                   </Text>
                   <Button
-                    label={w('전체 선택', 'Select all')}
+                    label={w('전체 선택', 'Select all', 'すべて選択')}
                     size="sm"
                     variant="ghost"
                     isDisabled={chosen.length === offered.length || action.busy}
                     onClick={() => setChosen(offered)}
                   />
                   <Button
-                    label={w('전체 해제', 'Clear all')}
+                    label={w('전체 해제', 'Clear all', 'すべて解除')}
                     size="sm"
                     variant="ghost"
                     isDisabled={!chosen.length || action.busy}
@@ -873,7 +880,7 @@ function ModelsDialog({
                 </div>
               )}
               {offered.length ? (
-                <CheckboxList label={w('모델', 'Models')} isLabelHidden value={chosen} onChange={setChosen} density="compact">
+                <CheckboxList label={w('모델', 'Models', 'モデル')} isLabelHidden value={chosen} onChange={setChosen} density="compact">
                   {offered.map((m) => (
                     <CheckboxListItem key={m} value={m} label={m} />
                   ))}
@@ -886,13 +893,14 @@ function ModelsDialog({
                   {w(
                     '이 에이전트에게서 모델 목록을 받지 못했습니다. 아래에 모델 이름을 직접 적을 수 있습니다.',
                     'This agent gave no list of models. A model name can be typed below.',
+                    'このエージェントからモデルの一覧を取得できませんでした。下にモデル名を直接入力できます。',
                   )}
                 </Text>
               )}
               <div className="model-add">
-                <Text type="supporting">{offered.length > 1 ? '' : w(`선택 ${chosen.length}개`, `${chosen.length} chosen`)}</Text>
+                <Text type="supporting">{offered.length > 1 ? '' : w(`선택 ${chosen.length}개`, `${chosen.length} chosen`, `${chosen.length}件を選択`)}</Text>
                 <Button
-                  label={asking ? w('불러오는 중…', 'Loading…') : w('모델 다시 불러오기', 'Load models again')}
+                  label={asking ? w('불러오는 중…', 'Loading…', '読み込み中…') : w('모델 다시 불러오기', 'Load models again', 'モデルを再読み込み')}
                   icon={<Icon icon={RefreshCw} />}
                   size="sm"
                   variant="ghost"
@@ -902,13 +910,13 @@ function ModelsDialog({
               </div>
               <div className="model-add">
                 <TextInput
-                  label={w('모델 이름 직접 추가', 'Add a model by name')}
+                  label={w('모델 이름 직접 추가', 'Add a model by name', 'モデル名を直接追加')}
                   value={typed}
                   onChange={setTyped}
                   onKeyDown={(e) => e.key === 'Enter' && add()}
                   width="100%"
                 />
-                <Button label={w('추가', 'Add')} icon={<Icon icon={Plus} />} isDisabled={!typed.trim()} onClick={add} />
+                <Button label={w('추가', 'Add', '追加')} icon={<Icon icon={Plus} />} isDisabled={!typed.trim()} onClick={add} />
               </div>
               <ErrorNotice error={action.error} />
             </div>
@@ -959,7 +967,7 @@ function AddAccountDialog({
     { value: 'anthropic', label: 'Anthropic API', endpoint: 'https://api.anthropic.com' },
     {
       value: 'openai-compat',
-      label: w('OpenAI 호환 서버 (주소와 API 키)', 'OpenAI-compatible server (address and API key)'),
+      label: w('OpenAI 호환 서버 (주소와 API 키)', 'OpenAI-compatible server (address and API key)', 'OpenAI 互換サーバー（アドレスと API キー）'),
       endpoint: '',
     },
     ...(['claude', 'codex', 'gemini'] as const)
@@ -982,11 +990,11 @@ function AddAccountDialog({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(search, [])
   const close = (open: boolean) => !open && !action.busy && onClose()
-  const title = w('AI 에이전트 추가', 'Add AI agent')
+  const title = w('AI 에이전트 추가', 'Add AI agent', 'AIエージェントを追加')
   const buttons = (
     <div className="actions">
       <Button
-        label={w('저장', 'Save')}
+        label={w('저장', 'Save', '保存')}
         variant="primary"
         isLoading={action.busy}
         isDisabled={action.busy || !name.trim() || (!cli && !endpoint.trim())}
@@ -1004,7 +1012,7 @@ function AddAccountDialog({
           })
         }
       />
-      <Button label={w('취소', 'Cancel')} isDisabled={action.busy} onClick={onClose} />
+      <Button label={w('취소', 'Cancel', 'キャンセル')} isDisabled={action.busy} onClick={onClose} />
     </div>
   )
   return (
@@ -1018,6 +1026,7 @@ function AddAccountDialog({
             subtitle={w(
               '같은 제공자의 계정을 여러 개 추가할 수 있습니다.',
               'You can add more than one account from the same provider.',
+              '同じプロバイダーのアカウントを複数追加できます。',
             )}
             onOpenChange={close}
           />
@@ -1027,25 +1036,25 @@ function AddAccountDialog({
           <LayoutContent>
             <div className="stack">
               <SegmentedControl
-                label={w('추가 방법', 'How to add')}
+                label={w('추가 방법', 'How to add', '追加方法')}
                 value={how}
                 onChange={(v) => setHow(v as 'auto' | 'manual')}
                 size="sm"
               >
-                <SegmentedControlItem value="auto" label={w('자동 추가', 'Automatic')} icon={<Icon icon={Radar} />} />
-                <SegmentedControlItem value="manual" label={w('수동 추가', 'Manual')} icon={<Icon icon={Pencil} />} />
+                <SegmentedControlItem value="auto" label={w('자동 추가', 'Automatic', '自動で追加')} icon={<Icon icon={Radar} />} />
+                <SegmentedControlItem value="manual" label={w('수동 추가', 'Manual', '手動で追加')} icon={<Icon icon={Pencil} />} />
               </SegmentedControl>
               {how === 'auto' ? (
                 <>
                   {foundCli ? <div className="stack">
-                    <TextInput label={w('표시 이름', 'Display name')} value={name} onChange={setName} width="100%" />
+                    <TextInput label={w('표시 이름', 'Display name', '表示名')} value={name} onChange={setName} width="100%" />
                     <div className="actions">
-                      <Button label={w('추가', 'Add')} variant="primary" isDisabled={!name.trim() || action.busy} isLoading={action.busy} onClick={() => void action.run(async () => {
+                      <Button label={w('추가', 'Add', '追加')} variant="primary" isDisabled={!name.trim() || action.busy} isLoading={action.busy} onClick={() => void action.run(async () => {
                         await api.adoptRunner(foundCli.key, name.trim())
                         void onAdded()
                         onClose()
                       })} />
-                      <Button label={w('뒤로', 'Back')} isDisabled={action.busy} onClick={() => setFoundCli(null)} />
+                      <Button label={w('뒤로', 'Back', '戻る')} isDisabled={action.busy} onClick={() => setFoundCli(null)} />
                     </div>
                   </div> : <>
                   <DetectedRunners
@@ -1088,7 +1097,7 @@ function AddAccountDialog({
               ) : (
                 <>
                   <Selector
-                    label={w('제공자', 'Provider')}
+                    label={w('제공자', 'Provider', 'プロバイダー')}
                     value={provider}
                     options={options}
                     onChange={(p) => {
@@ -1099,19 +1108,20 @@ function AddAccountDialog({
                     }}
                     width="100%"
                   />
-                  <TextInput label={w('표시 이름', 'Display name')} value={name} onChange={setName} width="100%" />
+                  <TextInput label={w('표시 이름', 'Display name', '表示名')} value={name} onChange={setName} width="100%" />
                   {found?.provider === 'openai-compat' && (
                     <Text>
                       {w(
                         '이 앱은 이 서버와 OpenAI 호환 엔드포인트(/v1)와 Anthropic 엔드포인트(제공자 Anthropic API, 주소는 /v1 을 뺀 루트)로만 대화합니다.',
                         'The app talks to this server only through its OpenAI-compatible endpoint (/v1) and its Anthropic endpoint (provider Anthropic API, the root address without /v1).',
+                        'このアプリは、このサーバーと OpenAI 互換エンドポイント (/v1) および Anthropic エンドポイント（プロバイダーは Anthropic API、アドレスは /v1 を除いたルート）でのみ通信します。',
                       )}
                     </Text>
                   )}
                   {!cli && (
                     <>
                       <TextInput
-                        label={w('주소', 'Endpoint')}
+                        label={w('주소', 'Endpoint', 'アドレス')}
                         startIcon={Globe}
                         value={endpoint}
                         onChange={setEndpoint}
@@ -1122,13 +1132,14 @@ function AddAccountDialog({
                             ? w(
                                 '서버의 OpenAI 호환 주소입니다. 보통 /v1 로 끝납니다.',
                                 'The server’s OpenAI-compatible address, usually ending in /v1.',
+                                'サーバーの OpenAI 互換アドレスです。通常は /v1 で終わります。',
                               )
                             : undefined
                         }
                         width="100%"
                       />
                       <TextInput
-                        label={w('API 키', 'API key')}
+                        label={w('API 키', 'API key', 'API キー')}
                         startIcon={KeyRound}
                         type="password"
                         value={credential}
@@ -1137,6 +1148,7 @@ function AddAccountDialog({
                         description={w(
                           '인증이 없는 로컬 서버는 비워 두십시오.',
                           'Leave empty for a local server without authentication.',
+                          '認証のないローカルサーバーの場合は空欄のままにしてください。',
                         )}
                         width="100%"
                       />
@@ -1147,6 +1159,7 @@ function AddAccountDialog({
                       {w(
                         '추가한 뒤 목록의 메뉴에서 공식 CLI에 로그인하십시오.',
                         'After adding, sign in through the official CLI from its menu in the list.',
+                        '追加したあと、一覧のメニューから公式 CLI にログインしてください。',
                       )}
                     </Text>
                   )}
@@ -1172,16 +1185,16 @@ function Updates({ api }: { api: AppApi }) {
   const busy = action.busy || !!v?.checking || installing || downloading
   const canApply = v?.app.state === 'available' || v?.ui.state === 'ready'
   const status = !v ? ''
-    : installing ? w('설치 중입니다', 'Installing')
-    : downloading ? w('내려받는 중입니다', 'Downloading')
-    : v.checking ? w('업데이트를 확인하고 있습니다', 'Checking for updates')
-    : v.app.state === 'available' ? w('업데이트가 있습니다', 'Update available')
-    : v.ui.state === 'ready' ? w('다시 시작하면 적용됩니다', 'Ready after restart')
-    : v.app.state === 'failed' || v.ui.state === 'failed' ? w('업데이트에 실패했습니다', 'Update failed')
-    : v.ui.state === 'skipped' ? w('업데이트를 적용하지 못했습니다. 다시 확인하십시오.', 'The update could not be applied. Check again.')
-    : v.app.state === 'notChecked' || v.ui.state === 'notChecked' ? w('아직 확인하지 않았습니다', 'Not checked yet')
-    : v.app.state === 'notPublished' || v.ui.state === 'notPublished' ? w('업데이트 정보를 확인할 수 없습니다', 'Update information is unavailable')
-    : w('최신 버전입니다', 'Up to date')
+    : installing ? w('설치 중입니다', 'Installing', 'インストールしています')
+    : downloading ? w('내려받는 중입니다', 'Downloading', 'ダウンロードしています')
+    : v.checking ? w('업데이트를 확인하고 있습니다', 'Checking for updates', 'アップデートを確認しています')
+    : v.app.state === 'available' ? w('업데이트가 있습니다', 'Update available', 'アップデートがあります')
+    : v.ui.state === 'ready' ? w('다시 시작하면 적용됩니다', 'Ready after restart', '再起動すると適用されます')
+    : v.app.state === 'failed' || v.ui.state === 'failed' ? w('업데이트에 실패했습니다', 'Update failed', 'アップデートに失敗しました')
+    : v.ui.state === 'skipped' ? w('업데이트를 적용하지 못했습니다. 다시 확인하십시오.', 'The update could not be applied. Check again.', 'アップデートを適用できませんでした。もう一度確認してください。')
+    : v.app.state === 'notChecked' || v.ui.state === 'notChecked' ? w('아직 확인하지 않았습니다', 'Not checked yet', 'まだ確認していません')
+    : v.app.state === 'notPublished' || v.ui.state === 'notPublished' ? w('업데이트 정보를 확인할 수 없습니다', 'Update information is unavailable', 'アップデート情報を確認できません')
+    : w('최신 버전입니다', 'Up to date', '最新バージョンです')
   return (
     <div className="stack">
       <ErrorNotice error={action.error || resource.error} />
@@ -1190,14 +1203,14 @@ function Updates({ api }: { api: AppApi }) {
       ) : v ? (
         <Card>
           <div className="stack">
-            <SectionTitle icon={Download}>{w('앱 업데이트', 'App update')}</SectionTitle>
-            <Text>{w('현재 버전', 'Current version')} {withBuild(v.appVersion, v.buildId)}</Text>
+            <SectionTitle icon={Download}>{w('앱 업데이트', 'App update', 'アプリのアップデート')}</SectionTitle>
+            <Text>{w('현재 버전', 'Current version', '現在のバージョン')} {withBuild(v.appVersion, v.buildId)}</Text>
             <Text role="status">{status}</Text>
             {v.checkedAt && <Text type="supporting">{new Date(v.checkedAt).toLocaleString(lang)}</Text>}
             <ErrorNotice error={v.app.state === 'failed' ? v.app.error : v.ui.state === 'failed' ? v.ui.error : null} />
             <div className="actions">
               <Button
-                label={w('업데이트 확인', 'Check for updates')}
+                label={w('업데이트 확인', 'Check for updates', 'アップデートを確認')}
                 icon={<Icon icon={RefreshCw} />}
                 isLoading={action.busy || v.checking}
                 isDisabled={busy}
@@ -1209,7 +1222,7 @@ function Updates({ api }: { api: AppApi }) {
                 }
               />
               {canApply && (
-                <Button label={w('업데이트 적용', 'Apply update')} icon={<Icon icon={Download} />} isDisabled={busy} onClick={() => setAsk(true)} />
+                <Button label={w('업데이트 적용', 'Apply update', 'アップデートを適用')} icon={<Icon icon={Download} />} isDisabled={busy} onClick={() => setAsk(true)} />
               )}
             </div>
             {'changes' in v.app && v.app.changes && <pre className="exact-text">{v.app.changes}</pre>}
@@ -1219,13 +1232,14 @@ function Updates({ api }: { api: AppApi }) {
       <AlertDialog
         isOpen={ask}
         onOpenChange={setAsk}
-        title={w('업데이트를 적용하시겠습니까?', 'Apply the update?')}
+        title={w('업데이트를 적용하시겠습니까?', 'Apply the update?', 'アップデートを適用しますか？')}
         description={w(
           '업데이트를 적용하려면 앱을 다시 시작합니다. 진행 중인 작업을 먼저 마치십시오.',
           'The app will restart to apply the update. Finish your work first.',
+          'アップデートを適用するにはアプリを再起動します。進行中の作業を先に終えてください。',
         )}
-        actionLabel={w('적용', 'Apply')}
-        cancelLabel={w('취소', 'Cancel')}
+        actionLabel={w('적용', 'Apply', '適用')}
+        cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
           setAsk(false)
           void action.run(async () => {
@@ -1246,31 +1260,32 @@ function Storage({ api }: { api: AppApi }) {
   const [open, setOpen] = useState(false)
   const [phrase, setPhrase] = useState('')
   const [done, setDone] = useState(false)
-  const expected = w('초기화', 'RESET')
+  const expected = w('초기화', 'RESET', 'RESET')
   if (!api.storageResetAvailable) return (
-    <Banner status="warning" title={w('저장소 복구를 사용할 수 없습니다', 'Storage recovery is unavailable')}
-      description={w('이 빌드에서는 저장소를 초기화할 수 없습니다.', 'Storage reset is not available in this build.')} />
+    <Banner status="warning" title={w('저장소 복구를 사용할 수 없습니다', 'Storage recovery is unavailable', 'ストレージの復旧は利用できません')}
+      description={w('이 빌드에서는 저장소를 초기화할 수 없습니다.', 'Storage reset is not available in this build.', 'このビルドではストレージを初期化できません。')} />
   )
   return (
     <div className="stack">
       <Card>
         <div className="stack">
-          <SectionTitle icon={KeyRound}>{w('저장소 키를 잃은 경우', 'Lost storage key')}</SectionTitle>
+          <SectionTitle icon={KeyRound}>{w('저장소 키를 잃은 경우', 'Lost storage key', 'ストレージキーを失った場合')}</SectionTitle>
           <Text>
             {w(
               '키체인에 저장소 키가 없으면 기존 대화 저장소를 열 수 없습니다. 초기화하면 암호화된 대화, 권한 기록과 저장된 비밀 값을 잃습니다. 작업 폴더의 파일은 삭제하지 않습니다.',
               'If the keychain storage key is missing, existing conversation storage cannot open. Resetting loses encrypted conversations, permission history, and stored secrets. It does not delete files in work folders.',
+              'キーチェーンにストレージキーがないと、既存の会話ストレージを開けません。初期化すると、暗号化された会話、権限の履歴、保存されたシークレットが失われます。作業フォルダーのファイルは削除されません。',
             )}
           </Text>
           <TextInput
-            label={w('계속하려면 “초기화”를 입력하십시오', 'Type RESET to continue')}
+            label={w('계속하려면 “초기화”를 입력하십시오', 'Type RESET to continue', '続けるには「RESET」と入力してください')}
             value={phrase}
             onChange={setPhrase}
             width="100%"
           />
           <div className="actions">
             <Button
-              label={w('에이전트 저장소 초기화', 'Reset agent storage')}
+              label={w('에이전트 저장소 초기화', 'Reset agent storage', 'エージェントのストレージを初期化')}
               icon={<Icon icon={RotateCcw} />}
               isDisabled={phrase !== expected || action.busy || done}
               onClick={() => setOpen(true)}
@@ -1279,7 +1294,7 @@ function Storage({ api }: { api: AppApi }) {
           <ErrorNotice error={action.error} />
           {done && (
             <Text role="status">
-              {w('저장소를 초기화했습니다. 앱을 다시 시작하십시오.', 'Storage was reset. Restart the app.')}
+              {w('저장소를 초기화했습니다. 앱을 다시 시작하십시오.', 'Storage was reset. Restart the app.', 'ストレージを初期化しました。アプリを再起動してください。')}
             </Text>
           )}
         </div>
@@ -1287,13 +1302,14 @@ function Storage({ api }: { api: AppApi }) {
       <AlertDialog
         isOpen={open}
         onOpenChange={setOpen}
-        title={w('에이전트 저장소를 지우시겠습니까?', 'Delete agent storage?')}
+        title={w('에이전트 저장소를 지우시겠습니까?', 'Delete agent storage?', 'エージェントのストレージを削除しますか？')}
         description={w(
           '이 작업은 되돌릴 수 없습니다. 앱이 마지막으로 네이티브 확인을 요청합니다.',
           'This cannot be undone. The app will ask for final native confirmation.',
+          'この操作は元に戻せません。最後にアプリが OS の確認ダイアログを表示します。',
         )}
-        actionLabel={w('초기화 요청', 'Request reset')}
-        cancelLabel={w('취소', 'Cancel')}
+        actionLabel={w('초기화 요청', 'Request reset', '初期化をリクエスト')}
+        cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
           setOpen(false)
           void action.run(async () => {

@@ -33,14 +33,14 @@ export function Logs({ api }: { api: AppApi }) {
   return (
     <main className="page logs-page">
       <PageHead
-        title={w('활동 로그', 'Activity log')}
-        description={w('최근 1,000줄 · 앱을 닫으면 지워집니다.', 'Last 1,000 lines · cleared when the app closes.')}
+        title={w('활동 로그', 'Activity log', 'アクティビティログ')}
+        description={w('최근 1,000줄 · 앱을 닫으면 지워집니다.', 'Last 1,000 lines · cleared when the app closes.', '直近1,000行 · アプリを閉じると消去されます。')}
       />
       <div className="log-toolbar">
         <TextInput
-          label={w('로그 검색', 'Search logs')}
+          label={w('로그 검색', 'Search logs', 'ログを検索')}
           isLabelHidden
-          placeholder={w('로그 검색', 'Search logs')}
+          placeholder={w('로그 검색', 'Search logs', 'ログを検索')}
           startIcon={Search}
           type="search"
           value={filter}
@@ -49,10 +49,10 @@ export function Logs({ api }: { api: AppApi }) {
           width="100%"
         />
         <div className="actions">
-          <Switch label={w('새 줄 따라가기', 'Follow new lines')} value={follow} onChange={setFollow} />
-          <Button label={w('새로 고침', 'Refresh')} icon={<Icon icon={RefreshCw} />} onClick={() => void resource.refresh()} />
+          <Switch label={w('새 줄 따라가기', 'Follow new lines', '新しい行を追跡')} value={follow} onChange={setFollow} />
+          <Button label={w('새로 고침', 'Refresh', '更新')} icon={<Icon icon={RefreshCw} />} onClick={() => void resource.refresh()} />
           <Button
-            label={copied ? w('복사했습니다', 'Copied') : w('보이는 줄 복사', 'Copy visible lines')}
+            label={copied ? w('복사했습니다', 'Copied', 'コピーしました') : w('보이는 줄 복사', 'Copy visible lines', '表示中の行をコピー')}
             icon={<Icon icon={copied ? Check : Copy} />}
             onClick={() =>
               void action.run(async () => {
@@ -62,7 +62,7 @@ export function Logs({ api }: { api: AppApi }) {
             }
           />
           <Button
-            label={w('지우기', 'Clear')}
+            label={w('지우기', 'Clear', '消去')}
             icon={<Icon icon={Eraser} />}
             isDisabled={action.busy}
             onClick={() =>
@@ -80,10 +80,10 @@ export function Logs({ api }: { api: AppApi }) {
       ) : !shown.length ? (
         <EmptyState
           icon={<Icon icon={filter ? SearchX : ScrollText} color="secondary" />}
-          title={filter ? w('일치하는 로그가 없습니다', 'No matching logs') : w('아직 로그가 없습니다', 'No logs yet')}
+          title={filter ? w('일치하는 로그가 없습니다', 'No matching logs', '一致するログはありません') : w('아직 로그가 없습니다', 'No logs yet', 'まだログはありません')}
         />
       ) : (
-        <div ref={box} className="log-lines" tabIndex={0} aria-label={w('로그 내용', 'Log entries')}>
+        <div ref={box} className="log-lines" tabIndex={0} aria-label={w('로그 내용', 'Log entries', 'ログの内容')}>
           {shown.map((line, i) => {
             const level = levelOf(line.text)
             return (
@@ -95,7 +95,7 @@ export function Logs({ api }: { api: AppApi }) {
                       icon={level}
                       size="sm"
                       color={level}
-                      label={level === 'error' ? w('오류', 'Error') : w('경고', 'Warning')}
+                      label={level === 'error' ? w('오류', 'Error', 'エラー') : w('경고', 'Warning', '警告')}
                       className="log-level"
                     />
                   )}

@@ -85,17 +85,13 @@ impl Standalone {
     }
 }
 
-fn tr<'a>(ko: &'a str, en: &'a str) -> &'a str {
-    if menu::menu_in_korean() {
-        ko
-    } else {
-        en
-    }
+fn tr<'a>(ko: &'a str, en: &'a str, ja: &'a str) -> &'a str {
+    menu::ui_lang().pick(ko, en, ja)
 }
 
 /// What the server list calls it.
 pub fn entry_label() -> &'static str {
-    tr("내 컴퓨터", "My Computer")
+    tr("내 컴퓨터", "My Computer", "このコンピューター")
 }
 
 fn standalone(app: &AppHandle) -> Option<SharedStandalone> {
@@ -242,7 +238,7 @@ pub fn setup(app: &AppHandle) {
                 &handle,
                 format!(
                     "{}\n\n{}",
-                    tr("단독버전 서버를 시작하지 못했습니다.", "The Standalone server could not start."),
+                    tr("단독버전 서버를 시작하지 못했습니다.", "The Standalone server could not start.", "スタンドアロン版サーバーを起動できませんでした。"),
                     failure_text(&error.code, &error.message)
                 ),
             );
@@ -324,17 +320,20 @@ pub fn failure_text(code: &str, message: &str) -> String {
         "LOCKED" => tr(
             "다른 프로그램이 단독버전 데이터 폴더를 쓰고 있습니다. 그 프로그램을 끝낸 뒤 다시 시도하세요.",
             "Another program is using the Standalone data folder. Quit it and try again.",
+            "別のプログラムがスタンドアロン版のデータフォルダーを使用しています。そのプログラムを終了してから、もう一度お試しください。",
         )
         .to_string(),
         "PORT_IN_USE" => tr(
             "단독버전 서버의 포트를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끝낸 뒤 다시 시도하세요.",
             "Another program is using the Standalone server's port. Quit it and try again.",
+            "スタンドアロン版サーバーのポートを別のプログラムが使用しています。そのプログラムを終了してから、もう一度お試しください。",
         )
         .to_string(),
         // The data folder has been through a migration this package does not have.
         "DATA_TOO_NEW" => tr(
             "더 새 버전의 단독버전이 쓴 데이터입니다. 단독버전을 업데이트한 뒤 시작하세요.",
             "This data was written by a newer Standalone version. Update Standalone, then start it.",
+            "より新しいバージョンのスタンドアロン版で書き込まれたデータです。スタンドアロン版をアップデートしてから起動してください。",
         )
         .to_string(),
         _ => message.to_string(),
@@ -346,7 +345,7 @@ fn alert(app: &AppHandle, body: String) {
     std::thread::spawn(move || {
         app.dialog()
             .message(body)
-            .title(tr("단독버전", "Standalone"))
+            .title(tr("단독버전", "Standalone", "スタンドアロン版"))
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::Ok)
             .blocking_show();
@@ -363,12 +362,13 @@ fn offer_restart(app: &AppHandle) {
             .message(tr(
                 "단독버전 서버가 예기치 않게 종료되었습니다. 다시 시작할까요?",
                 "The Standalone server stopped unexpectedly. Restart it?",
+                "スタンドアロン版サーバーが予期せず終了しました。再起動しますか？",
             ))
-            .title(tr("단독버전", "Standalone"))
+            .title(tr("단독버전", "Standalone", "スタンドアロン版"))
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom(
-                tr("다시 시작", "Restart").to_string(),
-                tr("닫기", "Close").to_string(),
+                tr("다시 시작", "Restart", "再起動").to_string(),
+                tr("닫기", "Close", "閉じる").to_string(),
             ))
             .blocking_show();
         if restart {
@@ -421,10 +421,10 @@ impl Standalone {
     /// Why a server may not start right now: its package or its data is being changed underneath it.
     pub(super) fn start_refused(&self) -> Option<StartError> {
         if self.installing.load(Ordering::SeqCst) {
-            return Some(server_error("BUSY", tr("단독버전을 설치하는 중입니다. 끝난 뒤 다시 시도하세요.", "Standalone is being installed. Try again when it finishes.")));
+            return Some(server_error("BUSY", tr("단독버전을 설치하는 중입니다. 끝난 뒤 다시 시도하세요.", "Standalone is being installed. Try again when it finishes.", "スタンドアロン版をインストールしています。完了してから、もう一度お試しください。")));
         }
         if self.deleting.load(Ordering::SeqCst) {
-            return Some(server_error("BUSY", tr("단독버전을 삭제하는 중입니다. 끝난 뒤 다시 시도하세요.", "Standalone is being deleted. Try again when it finishes.")));
+            return Some(server_error("BUSY", tr("단독버전을 삭제하는 중입니다. 끝난 뒤 다시 시도하세요.", "Standalone is being deleted. Try again when it finishes.", "スタンドアロン版を削除しています。完了してから、もう一度お試しください。")));
         }
         None
     }
@@ -481,6 +481,7 @@ async fn after_ready(app: &AppHandle, ready: &Ready) {
             tr(
                 "다른 프로그램이 쓰고 있어서 단독버전 서버의 포트가 바뀌었습니다. 이전 주소로 저장해 둔 링크는 열리지 않을 수 있습니다.",
                 "Another program was using the Standalone server's port, so it moved. Links saved with the old address may not open.",
+                "別のプログラムが使用していたため、スタンドアロン版サーバーのポートが変わりました。以前のアドレスで保存したリンクは開けない場合があります。",
             ),
             ready.origin
         ),

@@ -70,7 +70,7 @@ pub const FEATURE: AppFeature = AppFeature {
     label: "tracker",
     folder: None,
     subject_chat: None,
-    name: Text { ko: "시작", en: "Start" },
+    name: Text { ko: "시작", en: "Start", ja: "スタート" },
     size: (440.0, 320.0),
     min_size: (360.0, 260.0),
     max_windows: 1,
@@ -80,7 +80,7 @@ pub const FEATURE: AppFeature = AppFeature {
     // Unused: the window has no menu item (`in_menus`).
     shortcut: "CmdOrCtrl+Shift+H",
     symbol: "house",
-    new_window: Text { ko: "시작 창 열기", en: "Open Start Window" },
+    new_window: Text { ko: "시작 창 열기", en: "Open Start Window", ja: "スタートウインドウを開く" },
     in_menus: false,
     commands: command_names::COMMANDS,
     tools: Vec::new,

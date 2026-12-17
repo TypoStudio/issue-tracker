@@ -167,14 +167,14 @@ export function Agent({ api }: { api: AppApi }) {
   }
   return (
     <main className="agent-page">
-      <aside className="session-rail" aria-label={w('대화 목록', 'Conversation list')}>
+      <aside className="session-rail" aria-label={w('대화 목록', 'Conversation list', '会話一覧')}>
         <header className="rail-head">
-          <h1 className="rail-title">{w('대화', 'Conversations')}</h1>
+          <h1 className="rail-title">{w('대화', 'Conversations', '会話')}</h1>
           <Button
             variant="primary"
             size="sm"
             style={{ fontSize: 'var(--font-size-sm)' }}
-            label={w('새 대화', 'New conversation')}
+            label={w('새 대화', 'New conversation', '新しい会話')}
             isLoading={action.busy}
             isDisabled={target.status !== 'direct' || sendingFirst}
             onClick={() =>
@@ -202,7 +202,7 @@ export function Agent({ api }: { api: AppApi }) {
           />
         </div>
       </aside>
-      <section className="conversation" aria-label={w('대화', 'Conversation')}>
+      <section className="conversation" aria-label={w('대화', 'Conversation', '会話')}>
         <ErrorNotice error={action.error || folders.error} />
         {selected ? (
           <Conversation
@@ -215,7 +215,7 @@ export function Agent({ api }: { api: AppApi }) {
             folderChanging={action.busy}
             onChangeFolder={(session, choice, draft) => {
               if (draftText.trim() || draftFiles.length) {
-                void action.run(async () => { throw new Error(w('기존 새 대화 초안을 보내거나 비운 뒤 폴더를 바꾸십시오.', 'Send or clear the existing new-conversation draft before changing folders.')) })
+                void action.run(async () => { throw new Error(w('기존 새 대화 초안을 보내거나 비운 뒤 폴더를 바꾸십시오.', 'Send or clear the existing new-conversation draft before changing folders.', '作成中の新しい会話の下書きを送信するか消去してから、フォルダを変更してください。')) })
                 return
               }
               setFolderChange({ session, choice, draft })
@@ -268,19 +268,20 @@ export function Agent({ api }: { api: AppApi }) {
           <div className="conversation-empty">
             <EmptyState
               icon={<Icon icon={MessagesSquare} color="secondary" />}
-              title={w('무엇을 함께 하시겠습니까?', 'What would you like to work on?')}
+              title={w('무엇을 함께 하시겠습니까?', 'What would you like to work on?', '何をお手伝いしましょうか？')}
               description={w(
                 '새 대화를 시작하거나 목록에서 대화를 여십시오.',
                 'Start a new conversation or choose one from the list.',
+                '新しい会話を始めるか、一覧から会話を開いてください。',
               )}
             />
           </div>
         )}
       </section>
       <AlertDialog isOpen={folderChange !== null} onOpenChange={(open) => !open && setFolderChange(null)}
-        title={w('새 대화에서 폴더를 바꾸시겠습니까?', 'Change the folder in a new conversation?')}
-        description={w('기존 대화는 그대로 보관됩니다.', 'The existing conversation will be kept.')}
-        actionLabel={w('계속', 'Continue')} cancelLabel={w('취소', 'Cancel')}
+        title={w('새 대화에서 폴더를 바꾸시겠습니까?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
+        description={w('기존 대화는 그대로 보관됩니다.', 'The existing conversation will be kept.', '既存の会話はそのまま保存されます。')}
+        actionLabel={w('계속', 'Continue', '続ける')} cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
           const pending = folderChange
           setFolderChange(null)
@@ -356,7 +357,7 @@ function Draft({
       folderChanging={sending}
       session={{
         id: 'draft',
-        title: w('새 대화', 'New conversation'),
+        title: w('새 대화', 'New conversation', '新しい会話'),
         status: 'idle',
         runnerId: choices.runner,
         model: choices.model,
@@ -370,6 +371,7 @@ function Draft({
       emptyState={w(
         '메시지를 보내면 대화가 시작됩니다. 에이전트·모델·작업 폴더·권한은 아래에서 고르십시오.',
         'Your first message starts the conversation. Choose the agent, model, work folder and permissions below.',
+        'メッセージを送信すると会話が始まります。エージェント・モデル・作業フォルダ・権限は下で選択してください。',
       )}
       draft={text}
       onDraftChange={onText}
@@ -391,7 +393,7 @@ function Draft({
       onPickEffort={(effort) => onChoose({ effort })}
       onPickMode={(mode) => onChoose({ mode })}
       onReconnect={() => api.agent.reconnect()}
-      formatError={(e) => errorText(e, lang === 'ko')}
+      formatError={(e) => errorText(e, lang)}
       onSend={onSend}
     />
   )
@@ -447,7 +449,7 @@ function Conversation({
             setAttachments((old) =>
               old.map((a) =>
                 a.key === key
-                  ? { ...a, state: 'failed', error: w('업로드하지 못했습니다.', 'Upload failed.') }
+                  ? { ...a, state: 'failed', error: w('업로드하지 못했습니다.', 'Upload failed.', 'アップロードできませんでした。') }
                   : a,
               ),
             ),
@@ -482,7 +484,7 @@ function Conversation({
   if (!view)
     return (
       <div className="conversation-empty">
-        <EmptyState title={w('대화를 불러오는 중입니다', 'Loading conversation')} />
+        <EmptyState title={w('대화를 불러오는 중입니다', 'Loading conversation', '会話を読み込んでいます')} />
       </div>
     )
   return (
@@ -528,11 +530,11 @@ function Conversation({
         folderId={view.session.workspaceId ?? ''}
         onPickFolder={(folder) => {
           if (folder === (view.session.workspaceId ?? '')) return
-          if (attachments.length) { setStartError(new Error(w('첨부파일을 보내거나 제거한 뒤 폴더를 바꾸십시오.', 'Send or remove attachments before changing folders.'))); return }
+          if (attachments.length) { setStartError(new Error(w('첨부파일을 보내거나 제거한 뒤 폴더를 바꾸십시오.', 'Send or remove attachments before changing folders.', '添付ファイルを送信するか削除してから、フォルダを変更してください。'))); return }
           onChangeFolder(view.session, folder, draft)
         }}
         onChooseFolder={() => {
-          if (attachments.length) { setStartError(new Error(w('첨부파일을 보내거나 제거한 뒤 폴더를 바꾸십시오.', 'Send or remove attachments before changing folders.'))); return }
+          if (attachments.length) { setStartError(new Error(w('첨부파일을 보내거나 제거한 뒤 폴더를 바꾸십시오.', 'Send or remove attachments before changing folders.', '添付ファイルを送信するか削除してから、フォルダを変更してください。'))); return }
           onChangeFolder(view.session, '__choose_folder__', draft)
         }}
         onGrantMode={(v) => api.agent.setMode(id, v)}

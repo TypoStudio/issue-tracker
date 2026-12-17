@@ -15,7 +15,7 @@ import { Standalone } from './screens/Standalone'
 import { Confirm } from './screens/Confirm'
 import { Guide } from './screens/Guide'
 import { Chat } from './screens/Chat'
-import { ErrorNotice, LangProvider, hasModule } from './ui'
+import { ErrorNotice, LangProvider, hasModule, pick } from './ui'
 /** The base's own screens. The app's own (a feature's window) comes as `children`. */
 export type ScreenName = 'home' | 'agent' | 'settings' | 'logs' | 'standalone' | 'confirm' | 'guide' | 'chat'
 /** The design system's strings an app screen adds or replaces, by locale (`AgentUiI18nProvider`). */
@@ -28,9 +28,9 @@ export type AstryxStrings = Partial<Record<string, Record<string, string>>>
 // the tab bar is how one moves between them. Not with the `servers` module, where each opens as a
 // tab of the server window the user is in and the other may not be beside it.
 export const nativeTabs = () => /\bMac/.test(navigator.userAgent) && !hasModule('servers')
-const WINDOWS: [AppWindow, string, string, IconType][] = [
-  ['agent', '대화', 'Conversations', MessagesSquare],
-  ['settings', '설정', 'Settings', SettingsIcon],
+const WINDOWS: [AppWindow, string, string, string, IconType][] = [
+  ['agent', '대화', 'Conversations', '会話', MessagesSquare],
+  ['settings', '설정', 'Settings', '設定', SettingsIcon],
 ]
 export function App({
   api,
@@ -63,12 +63,16 @@ export function App({
         lang={lang}
         astryxOverrides={astryx}
         messages={{
-          'settings.mcp': lang === 'ko' ? '앱 도구' : 'App tools',
-          'settings.mcpHint':
-            lang === 'ko' ? 'CLI 에이전트가 이 앱의 데이터를 검색하고 읽거나 작성·수정할 수 있게 합니다. 켜면 새 대화에 연결되며, 실제 사용 가능 여부와 쓰기 승인은 앱과 권한 설정에 따릅니다. API 에이전트는 각 에이전트의 도구 설정을 사용합니다.' : 'Lets CLI agents search, read, create, and edit this app’s data. When enabled, tools connect to new conversations; availability and write approval depend on the app and permissions. API agents use their own tool settings.',
-          'settings.mcpChecking': lang === 'ko' ? '앱 도구를 확인하는 중입니다' : 'Checking app tools',
-          'settings.mcpReady': lang === 'ko' ? '앱 도구를 사용할 수 있습니다' : 'App tools available',
-          'settings.mcpMissing': lang === 'ko' ? '사용할 수 있는 앱 도구가 없습니다' : 'No app tools available',
+          'settings.mcp': pick(lang, '앱 도구', 'App tools', 'アプリツール'),
+          'settings.mcpHint': pick(
+            lang,
+            'CLI 에이전트가 이 앱의 데이터를 검색하고 읽거나 작성·수정할 수 있게 합니다. 켜면 새 대화에 연결되며, 실제 사용 가능 여부와 쓰기 승인은 앱과 권한 설정에 따릅니다. API 에이전트는 각 에이전트의 도구 설정을 사용합니다.',
+            'Lets CLI agents search, read, create, and edit this app’s data. When enabled, tools connect to new conversations; availability and write approval depend on the app and permissions. API agents use their own tool settings.',
+            'CLI エージェントがこのアプリのデータを検索・閲覧したり、作成・編集したりできるようにします。オンにすると新しい会話に接続され、実際に使用できるかどうかと書き込みの承認は、アプリと権限の設定に従います。API エージェントは各エージェントのツール設定を使用します。',
+          ),
+          'settings.mcpChecking': pick(lang, '앱 도구를 확인하는 중입니다', 'Checking app tools', 'アプリツールを確認しています'),
+          'settings.mcpReady': pick(lang, '앱 도구를 사용할 수 있습니다', 'App tools available', 'アプリツールを使用できます'),
+          'settings.mcpMissing': pick(lang, '사용할 수 있는 앱 도구가 없습니다', 'No app tools available', '使用できるアプリツールはありません'),
         }}
       >
         <AgentLinkPolicyProvider value={policy}>
@@ -77,11 +81,11 @@ export function App({
               {(screen === 'agent' || screen === 'settings') && !nativeTabs() && (
                 <header className="app-bar">
                   <Text weight="semibold">{__BRAND__.productName}</Text>
-                  <nav className="actions" aria-label={lang === 'ko' ? '앱 창' : 'App windows'}>
-                    {WINDOWS.map(([id, ko, en, icon]) => (
+                  <nav className="actions" aria-label={pick(lang, '앱 창', 'App windows', 'アプリウィンドウ')}>
+                    {WINDOWS.map(([id, ko, en, ja, icon]) => (
                       <Button
                         key={id}
-                        label={lang === 'ko' ? ko : en}
+                        label={pick(lang, ko, en, ja)}
                         icon={<Icon icon={icon} />}
                         variant={id === screen ? 'secondary' : 'ghost'}
                         size="sm"
@@ -97,16 +101,16 @@ export function App({
               {screen === 'home' && __BRAND__.pickerAgent && (
                 <header className="app-bar">
                   <Text weight="semibold">{__BRAND__.productName}</Text>
-                  <nav className="actions" aria-label={lang === 'ko' ? '앱 화면' : 'App screens'}>
+                  <nav className="actions" aria-label={pick(lang, '앱 화면', 'App screens', 'アプリ画面')}>
                     <Button
-                      label={lang === 'ko' ? '홈' : 'Home'}
+                      label={pick(lang, '홈', 'Home', 'ホーム')}
                       icon={<Icon icon={House} />}
                       variant={page === 'home' ? 'secondary' : 'ghost'}
                       size="sm"
                       onClick={() => setPage('home')}
                     />
                     <Button
-                      label={lang === 'ko' ? '에이전트' : 'Agent'}
+                      label={pick(lang, '에이전트', 'Agent', 'エージェント')}
                       icon={<Icon icon={Bot} />}
                       variant={page === 'agent' ? 'secondary' : 'ghost'}
                       size="sm"

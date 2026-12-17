@@ -1,7 +1,7 @@
 declare const __BRAND__: {
   productName: string
   slug: string
-  standaloneLabel: { ko: string; en: string }
+  standaloneLabel: { ko: string; en: string; ja?: string }
   managedLogin: string[]
   /** brand.json `tray`: whether the app has a tray/menu-bar icon. */
   tray: boolean

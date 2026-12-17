@@ -101,13 +101,13 @@ export function Chat({ api }: { api: AppApi }) {
         <>
           <header className="chat-page-head" title={topic.title}>
             <span className="chat-page-title">{topic.title}</span>
-            <Button label={w('새 대화', 'New conversation')} icon={<Icon icon={Plus} />} size="sm" variant="secondary" isDisabled={action.busy} onClick={newSession} />
+            <Button label={w('새 대화', 'New conversation', '新しい会話')} icon={<Icon icon={Plus} />} size="sm" variant="secondary" isDisabled={action.busy} onClick={newSession} />
           </header>
           <AgentMiniChat
             key={conversationGeneration}
             agent={api.agent}
             topic={topic}
-            formatError={(e) => errorText(e, lang === 'ko')}
+            formatError={(e) => errorText(e, lang)}
             // The window grows with the message box, so the transcript keeps its height. A refusal
             // leaves the window as it is: the box scrolls as it would anyway.
             onGrow={(extra) => void api.growChatWindow(extra).catch(() => {})}
@@ -121,14 +121,14 @@ export function Chat({ api }: { api: AppApi }) {
       ) : (
         <EmptyState
           icon={<Icon icon={Bot} color="secondary" />}
-          title={w('여기에 대화가 열립니다', 'The conversation opens here')}
-          description={w('화면의 줄에서 에이전트를 부르십시오.', 'Ask the agent from a line on a screen.')}
+          title={w('여기에 대화가 열립니다', 'The conversation opens here', 'ここに会話が表示されます')}
+          description={w('화면의 줄에서 에이전트를 부르십시오.', 'Ask the agent from a line on a screen.', '画面上の行からエージェントを呼び出してください。')}
         />
       )}
       <AlertDialog isOpen={folderChange !== null} onOpenChange={(open) => !open && setFolderChange(null)}
-        title={w('새 대화에서 폴더를 바꾸시겠습니까?', 'Change the folder in a new conversation?')}
-        description={w('기존 대화는 그대로 보관됩니다.', 'The existing conversation will be kept.')}
-        actionLabel={w('계속', 'Continue')} cancelLabel={w('취소', 'Cancel')}
+        title={w('새 대화에서 폴더를 바꾸시겠습니까?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
+        description={w('기존 대화는 그대로 보관됩니다.', 'The existing conversation will be kept.', '既存の会話はそのまま保存されます。')}
+        actionLabel={w('계속', 'Continue', '続ける')} cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => { const choice = folderChange; setFolderChange(null); if (choice) changeFolder(choice) }} />
     </main>
   )

@@ -9,11 +9,45 @@ use super::servers;
 use super::app_windows::AppWindow;
 use super::zoom;
 
-/// Korean menu when the OS is set to Korean, English otherwise.
+/// The language of the app's own native texts (menus, tray, notices): the OS's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiLang {
+    Ko,
+    En,
+    Ja,
+}
+
+impl UiLang {
+    /// Korean when the OS is set to Korean, Japanese when it is set to Japanese, English otherwise.
+    pub fn from_locale(locale: &str) -> Self {
+        let l = locale.to_ascii_lowercase();
+        if l.starts_with("ko") {
+            Self::Ko
+        } else if l.starts_with("ja") {
+            Self::Ja
+        } else {
+            Self::En
+        }
+    }
+
+    /// The text for this language.
+    pub fn pick<'a>(self, korean: &'a str, english: &'a str, japanese: &'a str) -> &'a str {
+        match self {
+            Self::Ko => korean,
+            Self::En => english,
+            Self::Ja => japanese,
+        }
+    }
+}
+
+/// The OS's language, as the app's native texts use it.
+pub fn ui_lang() -> UiLang {
+    sys_locale::get_locale().map(|l| UiLang::from_locale(&l)).unwrap_or(UiLang::En)
+}
+
+/// Korean menu when the OS is set to Korean.
 pub fn menu_in_korean() -> bool {
-    sys_locale::get_locale()
-        .map(|l| l.to_ascii_lowercase().starts_with("ko"))
-        .unwrap_or(false)
+    ui_lang() == UiLang::Ko
 }
 
 #[cfg(feature = "servers")]
@@ -102,8 +136,17 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
         AboutMetadata, Menu, MenuItemBuilder, PredefinedMenuItem as P, Submenu, SubmenuBuilder,
     };
 
-    let ko = menu_in_korean();
-    let tr = |korean: &'static str, english: &'static str| if ko { korean } else { english };
+    let lang = ui_lang();
+    let tr = |korean: &'static str, english: &'static str, japanese: &'static str| lang.pick(korean, english, japanese);
+    // An item that names the app: "<app> 종료", and in Japanese "<app>を終了", the name and the word
+    // with no space between them.
+    let named = |app_name: &str, korean: &'static str, english: &'static str, japanese: &'static str| {
+        if lang == UiLang::Ja {
+            format!("{app_name}{japanese}")
+        } else {
+            format!("{app_name} {}", tr(korean, english, japanese))
+        }
+    };
     // Only the macOS application menu uses these.
     #[cfg(target_os = "macos")]
     let name = app.package_info().name.clone();
@@ -113,12 +156,12 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     };
 
     // 설정 takes the standard Cmd/Ctrl+, — nothing else here binds a comma.
-    let settings = MenuItemBuilder::with_id(MENU_SETTINGS, tr("설정…", "Settings…"))
+    let settings = MenuItemBuilder::with_id(MENU_SETTINGS, tr("설정…", "Settings…", "環境設定…"))
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
-    let guide = MenuItemBuilder::with_id(MENU_GUIDE, tr("AI 에이전트 준비…", "Set Up an AI Agent…")).build(app)?;
+    let guide = MenuItemBuilder::with_id(MENU_GUIDE, tr("AI 에이전트 준비…", "Set Up an AI Agent…", "AIエージェントの準備…")).build(app)?;
     #[cfg(feature = "standalone")]
-    let standalone = MenuItemBuilder::with_id(MENU_STANDALONE, tr("단독버전…", "Standalone…")).build(app)?;
+    let standalone = MenuItemBuilder::with_id(MENU_STANDALONE, tr("단독버전…", "Standalone…", "スタンドアロン版…")).build(app)?;
     // The app's main window and the conversation window have shortcuts of their own: the feature's
     // window has no bar leading to the others (it is the app's own screen), so the menu is the way
     // there.
@@ -126,18 +169,18 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     let app_window =
         MenuItemBuilder::with_id(MENU_APP_WINDOW, feature.name.get()).accelerator(feature.shortcut).build(app)?;
     let agent =
-        MenuItemBuilder::with_id(MENU_AGENT, tr("대화", "Conversations")).accelerator(AGENT_SHORTCUT).build(app)?;
-    let logs = MenuItemBuilder::with_id(MENU_LOGS, tr("활동 로그", "Activity Log")).build(app)?;
+        MenuItemBuilder::with_id(MENU_AGENT, tr("대화", "Conversations", "会話")).accelerator(AGENT_SHORTCUT).build(app)?;
+    let logs = MenuItemBuilder::with_id(MENU_LOGS, tr("활동 로그", "Activity Log", "アクティビティログ")).build(app)?;
     let update_check =
-        MenuItemBuilder::with_id(MENU_UPDATE_CHECK, tr("업데이트 확인…", "Check for Updates…"))
+        MenuItemBuilder::with_id(MENU_UPDATE_CHECK, tr("업데이트 확인…", "Check for Updates…", "アップデートを確認…"))
             .build(app)?;
-    let stop_all = MenuItemBuilder::with_id(MENU_STOP_ALL, tr("전체 작업 중단", "Stop All Work")).build(app)?;
+    let stop_all = MenuItemBuilder::with_id(MENU_STOP_ALL, tr("전체 작업 중단", "Stop All Work", "すべての作業を停止")).build(app)?;
     #[cfg(target_os = "macos")]
-    let quit = MenuItemBuilder::with_id(MENU_QUIT, format!("{name} {}", tr("종료", "Quit")))
+    let quit = MenuItemBuilder::with_id(MENU_QUIT, named(&name, "종료", "Quit", "を終了"))
         .accelerator("CmdOrCtrl+Q")
         .build(app)?;
     #[cfg(not(target_os = "macos"))]
-    let quit = MenuItemBuilder::with_id(MENU_QUIT, tr("종료", "Quit")).build(app)?;
+    let quit = MenuItemBuilder::with_id(MENU_QUIT, tr("종료", "Quit", "終了")).build(app)?;
 
     // The application menu — About/Services/Hide/Quit — is a macOS convention. Windows and Linux
     // have no such menu, and those items render as dead entries there ("서비스" with nothing behind
@@ -148,7 +191,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
         name.clone(),
         true,
         &[
-            &P::about(app, Some(&format!("{name} {}", tr("정보", "Info"))), Some(about))?,
+            &P::about(app, Some(&named(&name, "정보", "Info", "について")), Some(about))?,
             // Check for Updates with About, where macOS apps keep it.
             &update_check,
             &P::separator(app)?,
@@ -165,10 +208,10 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
             &P::separator(app)?,
             &stop_all,
             &P::separator(app)?,
-            &P::services(app, Some(tr("서비스", "Services")))?,
+            &P::services(app, Some(tr("서비스", "Services", "サービス")))?,
             &P::separator(app)?,
-            &P::hide(app, Some(&format!("{name} {}", tr("가리기", "Hide"))))?,
-            &P::hide_others(app, Some(tr("다른 항목 가리기", "Hide Others")))?,
+            &P::hide(app, Some(&named(&name, "가리기", "Hide", "を隠す")))?,
+            &P::hide_others(app, Some(tr("다른 항목 가리기", "Hide Others", "ほかを隠す")))?,
             &P::separator(app)?,
             &quit,
         ],
@@ -181,28 +224,28 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     // Tabs are a macOS window feature; elsewhere this opens a plain window, so it is named for
     // what it actually does — and is the only new-window item there: 새 서버 창 would be the same.
     #[cfg(all(target_os = "macos", feature = "servers"))]
-    let new_tab_label = tr("새 탭", "New Tab");
+    let new_tab_label = tr("새 탭", "New Tab", "新規タブ");
     #[cfg(all(not(target_os = "macos"), feature = "servers"))]
-    let new_tab_label = tr("새 창", "New Window");
+    let new_tab_label = tr("새 창", "New Window", "新規ウインドウ");
     #[cfg(feature = "servers")]
     let new_tab = MenuItemBuilder::with_id(MENU_NEW_TAB, new_tab_label)
         .accelerator("CmdOrCtrl+T")
         .build(app)?;
     #[cfg(all(target_os = "macos", feature = "servers"))]
-    let new_window = MenuItemBuilder::with_id(MENU_NEW_WINDOW, tr("새 서버 창", "New Server Window"))
+    let new_window = MenuItemBuilder::with_id(MENU_NEW_WINDOW, tr("새 서버 창", "New Server Window", "新規サーバーウインドウ"))
         .accelerator("CmdOrCtrl+Shift+N")
         .build(app)?;
     #[cfg(all(target_os = "macos", feature = "servers"))]
     let (dup_tab_label, dup_window_label) = (
-        tr("탭 복제", "Duplicate Tab"),
-        tr("탭을 새 창으로 복제", "Duplicate Tab in New Window"),
+        tr("탭 복제", "Duplicate Tab", "タブを複製"),
+        tr("탭을 새 창으로 복제", "Duplicate Tab in New Window", "タブを新規ウインドウに複製"),
     );
     #[cfg(all(target_os = "macos", feature = "servers"))]
     let merge_windows =
-        MenuItemBuilder::with_id(MENU_MERGE_WINDOWS, tr("모든 창 통합", "Merge All Windows"))
+        MenuItemBuilder::with_id(MENU_MERGE_WINDOWS, tr("모든 창 통합", "Merge All Windows", "すべてのウインドウを結合"))
             .build(app)?;
     #[cfg(feature = "servers")]
-    let picker = MenuItemBuilder::with_id(MENU_PICKER, tr("서버 선택 화면", "Server Picker"))
+    let picker = MenuItemBuilder::with_id(MENU_PICKER, tr("서버 선택 화면", "Server Picker", "サーバー選択画面"))
         .accelerator("CmdOrCtrl+Shift+O")
         .build(app)?;
     // Cmd+T is this item's in the app as it ships. With `servers` the key is that module's 새 탭,
@@ -211,7 +254,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     #[cfg(not(feature = "servers"))]
     let app_window_tab = app_window_tab.accelerator("CmdOrCtrl+T");
     let app_window_tab = app_window_tab.build(app)?;
-    let close_window = P::close_window(app, Some(tr("창 닫기", "Close Window")))?;
+    let close_window = P::close_window(app, Some(tr("창 닫기", "Close Window", "ウインドウを閉じる")))?;
     // The File menu in groups, a separator between two groups and none around an empty one:
     // what opens a new window, then — off macOS, where there is no application menu — the windows
     // the app opens, its setup and Stop All Work, and last, Close Window (with Quit off macOS),
@@ -245,7 +288,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
         [new_items, windows, vec![&settings, &guide], vec![&stop_all], vec![&close_window, &quit]];
     #[cfg(target_os = "macos")]
     let groups: [Group; 2] = [new_items, vec![&close_window]];
-    let mut file_menu = SubmenuBuilder::new(app, tr("파일", "File"));
+    let mut file_menu = SubmenuBuilder::new(app, tr("파일", "File", "ファイル"));
     for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
         if i > 0 {
             file_menu = file_menu.separator();
@@ -258,48 +301,48 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
 
     let edit_menu = Submenu::with_items(
         app,
-        tr("편집", "Edit"),
+        tr("편집", "Edit", "編集"),
         true,
         &[
-            &P::undo(app, Some(tr("실행 취소", "Undo")))?,
-            &P::redo(app, Some(tr("다시 실행", "Redo")))?,
+            &P::undo(app, Some(tr("실행 취소", "Undo", "取り消す")))?,
+            &P::redo(app, Some(tr("다시 실행", "Redo", "やり直す")))?,
             &P::separator(app)?,
-            &P::cut(app, Some(tr("오려두기", "Cut")))?,
-            &P::copy(app, Some(tr("복사하기", "Copy")))?,
-            &P::paste(app, Some(tr("붙여넣기", "Paste")))?,
-            &P::select_all(app, Some(tr("전체 선택", "Select All")))?,
+            &P::cut(app, Some(tr("오려두기", "Cut", "カット")))?,
+            &P::copy(app, Some(tr("복사하기", "Copy", "コピー")))?,
+            &P::paste(app, Some(tr("붙여넣기", "Paste", "ペースト")))?,
+            &P::select_all(app, Some(tr("전체 선택", "Select All", "すべてを選択")))?,
         ],
     )?;
 
     // AppKit inserts Show Tab Bar, Show All Tabs, Merge All Windows and Move Tab to New Window into
     // the Window submenu itself once the windows are tabbable. Its Show All Tabs did not respond to
     // its shortcut in this app, so an item that drives the tab group directly is declared here.
-    let reload = MenuItemBuilder::with_id(MENU_RELOAD, tr("새로고침", "Reload"))
+    let reload = MenuItemBuilder::with_id(MENU_RELOAD, tr("새로고침", "Reload", "再読み込み"))
         .accelerator("CmdOrCtrl+R")
         .build(app)?;
     // The accelerator shown is the unshifted key, which is also the one AppKit can match: ⌘+ is
     // Shift+⌘+= and never reaches a menu item bound to =. `servers::install_tab_key_monitor`
     // catches that one before the menu sees it.
-    let zoom_in = MenuItemBuilder::with_id(MENU_ZOOM_IN, tr("확대", "Zoom In"))
+    let zoom_in = MenuItemBuilder::with_id(MENU_ZOOM_IN, tr("확대", "Zoom In", "拡大"))
         .accelerator("CmdOrCtrl+=")
         .build(app)?;
-    let zoom_out = MenuItemBuilder::with_id(MENU_ZOOM_OUT, tr("축소", "Zoom Out"))
+    let zoom_out = MenuItemBuilder::with_id(MENU_ZOOM_OUT, tr("축소", "Zoom Out", "縮小"))
         .accelerator("CmdOrCtrl+-")
         .build(app)?;
-    let zoom_reset = MenuItemBuilder::with_id(MENU_ZOOM_RESET, tr("실제 크기", "Actual Size"))
+    let zoom_reset = MenuItemBuilder::with_id(MENU_ZOOM_RESET, tr("실제 크기", "Actual Size", "実際のサイズ"))
         .accelerator("CmdOrCtrl+0")
         .build(app)?;
     #[cfg(all(target_os = "macos", feature = "servers"))]
     let show_all_tabs =
-        MenuItemBuilder::with_id(MENU_SHOW_ALL_TABS, tr("모든 탭 보기", "Show All Tabs"))
+        MenuItemBuilder::with_id(MENU_SHOW_ALL_TABS, tr("모든 탭 보기", "Show All Tabs", "すべてのタブを表示"))
             .accelerator("CmdOrCtrl+Shift+Backslash")
             .build(app)?;
     #[cfg(all(target_os = "macos", feature = "servers"))]
-    let next_tab = MenuItemBuilder::with_id(MENU_NEXT_TAB, tr("다음 탭", "Show Next Tab"))
+    let next_tab = MenuItemBuilder::with_id(MENU_NEXT_TAB, tr("다음 탭", "Show Next Tab", "次のタブを表示"))
         .accelerator("Control+Tab")
         .build(app)?;
     #[cfg(all(target_os = "macos", feature = "servers"))]
-    let prev_tab = MenuItemBuilder::with_id(MENU_PREV_TAB, tr("이전 탭", "Show Previous Tab"))
+    let prev_tab = MenuItemBuilder::with_id(MENU_PREV_TAB, tr("이전 탭", "Show Previous Tab", "前のタブを表示"))
         .accelerator("Control+Shift+Tab")
         .build(app)?;
     // Cmd+1…9 needs a menu item each — an accelerator only fires through the item that owns it.
@@ -308,10 +351,10 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     let tab_items = (1..=9)
         .map(|n| {
             // `tr` only takes static strings, and these labels are built per item.
-            let label = if ko {
-                format!("탭 {n}")
-            } else {
-                format!("Tab {n}")
+            let label = match lang {
+                UiLang::Ko => format!("탭 {n}"),
+                UiLang::En => format!("Tab {n}"),
+                UiLang::Ja => format!("タブ {n}"),
             };
             MenuItemBuilder::with_id(format!("{MENU_SELECT_TAB_PREFIX}{n}"), label)
                 .accelerator(format!("CmdOrCtrl+{n}"))
@@ -320,7 +363,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
         .collect::<tauri::Result<Vec<_>>>()?;
     #[cfg(all(target_os = "macos", feature = "servers"))]
     let select_tab_menu = {
-        let mut builder = SubmenuBuilder::new(app, tr("탭 선택", "Select Tab"));
+        let mut builder = SubmenuBuilder::new(app, tr("탭 선택", "Select Tab", "タブを選択"));
         for item in &tab_items {
             builder = builder.item(item);
         }
@@ -338,17 +381,17 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
         .build(app)?;
     #[cfg(all(target_os = "macos", not(feature = "servers")))]
     let (app_next_tab, app_prev_tab) = (
-        MenuItemBuilder::with_id(MENU_APP_NEXT_TAB, tr("다음 탭", "Show Next Tab"))
+        MenuItemBuilder::with_id(MENU_APP_NEXT_TAB, tr("다음 탭", "Show Next Tab", "次のタブを表示"))
             .accelerator("CmdOrCtrl+Shift+BracketRight")
             .build(app)?,
-        MenuItemBuilder::with_id(MENU_APP_PREV_TAB, tr("이전 탭", "Show Previous Tab"))
+        MenuItemBuilder::with_id(MENU_APP_PREV_TAB, tr("이전 탭", "Show Previous Tab", "前のタブを表示"))
             .accelerator("CmdOrCtrl+Shift+BracketLeft")
             .build(app)?,
     );
     #[cfg(target_os = "macos")]
     let view_menu = Submenu::with_items(
         app,
-        tr("보기", "View"),
+        tr("보기", "View", "表示"),
         true,
         &[
             &reload,
@@ -357,7 +400,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
             &zoom_out,
             &zoom_reset,
             &P::separator(app)?,
-            &P::fullscreen(app, Some(tr("전체 화면", "Full Screen")))?,
+            &P::fullscreen(app, Some(tr("전체 화면", "Full Screen", "フルスクリーン")))?,
             #[cfg(not(feature = "servers"))]
             &P::separator(app)?,
             #[cfg(not(feature = "servers"))]
@@ -385,7 +428,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     #[cfg(not(target_os = "macos"))]
     let view_menu = Submenu::with_items(
         app,
-        tr("보기", "View"),
+        tr("보기", "View", "表示"),
         true,
         &[
             &reload,
@@ -394,7 +437,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
             &zoom_out,
             &zoom_reset,
             &P::separator(app)?,
-            &P::fullscreen(app, Some(tr("전체 화면", "Full Screen")))?,
+            &P::fullscreen(app, Some(tr("전체 화면", "Full Screen", "フルスクリーン")))?,
         ],
     )?;
 
@@ -402,30 +445,30 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     let window_menu = Submenu::with_id_and_items(
         app,
         MENU_WINDOW_SUBMENU,
-        tr("윈도우", "Window"),
+        tr("윈도우", "Window", "ウインドウ"),
         true,
         &[
-            &P::minimize(app, Some(tr("최소화", "Minimize")))?,
-            &P::maximize(app, Some(tr("확대/축소", "Zoom")))?,
+            &P::minimize(app, Some(tr("최소화", "Minimize", "最小化")))?,
+            &P::maximize(app, Some(tr("확대/축소", "Zoom", "拡大/縮小")))?,
             &P::separator(app)?,
             #[cfg(feature = "servers")]
             &merge_windows,
             #[cfg(feature = "servers")]
             &P::separator(app)?,
-            &P::close_window(app, Some(tr("창 닫기", "Close Window")))?,
+            &P::close_window(app, Some(tr("창 닫기", "Close Window", "ウインドウを閉じる")))?,
         ],
     )?;
     #[cfg(not(target_os = "macos"))]
     let window_menu = Submenu::with_id_and_items(
         app,
         MENU_WINDOW_SUBMENU,
-        tr("윈도우", "Window"),
+        tr("윈도우", "Window", "ウインドウ"),
         true,
         &[
-            &P::minimize(app, Some(tr("최소화", "Minimize")))?,
-            &P::maximize(app, Some(tr("확대/축소", "Zoom")))?,
+            &P::minimize(app, Some(tr("최소화", "Minimize", "最小化")))?,
+            &P::maximize(app, Some(tr("확대/축소", "Zoom", "拡大/縮小")))?,
             &P::separator(app)?,
-            &P::close_window(app, Some(tr("창 닫기", "Close Window")))?,
+            &P::close_window(app, Some(tr("창 닫기", "Close Window", "ウインドウを閉じる")))?,
         ],
     )?;
 
@@ -435,7 +478,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
     // menu is attached.
     #[cfg(target_os = "macos")]
     let help_menu =
-        Submenu::with_id_and_items(app, MENU_HELP_SUBMENU, tr("도움말", "Help"), true, &[])?;
+        Submenu::with_id_and_items(app, MENU_HELP_SUBMENU, tr("도움말", "Help", "ヘルプ"), true, &[])?;
     #[cfg(target_os = "macos")]
     return Menu::with_items(
         app,
@@ -455,11 +498,11 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
         // apps keep both.
         let help_menu = Submenu::with_items(
             app,
-            tr("도움말", "Help"),
+            tr("도움말", "Help", "ヘルプ"),
             true,
             &[&update_check, &P::separator(app)?, &P::about(
                 app,
-                Some(&format!("{} {}", app.package_info().name, tr("정보", "Info"))),
+                Some(&named(&app.package_info().name, "정보", "Info", "について")),
                 Some(about),
             )?],
         )?;
@@ -475,38 +518,38 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
 /// the menu was built in.
 #[cfg(all(target_os = "macos", feature = "servers"))]
 fn menu_symbols() -> Vec<(&'static str, &'static str)> {
-    let ko = menu_in_korean();
-    let tr = |korean: &'static str, english: &'static str| if ko { korean } else { english };
+    let lang = ui_lang();
+    let tr = |korean: &'static str, english: &'static str, japanese: &'static str| lang.pick(korean, english, japanese);
     vec![
-        (tr("새로고침", "Reload"), "arrow.clockwise"),
-        (tr("확대", "Zoom In"), "plus.magnifyingglass"),
-        (tr("축소", "Zoom Out"), "minus.magnifyingglass"),
-        (tr("실제 크기", "Actual Size"), "1.magnifyingglass"),
+        (tr("새로고침", "Reload", "再読み込み"), "arrow.clockwise"),
+        (tr("확대", "Zoom In", "拡大"), "plus.magnifyingglass"),
+        (tr("축소", "Zoom Out", "縮小"), "minus.magnifyingglass"),
+        (tr("실제 크기", "Actual Size", "実際のサイズ"), "1.magnifyingglass"),
         (
-            tr("전체 화면", "Full Screen"),
+            tr("전체 화면", "Full Screen", "フルスクリーン"),
             "arrow.up.left.and.arrow.down.right",
         ),
-        (tr("새 탭", "New Tab"), "plus"),
-        (tr("새 서버 창", "New Server Window"), "macwindow"),
-        (tr("서버 선택 화면", "Server Picker"), "server.rack"),
-        (tr("모든 탭 보기", "Show All Tabs"), "square.grid.2x2"),
-        (tr("다음 탭", "Show Next Tab"), "chevron.right"),
-        (tr("이전 탭", "Show Previous Tab"), "chevron.left"),
-        (tr("탭 선택", "Select Tab"), "rectangle.stack"),
-        (tr("탭 복제", "Duplicate Tab"), "plus.square.on.square"),
+        (tr("새 탭", "New Tab", "新規タブ"), "plus"),
+        (tr("새 서버 창", "New Server Window", "新規サーバーウインドウ"), "macwindow"),
+        (tr("서버 선택 화면", "Server Picker", "サーバー選択画面"), "server.rack"),
+        (tr("모든 탭 보기", "Show All Tabs", "すべてのタブを表示"), "square.grid.2x2"),
+        (tr("다음 탭", "Show Next Tab", "次のタブを表示"), "chevron.right"),
+        (tr("이전 탭", "Show Previous Tab", "前のタブを表示"), "chevron.left"),
+        (tr("탭 선택", "Select Tab", "タブを選択"), "rectangle.stack"),
+        (tr("탭 복제", "Duplicate Tab", "タブを複製"), "plus.square.on.square"),
         (
-            tr("탭을 새 창으로 복제", "Duplicate Tab in New Window"),
+            tr("탭을 새 창으로 복제", "Duplicate Tab in New Window", "タブを新規ウインドウに複製"),
             "macwindow.badge.plus",
         ),
-        (tr("모든 창 통합", "Merge All Windows"), "rectangle.stack"),
-        (tr("설정…", "Settings…"), "gearshape"),
+        (tr("모든 창 통합", "Merge All Windows", "すべてのウインドウを結合"), "rectangle.stack"),
+        (tr("설정…", "Settings…", "環境設定…"), "gearshape"),
         (crate::feature::app().name.get(), crate::feature::app().symbol),
-        (tr("대화", "Conversations"), "bubble.left.and.bubble.right"),
-        (tr("서버 목록", "Servers"), "server.rack"),
+        (tr("대화", "Conversations", "会話"), "bubble.left.and.bubble.right"),
+        (tr("서버 목록", "Servers", "サーバー一覧"), "server.rack"),
         #[cfg(feature = "standalone")]
-        (tr("단독버전…", "Standalone…"), "internaldrive"),
-        (tr("활동 로그", "Activity Log"), "list.bullet.rectangle"),
-        (tr("업데이트 확인…", "Check for Updates…"), "arrow.down.circle"),
+        (tr("단독버전…", "Standalone…", "スタンドアロン版…"), "internaldrive"),
+        (tr("활동 로그", "Activity Log", "アクティビティログ"), "list.bullet.rectangle"),
+        (tr("업데이트 확인…", "Check for Updates…", "アップデートを確認…"), "arrow.down.circle"),
     ]
 }
 
@@ -741,6 +784,26 @@ const AGENT_SHORTCUT: &str = "CmdOrCtrl+Shift+A";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The OS locale picks Korean or Japanese by its language alone, and English for everything else.
+    #[test]
+    fn the_locale_picks_the_language() {
+        assert_eq!(UiLang::from_locale("ko-KR"), UiLang::Ko);
+        assert_eq!(UiLang::from_locale("ko"), UiLang::Ko);
+        assert_eq!(UiLang::from_locale("ja-JP"), UiLang::Ja);
+        assert_eq!(UiLang::from_locale("ja"), UiLang::Ja);
+        assert_eq!(UiLang::from_locale("JA_jp"), UiLang::Ja);
+        assert_eq!(UiLang::from_locale("en-US"), UiLang::En);
+        assert_eq!(UiLang::from_locale("fr"), UiLang::En);
+        assert_eq!(UiLang::from_locale(""), UiLang::En);
+    }
+
+    #[test]
+    fn pick_returns_the_text_of_its_language() {
+        assert_eq!(UiLang::Ko.pick("종료", "Quit", "終了"), "종료");
+        assert_eq!(UiLang::En.pick("종료", "Quit", "終了"), "Quit");
+        assert_eq!(UiLang::Ja.pick("종료", "Quit", "終了"), "終了");
+    }
 
     /// Each window shortcut is bound once: the agent window's by its own item in this file, and the
     /// feature's, which is the feature's to say, by nothing in this file.

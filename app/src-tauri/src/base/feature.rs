@@ -30,20 +30,18 @@ use crate::runtime::toolhost::app::AppTool;
 use crate::shell::server_trust::ServerTrust;
 use crate::storage::db::Migration;
 
-/// A text in the app's two languages: Korean when the OS is set to Korean, English otherwise.
+/// A text in the app's languages: Korean when the OS is set to Korean, Japanese when it is set to
+/// Japanese, English otherwise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Text {
     pub ko: &'static str,
     pub en: &'static str,
+    pub ja: &'static str,
 }
 
 impl Text {
     pub fn get(self) -> &'static str {
-        if crate::shell::menu::menu_in_korean() {
-            self.ko
-        } else {
-            self.en
-        }
+        crate::shell::menu::ui_lang().pick(self.ko, self.en, self.ja)
     }
 }
 
@@ -227,7 +225,7 @@ pub(crate) const TEST_FEATURE: AppFeature = AppFeature {
     label: "board",
     folder: None,
     subject_chat: None,
-    name: Text { ko: "보드", en: "Board" },
+    name: Text { ko: "보드", en: "Board", ja: "ボード" },
     size: (800.0, 600.0),
     min_size: (400.0, 300.0),
     max_windows: 12,
@@ -235,7 +233,7 @@ pub(crate) const TEST_FEATURE: AppFeature = AppFeature {
     tab_reads_page_title: false,
     shortcut: "CmdOrCtrl+Shift+B",
     symbol: "square.grid.2x2",
-    new_window: Text { ko: "새 보드 탭", en: "New Board Tab" },
+    new_window: Text { ko: "새 보드 탭", en: "New Board Tab", ja: "新規ボードタブ" },
     in_menus: true,
     commands: &["board_list", "board_add"],
     tools: Vec::new,

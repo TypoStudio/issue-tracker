@@ -122,6 +122,7 @@ pub fn start(app: &AppHandle) {
                 (
                     "이 컴퓨터의 에이전트에 앱의 기능을 열지 못했습니다.",
                     "Could not open the app's features to the agents on this computer.",
+                    "このコンピューターのエージェントにアプリの機能を公開できませんでした。",
                 ),
             );
         }
@@ -150,6 +151,7 @@ async fn update_registrations(app: &AppHandle) {
                 (
                     &format!("{name}에 등록된 앱의 연결을 고치지 못했습니다."),
                     &format!("Could not update the app's entry in {name}."),
+                    &format!("{name}に登録されたアプリの接続を修正できませんでした。"),
                 ),
             );
         }
@@ -157,7 +159,7 @@ async fn update_registrations(app: &AppHandle) {
 }
 
 /// A notice that the settings' "AI 에이전트" section needs the person, once per `key` per run.
-fn notice(app: &AppHandle, key: &str, what: (&str, &str)) {
+fn notice(app: &AppHandle, key: &str, what: (&str, &str, &str)) {
     crate::shell::notice::settings_need_you(app, &format!("external-agents/{key}"), what, crate::shell::notice::Section::Agents);
 }
 

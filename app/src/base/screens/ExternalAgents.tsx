@@ -44,19 +44,20 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
 
   const statusBadge = (a: ExternalAgentView) =>
     a.status === 'registered' ? (
-      <Badge variant="success" label={w('추가됨', 'Added')} />
+      <Badge variant="success" label={w('추가됨', 'Added', '追加済み')} />
     ) : a.status === 'registered_elsewhere' ? (
-      <Badge variant="warning" label={w('고쳐야 함', 'Needs an update')} />
+      <Badge variant="warning" label={w('고쳐야 함', 'Needs an update', '修正が必要')} />
     ) : null
   const statusLine = (a: ExternalAgentView) =>
     a.status === 'registered'
-      ? w(`${product}의 기능을 쓸 수 있습니다`, `Can use ${product}'s features`)
+      ? w(`${product}의 기능을 쓸 수 있습니다`, `Can use ${product}'s features`, `${product}の機能を使用できます`)
       : a.status === 'registered_elsewhere'
         ? w(
             `다른 위치에 있던 ${product}를 가리키고 있습니다. 앱을 옮겼거나 예전 복사본일 수 있습니다.`,
             `Points to ${product} in another place. The app may have moved, or it is an older copy.`,
+            `別の場所にあった${product}を指しています。アプリが移動されたか、古いコピーの可能性があります。`,
           )
-        : w('아직 추가하지 않았습니다', 'Not added yet')
+        : w('아직 추가하지 않았습니다', 'Not added yet', 'まだ追加されていません')
   const row = (a: ExternalAgentView) => {
     const add = (label: string) => (
       <Button
@@ -70,7 +71,7 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
     )
     const remove = (
       <Button
-        label={w('빼기', 'Remove')}
+        label={w('빼기', 'Remove', '外す')}
         size="sm" style={SMALL}
         isLoading={pressed === `${a.agent}:remove`}
         isDisabled={action.busy}
@@ -87,8 +88,8 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
           <Text type="supporting">{statusLine(a)}</Text>
         </div>
         <div className="aui-item-side">
-          {v?.enabled && a.status === 'not_registered' && add(w('추가', 'Add'))}
-          {v?.enabled && a.status === 'registered_elsewhere' && add(w('고치기', 'Update'))}
+          {v?.enabled && a.status === 'not_registered' && add(w('추가', 'Add', '追加'))}
+          {v?.enabled && a.status === 'registered_elsewhere' && add(w('고치기', 'Update', '修正'))}
           {listed(a) && remove}
         </div>
       </div>
@@ -99,11 +100,12 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
     <Card>
       <div className="stack">
         <div className="lm-head">
-          <SectionTitle icon={Plug} level={3}>{w('이 컴퓨터의 에이전트', 'Agents on this computer')}</SectionTitle>
+          <SectionTitle icon={Plug} level={3}>{w('이 컴퓨터의 에이전트', 'Agents on this computer', 'このコンピューターのエージェント')}</SectionTitle>
           <Text type="supporting">
             {w(
               `이 컴퓨터에 이미 설치된 AI 에이전트(Claude Code 같은)가 ${product}의 기능을 쓰게 할 수 있습니다.`,
               `AI agents already installed on this computer, such as Claude Code, can use ${product}'s features.`,
+              `このコンピューターにインストール済みのAIエージェント（Claude Code など）に${product}の機能を使わせることができます。`,
             )}
           </Text>
         </div>
@@ -113,10 +115,11 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
         ) : v ? (
           <>
             <Switch
-              label={w(`이 컴퓨터의 에이전트가 ${product}의 기능을 쓰게 하기`, `Let agents on this computer use ${product}'s features`)}
+              label={w(`이 컴퓨터의 에이전트가 ${product}의 기능을 쓰게 하기`, `Let agents on this computer use ${product}'s features`, `このコンピューターのエージェントに${product}の機能を使わせる`)}
               description={w(
                 '에이전트가 처음 쓸 때와, 무언가를 바꾸려 할 때마다 이 컴퓨터에서 먼저 묻습니다.',
                 'You are asked on this computer when an agent first uses them, and every time it wants to change something.',
+                'エージェントが初めて使うときと、何かを変更しようとするたびに、このコンピューターで事前に確認します。',
               )}
               value={v.enabled}
               isDisabled={action.busy}
@@ -124,7 +127,7 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
             />
             {v.enabled && installed.length === 0 && (
               <Text type="supporting">
-                {w('이 컴퓨터에서 찾은 에이전트가 없습니다.', 'No agents were found on this computer.')}
+                {w('이 컴퓨터에서 찾은 에이전트가 없습니다.', 'No agents were found on this computer.', 'このコンピューターでエージェントが見つかりませんでした。')}
               </Text>
             )}
             {!v.enabled && rows.length > 0 && (
@@ -132,6 +135,7 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
                 {w(
                   `꺼 두는 동안 아래 에이전트가 쓰려고 하면, 여기서 켜라는 안내를 받습니다.`,
                   `While this is off, the agents below are told to turn it on here if they try.`,
+                  `オフの間に下のエージェントが使おうとすると、ここでオンにするよう案内されます。`,
                 )}
               </Text>
             )}
@@ -141,6 +145,7 @@ export function ExternalAgents({ api, active = true }: { api: AppApi; active?: b
                 {w(
                   '추가하면 그 에이전트의 다음 새 대화부터 쓸 수 있습니다. Claude Desktop 은 다시 열어야 합니다.',
                   'Once added, it works from the agent’s next new conversation. Claude Desktop needs to be reopened.',
+                  '追加すると、そのエージェントの次の新しい会話から使用できます。Claude Desktop は開き直す必要があります。',
                 )}
               </Text>
             )}

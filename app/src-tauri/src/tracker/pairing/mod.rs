@@ -39,6 +39,7 @@ use crate::crypto::device_identity::{key_fingerprint, DeviceIdentity};
 use crate::crypto::keys::jwk_to_public;
 use crate::runtime::context::RuntimeContext;
 use crate::runtime::{origins, NativeConfirm, NativeConfirmKind, NativeDecision, SharedRuntime};
+use crate::shell::menu::UiLang;
 use crate::tracker::server::{checks, enroll, store};
 use crate::transport::{FeatureRouteAnswer, FeatureRouteRequest, FeatureRoutes, LocalTransportHandle};
 
@@ -339,21 +340,24 @@ async fn ask(ctx: &SharedRuntime, question: NativeConfirm) -> Result<(), PairErr
     }
 }
 
-fn korean() -> bool {
-    crate::shell::menu::menu_in_korean()
+fn lang() -> UiLang {
+    crate::shell::menu::ui_lang()
 }
 
 fn new_server_question(origin: &str) -> NativeConfirm {
-    let (summary, detail) = if korean() {
-        (
+    let (summary, detail) = match lang() {
+        UiLang::Ko => (
             format!("{origin} 에 이 컴퓨터를 연결할까요?"),
             format!("서버\t{origin}\n이 앱의 서버 목록에 없는 서버입니다. 주소가 맞고 믿을 수 있는 서버일 때만 연결하세요."),
-        )
-    } else {
-        (
+        ),
+        UiLang::En => (
             format!("Connect this computer to {origin}?"),
             format!("Server\t{origin}\nThis server is not in the app's server list. Connect only if the address is right and you trust it."),
-        )
+        ),
+        UiLang::Ja => (
+            format!("{origin} にこのコンピューターを接続しますか？"),
+            format!("サーバー\t{origin}\nこのアプリのサーバー一覧にないサーバーです。アドレスが正しく、信頼できるサーバーの場合にのみ接続してください。"),
+        ),
     };
     NativeConfirm { kind: NativeConfirmKind::ServerConnection, deployment_id: origin.to_string(), summary, detail }
 }
@@ -369,28 +373,43 @@ fn pairing_question(
     let browser_key = &view.browser_key_id;
     let org = view.org_id.as_deref().unwrap_or("-");
     let account = account_line(view);
-    let (summary, detail) = if korean() {
-        let already = if others.is_empty() { String::new() } else { format!("이미 승인된 브라우저\t{}\n", others.join(", ")) };
-        (
-            format!("브라우저 연결 확인 코드 {code}"),
-            format!(
-                "브라우저 화면의 코드와 아래 코드가 같은지, 아래 계정이 연결하려는 계정이 맞는지 확인하세요. 다르면 거부하세요 — 서버가 다른 브라우저의 키를 넣으려 한 것입니다.\n\n\
-                 확인 코드\t{code}\n계정\t{account}\n서버\t{origin}\n조직\t{org}\n브라우저 키\t{browser_key}\n브라우저 키 지문\t{browser_fingerprint}\n\
-                 이 컴퓨터 키 지문\t{device_fingerprint}\n{already}\n\
-                 허용하면 이 브라우저가 위 계정으로 이 컴퓨터의 에이전트에 명령을 보낼 수 있습니다."
-            ),
-        )
-    } else {
-        let already = if others.is_empty() { String::new() } else { format!("Browsers already approved\t{}\n", others.join(", ")) };
-        (
-            format!("Browser connection code {code}"),
-            format!(
-                "Check that the browser shows the same code and that the account below is the one you mean to connect. If either differs, deny — the server tried to put in another browser's key.\n\n\
-                 Code\t{code}\nAccount\t{account}\nServer\t{origin}\nOrganisation\t{org}\nBrowser key\t{browser_key}\nBrowser key fingerprint\t{browser_fingerprint}\n\
-                 This computer's key fingerprint\t{device_fingerprint}\n{already}\n\
-                 If you allow it, this browser can send commands to the agent on this computer as the account above."
-            ),
-        )
+    let (summary, detail) = match lang() {
+        UiLang::Ko => {
+            let already = if others.is_empty() { String::new() } else { format!("이미 승인된 브라우저\t{}\n", others.join(", ")) };
+            (
+                format!("브라우저 연결 확인 코드 {code}"),
+                format!(
+                    "브라우저 화면의 코드와 아래 코드가 같은지, 아래 계정이 연결하려는 계정이 맞는지 확인하세요. 다르면 거부하세요 — 서버가 다른 브라우저의 키를 넣으려 한 것입니다.\n\n\
+                     확인 코드\t{code}\n계정\t{account}\n서버\t{origin}\n조직\t{org}\n브라우저 키\t{browser_key}\n브라우저 키 지문\t{browser_fingerprint}\n\
+                     이 컴퓨터 키 지문\t{device_fingerprint}\n{already}\n\
+                     허용하면 이 브라우저가 위 계정으로 이 컴퓨터의 에이전트에 명령을 보낼 수 있습니다."
+                ),
+            )
+        }
+        UiLang::En => {
+            let already = if others.is_empty() { String::new() } else { format!("Browsers already approved\t{}\n", others.join(", ")) };
+            (
+                format!("Browser connection code {code}"),
+                format!(
+                    "Check that the browser shows the same code and that the account below is the one you mean to connect. If either differs, deny — the server tried to put in another browser's key.\n\n\
+                     Code\t{code}\nAccount\t{account}\nServer\t{origin}\nOrganisation\t{org}\nBrowser key\t{browser_key}\nBrowser key fingerprint\t{browser_fingerprint}\n\
+                     This computer's key fingerprint\t{device_fingerprint}\n{already}\n\
+                     If you allow it, this browser can send commands to the agent on this computer as the account above."
+                ),
+            )
+        }
+        UiLang::Ja => {
+            let already = if others.is_empty() { String::new() } else { format!("承認済みのブラウザー\t{}\n", others.join(", ")) };
+            (
+                format!("ブラウザー接続の確認コード {code}"),
+                format!(
+                    "ブラウザー画面のコードと下のコードが同じか、下のアカウントが接続しようとしているアカウントか確認してください。異なる場合は拒否してください — サーバーが別のブラウザーのキーを登録しようとしています。\n\n\
+                     確認コード\t{code}\nアカウント\t{account}\nサーバー\t{origin}\n組織\t{org}\nブラウザーキー\t{browser_key}\nブラウザーキーのフィンガープリント\t{browser_fingerprint}\n\
+                     このコンピューターのキーのフィンガープリント\t{device_fingerprint}\n{already}\n\
+                     許可すると、このブラウザーは上のアカウントでこのコンピューターのエージェントにコマンドを送信できます。"
+                ),
+            )
+        }
     };
     NativeConfirm { kind: NativeConfirmKind::ServerConnection, deployment_id: origin.to_string(), summary, detail }
 }
@@ -402,22 +421,28 @@ fn account_line(view: &enroll::PairingView) -> String {
 }
 
 fn past_records_question(origin: &str, browser_key_id: &str) -> NativeConfirm {
-    let (summary, detail) = if korean() {
-        (
+    let (summary, detail) = match lang() {
+        UiLang::Ko => (
             "이 브라우저에 과거 기록도 열어 줄까요?".to_string(),
             format!(
                 "예를 누르면 공유 중인 대화의 모든 키 세대를 이 브라우저에 전달합니다. 아니오를 누르면 현재 세대만 전달합니다.\n\n\
                  서버\t{origin}\n브라우저 키\t{browser_key_id}\n\n확실하지 않으면 아니오를 누르세요."
             ),
-        )
-    } else {
-        (
+        ),
+        UiLang::En => (
             "Open past records to this browser too?".to_string(),
             format!(
                 "Yes hands this browser every key generation of the shared conversations. No hands it the current generation only.\n\n\
                  Server\t{origin}\nBrowser key\t{browser_key_id}\n\nIf unsure, choose No."
             ),
-        )
+        ),
+        UiLang::Ja => (
+            "このブラウザーに過去の記録も公開しますか？".to_string(),
+            format!(
+                "「はい」を選ぶと、共有中の会話のすべてのキー世代をこのブラウザーに渡します。「いいえ」を選ぶと、現在の世代のみを渡します。\n\n\
+                 サーバー\t{origin}\nブラウザーキー\t{browser_key_id}\n\nわからない場合は「いいえ」を選んでください。"
+            ),
+        ),
     };
     NativeConfirm { kind: NativeConfirmKind::ServerConnection, deployment_id: origin.to_string(), summary, detail }
 }

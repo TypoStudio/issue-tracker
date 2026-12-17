@@ -13,7 +13,7 @@ import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { Text } from '@astryxdesign/core/Text'
 import { Cpu, FolderOpen, Globe, Pause, Play, RotateCcw, Search, Square, Trash2 } from 'lucide-react'
 import type { AppApi, LocalModelAdded, LocalModelFound, LocalModelHub, LocalModelStatus } from '../platform/api'
-import { ErrorNotice, Loading, SectionTitle, useAction, useResource, useWords } from '../ui'
+import { ErrorNotice, Loading, SectionTitle, useAction, useResource, useWords, type Words } from '../ui'
 
 const SMALL = { fontSize: 'var(--font-size-sm)' } as const
 
@@ -80,48 +80,49 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
   // Where a model comes from, readable: the built-in list, a store, or a Hugging Face repo.
   const sourceName = (kind: string, source: string) =>
     kind === 'pinned'
-      ? w('내장 목록', 'Built-in list')
+      ? w('내장 목록', 'Built-in list', '内蔵リスト')
       : kind === 'hub'
         ? source
         : ({
             ollama: 'Ollama',
             lmstudio: 'LM Studio',
-            huggingface: w('Hugging Face 캐시', 'Hugging Face cache'),
-            llamacpp: w('llama.cpp 캐시', 'llama.cpp cache'),
-            picked: w('고른 파일', 'Picked file'),
+            huggingface: w('Hugging Face 캐시', 'Hugging Face cache', 'Hugging Face キャッシュ'),
+            llamacpp: w('llama.cpp 캐시', 'llama.cpp cache', 'llama.cpp キャッシュ'),
+            picked: w('고른 파일', 'Picked file', '選択したファイル'),
           } as Record<string, string>)[source] ?? source
   // Only what is known is said: no badge at all when the model's tool support is not.
   const toolsBadge = (tools: 'yes' | 'no' | 'hint' | 'unknown') =>
     tools === 'yes' ? (
-      <Badge variant="success" label={w('앱 기능 사용 가능', 'Works with the app’s features')} />
+      <Badge variant="success" label={w('앱 기능 사용 가능', 'Works with the app’s features', 'アプリの機能に対応')} />
     ) : tools === 'no' ? (
-      <Badge variant="neutral" label={w('대화만 가능', 'Chat only')} />
+      <Badge variant="neutral" label={w('대화만 가능', 'Chat only', 'チャットのみ')} />
     ) : tools === 'hint' ? (
-      <Badge variant="neutral" label={w('앱 기능 사용 예상', 'May work with the app’s features')} />
+      <Badge variant="neutral" label={w('앱 기능 사용 예상', 'May work with the app’s features', 'アプリの機能に対応の見込み')} />
     ) : null
   const unusable: Record<string, string> = {
     ollama_tensors: w(
       'Ollama 전용 형식이라 여기서는 쓸 수 없습니다. Ollama 를 켜 두면 AI 에이전트 목록에 나타납니다.',
       'This is Ollama’s own format, so it cannot be used here. With Ollama running, it appears in the AI agent list.',
+      'Ollama 専用の形式のため、ここでは使えません。Ollama を起動しておくと、AI エージェントの一覧に表示されます。',
     ),
-    too_large: w('이 컴퓨터에는 너무 큰 모델입니다.', 'Too large for this computer.'),
-    projector: w('이미지를 읽는 보조 파일이라 혼자서는 쓸 수 없습니다.', 'A helper file for reading images; it cannot be used on its own.'),
-    adapter: w('다른 모델에 덧붙이는 파일이라 혼자서는 쓸 수 없습니다.', 'An add-on for another model; it cannot be used on its own.'),
-    embedding: w('글을 비교하는 용도의 모델이라 대화에는 쓸 수 없습니다.', 'Made for comparing texts, so it cannot be used for chat.'),
-    split: w('여러 조각으로 나뉜 파일이라 쓸 수 없습니다.', 'A file split in parts; it cannot be used.'),
-    no_template: w('대화에 쓸 수 없는 모델입니다.', 'A model that cannot be used for chat.'),
-    small_context: w('한 번에 읽을 수 있는 글이 너무 짧은 모델입니다.', 'A model that can read too little text at once.'),
-    not_gguf: w('AI 모델 파일이 아닙니다.', 'Not an AI model file.'),
+    too_large: w('이 컴퓨터에는 너무 큰 모델입니다.', 'Too large for this computer.', 'このコンピューターには大きすぎるモデルです。'),
+    projector: w('이미지를 읽는 보조 파일이라 혼자서는 쓸 수 없습니다.', 'A helper file for reading images; it cannot be used on its own.', '画像を読み取るための補助ファイルのため、単体では使えません。'),
+    adapter: w('다른 모델에 덧붙이는 파일이라 혼자서는 쓸 수 없습니다.', 'An add-on for another model; it cannot be used on its own.', '別のモデルに追加して使うファイルのため、単体では使えません。'),
+    embedding: w('글을 비교하는 용도의 모델이라 대화에는 쓸 수 없습니다.', 'Made for comparing texts, so it cannot be used for chat.', '文章の比較に使うモデルのため、チャットには使えません。'),
+    split: w('여러 조각으로 나뉜 파일이라 쓸 수 없습니다.', 'A file split in parts; it cannot be used.', '複数に分割されたファイルのため、使えません。'),
+    no_template: w('대화에 쓸 수 없는 모델입니다.', 'A model that cannot be used for chat.', 'チャットに使えないモデルです。'),
+    small_context: w('한 번에 읽을 수 있는 글이 너무 짧은 모델입니다.', 'A model that can read too little text at once.', '一度に読める文章が短すぎるモデルです。'),
+    not_gguf: w('AI 모델 파일이 아닙니다.', 'Not an AI model file.', 'AI モデルのファイルではありません。'),
   }
   const hubLoaded = hub != null && (hub.fetchedAt != null || hub.failure != null)
-  const isAdded = <Text type="supporting">{w('추가됨', 'Added')}</Text>
+  const isAdded = <Text type="supporting">{w('추가됨', 'Added', '追加済み')}</Text>
   // A found model is tried, and added once it runs.
   const add = (id: string) => (
-    <Button label={w('추가', 'Add')} size="sm" style={SMALL} isDisabled={locked} onClick={() => void apply(() => api.localModelUse(id))} />
+    <Button label={w('추가', 'Add', '追加')} size="sm" style={SMALL} isDisabled={locked} onClick={() => void apply(() => api.localModelUse(id))} />
   )
   const resume = (id: string, primary?: boolean) => (
     <Button
-      label={w('이어받기', 'Resume')}
+      label={w('이어받기', 'Resume', '再開')}
       icon={<Icon icon={Play} />}
       size="sm" style={SMALL}
       variant={primary ? 'primary' : undefined}
@@ -135,42 +136,42 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
     ) : paused?.id === id ? (
       resume(id, primary)
     ) : (
-      <Button label={w('내려받기', 'Download')} size="sm" style={SMALL} variant={primary ? 'primary' : undefined} isDisabled={locked} onClick={() => askDownload(id)} />
+      <Button label={w('내려받기', 'Download', 'ダウンロード')} size="sm" style={SMALL} variant={primary ? 'primary' : undefined} isDisabled={locked} onClick={() => askDownload(id)} />
     )
   const serverBadge = (a: LocalModelAdded) =>
     a.missing ? null : a.server === 'running' ? (
-      <Badge variant="success" label={w('실행 중', 'Running')} />
+      <Badge variant="success" label={w('실행 중', 'Running', '実行中')} />
     ) : a.server === 'starting' ? (
-      <Badge variant="neutral" label={w('시작 중', 'Starting')} />
+      <Badge variant="neutral" label={w('시작 중', 'Starting', '起動中')} />
     ) : a.server === 'failed' ? (
-      <Badge variant="error" label={w('멈춤', 'Stopped')} />
+      <Badge variant="error" label={w('멈춤', 'Stopped', '停止')} />
     ) : null
 
   const usable = !!v && v.supported && phase !== 'unsupported'
   // The lists to choose from: in the open while nothing is chosen, folded away once a model is.
   const picker = v && (
     <div className="stack">
-      <SegmentedControl label={w('모델 고르기', 'Choose a model')} value={tab} onChange={(t) => setTab(t as typeof tab)} size="sm" style={SMALL}>
-        <SegmentedControlItem value="recommended" label={w('추천', 'Recommended')} />
-        <SegmentedControlItem value="local" label={w('이미 받은 모델', 'Already on this computer')} />
-        <SegmentedControlItem value="hub" label={w('더 많은 모델', 'More models')} />
+      <SegmentedControl label={w('모델 고르기', 'Choose a model', 'モデルを選択')} value={tab} onChange={(t) => setTab(t as typeof tab)} size="sm" style={SMALL}>
+        <SegmentedControlItem value="recommended" label={w('추천', 'Recommended', 'おすすめ')} />
+        <SegmentedControlItem value="local" label={w('이미 받은 모델', 'Already on this computer', 'ダウンロード済みのモデル')} />
+        <SegmentedControlItem value="hub" label={w('더 많은 모델', 'More models', 'その他のモデル')} />
       </SegmentedControl>
 
       {tab === 'recommended' && (
         <>
           <Text type="supporting">
-            {w('추천은 이 컴퓨터에서 무리 없이 돌아가는 가장 큰 모델입니다. 잘 모르겠으면 추천을 받으십시오.', 'The recommended one is the largest that runs comfortably on this computer. If you are not sure, pick it.')}
-            {` ${w('내려받는 데 디스크 공간과 몇 분이 걸립니다. 도중에 일시중지했다가 나중에 이어받을 수 있고, 앱을 껐다 켜도 이어집니다.', 'Downloading takes disk space and a few minutes. You can pause it and continue later, even after quitting the app.')}`}
-            {v.freeDiskBytes != null && ` ${w('남은 디스크', 'Free disk')}: ${gb(v.freeDiskBytes)}`}
+            {w('추천은 이 컴퓨터에서 무리 없이 돌아가는 가장 큰 모델입니다. 잘 모르겠으면 추천을 받으십시오.', 'The recommended one is the largest that runs comfortably on this computer. If you are not sure, pick it.', 'おすすめは、このコンピューターで無理なく動く最大のモデルです。迷ったらおすすめを選んでください。')}
+            {` ${w('내려받는 데 디스크 공간과 몇 분이 걸립니다. 도중에 일시중지했다가 나중에 이어받을 수 있고, 앱을 껐다 켜도 이어집니다.', 'Downloading takes disk space and a few minutes. You can pause it and continue later, even after quitting the app.', 'ダウンロードにはディスク容量と数分の時間がかかります。途中で一時停止して後から再開でき、アプリを終了しても続きから再開できます。')}`}
+            {v.freeDiskBytes != null && ` ${w('남은 디스크', 'Free disk', 'ディスクの空き容量')}: ${gb(v.freeDiskBytes)}`}
           </Text>
           <div className="aui-list">
             {v.models.map((m) => (
               <Row
                 key={m.id}
                 name={m.label}
-                badge={m.recommended && m.fits ? <Badge variant="blue" label={w('추천', 'Recommended')} /> : null}
+                badge={m.recommended && m.fits ? <Badge variant="blue" label={w('추천', 'Recommended', 'おすすめ')} /> : null}
                 bytes={m.bytes}
-                remark={!m.fits && w('너무 큼', 'Too large')}
+                remark={!m.fits && w('너무 큼', 'Too large', '大きすぎます')}
                 action={m.fits && getButton(m.id, m.recommended && added.length === 0)}
               />
             ))}
@@ -182,18 +183,18 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
         <>
           <div className="lm-tab-head">
             <Text type="supporting">
-              {w('이 컴퓨터에 이미 있는 AI 모델을 찾아 그대로 씁니다. 다시 내려받지 않아도 됩니다.', 'Finds AI models already on this computer and uses them as they are. No new download is needed.')}
+              {w('이 컴퓨터에 이미 있는 AI 모델을 찾아 그대로 씁니다. 다시 내려받지 않아도 됩니다.', 'Finds AI models already on this computer and uses them as they are. No new download is needed.', 'このコンピューターにすでにある AI モデルを探して、そのまま使います。改めてダウンロードする必要はありません。')}
             </Text>
             <div className="actions">
               <Button
-                label={found?.scanned ? w('다시 찾기', 'Search again') : w('찾기', 'Search')}
+                label={found?.scanned ? w('다시 찾기', 'Search again', '再検索') : w('찾기', 'Search', '検索')}
                 icon={<Icon icon={Search} />}
                 size="sm" style={SMALL}
                 isDisabled={locked}
                 onClick={() => void scan()}
               />
               <Button
-                label={w('파일 고르기…', 'Pick a file…')}
+                label={w('파일 고르기…', 'Pick a file…', 'ファイルを選択…')}
                 icon={<Icon icon={FolderOpen} />}
                 size="sm" style={SMALL}
                 isDisabled={locked}
@@ -203,7 +204,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           </div>
           {loadingList === 'found' && <Loading />}
           {found?.scanned && found.entries.length === 0 && loadingList !== 'found' && (
-            <Text type="supporting">{w('찾은 모델이 없습니다', 'No models found')}</Text>
+            <Text type="supporting">{w('찾은 모델이 없습니다', 'No models found', 'モデルが見つかりません')}</Text>
           )}
           {found && found.entries.length > 0 && (
             <div className="aui-list">
@@ -230,11 +231,12 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
               {w(
                 'Hugging Face 에서 가져옵니다. 널리 알려진 게시자의 모델만 보이고, 내려받는 동안 파일이 맞는지 확인합니다. 이 앱에서 직접 써 본 모델은 아닙니다.',
                 'These come from Hugging Face. Only models from well-known publishers are listed, and each file is checked while it downloads. This app has not tried them itself.',
+                'Hugging Face から取得します。よく知られた公開元のモデルのみを表示し、ダウンロード中にファイルが正しいか確認します。このアプリで実際に試したモデルではありません。',
               )}
             </Text>
             <div className="actions">
               <Button
-                label={hub?.failure ? w('다시 시도', 'Try again') : hubLoaded ? w('새로 고침', 'Refresh') : w('목록 불러오기', 'Load the list')}
+                label={hub?.failure ? w('다시 시도', 'Try again', '再試行') : hubLoaded ? w('새로 고침', 'Refresh', '更新') : w('목록 불러오기', 'Load the list', '一覧を読み込む')}
                 icon={<Icon icon={Globe} />}
                 size="sm" style={SMALL}
                 isDisabled={locked}
@@ -245,7 +247,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           {loadingList === 'hub' && <Loading />}
           {hub?.failure && loadingList !== 'hub' && <Text role="status">{hub.failure}</Text>}
           {hubLoaded && !hub?.failure && hub.entries.length === 0 && loadingList !== 'hub' && (
-            <Text type="supporting">{w('이 컴퓨터에 맞는 새 모델이 없습니다', 'No new model fits this computer')}</Text>
+            <Text type="supporting">{w('이 컴퓨터에 맞는 새 모델이 없습니다', 'No new model fits this computer', 'このコンピューターに合う新しいモデルはありません')}</Text>
           )}
           {hub && hub.entries.length > 0 && (
             <div className="aui-list">
@@ -266,14 +268,15 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       )}
 
       <Text type="supporting">
-        {w('설명은 모델 크기를 기준으로 한 일반적인 안내입니다.', 'The descriptions are general guidance based on model size.')}
+        {w('설명은 모델 크기를 기준으로 한 일반적인 안내입니다.', 'The descriptions are general guidance based on model size.', '説明はモデルのサイズに基づく一般的な目安です。')}
       </Text>
-      <Collapsible defaultIsOpen={false} trigger={w('라이선스', 'Licenses')}>
+      <Collapsible defaultIsOpen={false} trigger={w('라이선스', 'Licenses', 'ライセンス')}>
         <div className="stack">
           <Text type="supporting">
             {w(
               '모델과 엔진을 만든 곳이 정한 사용 조건입니다. 내려받기 전에 확인할 수 있습니다.',
               'The terms of use set by whoever made the model and the engine. You can read them before downloading.',
+              'モデルとエンジンの提供元が定めた利用条件です。ダウンロードする前に確認できます。',
             )}
           </Text>
           <Text type="supporting">{`llama.cpp — ${v.engine.license}`}</Text>
@@ -293,7 +296,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
   )
   const progress = (received: number, total: number) => (
     <ProgressBar
-      label={w('내려받기 진행', 'Download progress')}
+      label={w('내려받기 진행', 'Download progress', 'ダウンロードの進行状況')}
       isLabelHidden
       value={received}
       max={Math.max(total, 1)}
@@ -306,11 +309,12 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
     <Card>
       <div className="stack">
         <div className="lm-head">
-          <SectionTitle icon={Cpu} level={3}>{w('내장 모델', 'Built-in model')}</SectionTitle>
+          <SectionTitle icon={Cpu} level={3}>{w('내장 모델', 'Built-in model', '内蔵モデル')}</SectionTitle>
           <Text type="supporting">
             {w(
               '인터넷 없이 이 컴퓨터 안에서 도는 AI 입니다. 한 번 내려받으면 계속 쓸 수 있고, 대화 내용이 밖으로 나가지 않습니다. 모델은 여러 개 추가할 수 있고, 위 AI 에이전트 목록에 나타납니다.',
               'An AI that runs inside this computer, with no internet needed once it is downloaded. What you say never leaves this computer. You can add several models; they appear in the AI agent list above.',
+              'インターネットなしで、このコンピューターの中で動く AI です。一度ダウンロードすれば使い続けられ、会話の内容が外部に送られることはありません。モデルは複数追加でき、上の AI エージェント一覧に表示されます。',
             )}
           </Text>
         </div>
@@ -321,15 +325,15 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
         {resource.loading ? (
           <Loading />
         ) : v && !usable ? (
-          <Text>{v.reason ?? w('이 컴퓨터에서는 쓸 수 없습니다.', 'Not available on this computer.')}</Text>
+          <Text>{v.reason ?? w('이 컴퓨터에서는 쓸 수 없습니다.', 'Not available on this computer.', 'このコンピューターでは使えません。')}</Text>
         ) : v ? (
           <>
             {v.phase.state === 'downloading' && (
               <div className="lm-block">
                 <Text role="status" weight="semibold">
                   {v.phase.what === 'engine'
-                    ? w('AI 를 돌리는 프로그램을 내려받는 중입니다', 'Downloading the program that runs the AI')
-                    : w('모델을 내려받는 중입니다', 'Downloading the model')}
+                    ? w('AI 를 돌리는 프로그램을 내려받는 중입니다', 'Downloading the program that runs the AI', 'AI を動かすプログラムをダウンロードしています')
+                    : w('모델을 내려받는 중입니다', 'Downloading the model', 'モデルをダウンロードしています')}
                 </Text>
                 {progress(v.phase.received, v.phase.total)}
                 <div className="lm-block-foot">
@@ -337,7 +341,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                     {gb(v.phase.received)} / {v.phase.total > 0 ? gb(v.phase.total) : '…'}
                   </Text>
                   <Button
-                    label={w('일시중지', 'Pause')}
+                    label={w('일시중지', 'Pause', '一時停止')}
                     icon={<Icon icon={Pause} />}
                     size="sm" style={SMALL}
                     onClick={() => void apply(api.localModelCancel)}
@@ -351,11 +355,11 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                 {progress(paused.received, paused.total)}
                 <div className="lm-block-foot">
                   <Text role="status" type="supporting">
-                    {w('내려받기를 멈췄습니다', 'Download paused')} · {w(`${gb(paused.received)} / ${gb(paused.total)} 받음`, `${gb(paused.received)} / ${gb(paused.total)} received`)}
+                    {w('내려받기를 멈췄습니다', 'Download paused', 'ダウンロードを一時停止しました')} · {w(`${gb(paused.received)} / ${gb(paused.total)} 받음`, `${gb(paused.received)} / ${gb(paused.total)} received`, `${gb(paused.received)} / ${gb(paused.total)} ダウンロード済み`)}
                   </Text>
                   <div className="actions">
                     <Button
-                      label={w('받던 것 지우기', 'Discard')}
+                      label={w('받던 것 지우기', 'Discard', '破棄')}
                       variant="ghost"
                       size="sm" style={SMALL}
                       isDisabled={locked}
@@ -372,6 +376,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                   {w(
                     '추가한 모델은 AI 에이전트 목록의 "내장 모델"에 모두 나오고, 대화마다 골라 쓸 수 있습니다. 추가만 해서는 돌지 않고, 대화가 그 모델을 처음 부를 때 켜집니다. RAM이 허락하는 만큼 여러 모델이 함께 돌고, 모자라면 가장 오래 안 쓴 모델부터 멈춥니다. 맨 위가 기본 모델입니다.',
                     'Every model added shows under "Built-in model" in the AI agent list, and each conversation can pick one. Adding one does not start it: it starts when a conversation first calls it. As many run at once as memory allows; when it runs short, the one used longest ago stops first. The top one is the default.',
+                    '追加したモデルはすべて AI エージェント一覧の「内蔵モデル」に表示され、会話ごとに選んで使えます。追加しただけでは動かず、会話がそのモデルを初めて呼び出したときに起動します。RAM が許す限り複数のモデルを同時に動かせ、足りなくなると最も長く使われていないモデルから停止します。一番上がデフォルトのモデルです。',
                   )}
                 </Text>
                 <div className="aui-list lm-current">
@@ -380,7 +385,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                       <div className="aui-item-main">
                         <div className="aui-item-title">
                           <Text weight="semibold">{a.label}</Text>
-                          {i === 0 && <Badge variant="blue" label={w('기본', 'Default')} />}
+                          {i === 0 && <Badge variant="blue" label={w('기본', 'Default', 'デフォルト')} />}
                           {serverBadge(a)}
                           {toolsBadge(a.tools)}
                         </div>
@@ -393,6 +398,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                             {w(
                               '파일이 없어졌거나 바뀌었습니다. 이 앱에서 잊고 다시 추가하십시오.',
                               'The file is gone or has changed. Forget it here and add it again.',
+                              'ファイルが見つからないか、変更されています。このアプリで登録を解除してから、もう一度追加してください。',
                             )}
                           </Text>
                         )}
@@ -401,7 +407,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                       <div className="aui-item-side">
                         {i > 0 && !a.missing && (
                           <Button
-                            label={w('기본으로', 'Make default')}
+                            label={w('기본으로', 'Make default', 'デフォルトにする')}
                             size="sm" style={SMALL}
                             isDisabled={locked}
                             onClick={() => void apply(() => api.localModelUse(a.id))}
@@ -409,7 +415,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                         )}
                         {a.server === 'failed' && (
                           <Button
-                            label={w('다시 시작', 'Start again')}
+                            label={w('다시 시작', 'Start again', '再起動')}
                             icon={<Icon icon={RotateCcw} />}
                             size="sm" style={SMALL}
                             variant="primary"
@@ -419,7 +425,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                         )}
                         {a.server === 'running' && (
                           <Button
-                            label={w('중지', 'Stop')}
+                            label={w('중지', 'Stop', '停止')}
                             icon={<Icon icon={Square} />}
                             size="sm" style={SMALL}
                             isDisabled={action.busy}
@@ -427,7 +433,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                           />
                         )}
                         <Button
-                          label={a.kind === 'found' ? w('잊기', 'Forget') : w('지우기', 'Remove')}
+                          label={a.kind === 'found' ? w('잊기', 'Forget', '登録解除') : w('지우기', 'Remove', '削除')}
                           icon={<Icon icon={Trash2} />}
                           size="sm" style={SMALL}
                           isDisabled={action.busy || a.server === 'starting'}
@@ -441,7 +447,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
             )}
             {phase !== 'downloading' &&
               (added.length > 0 ? (
-                <Collapsible defaultIsOpen={false} trigger={w('모델 추가', 'Add a model')}>
+                <Collapsible defaultIsOpen={false} trigger={w('모델 추가', 'Add a model', 'モデルを追加')}>
                   {picker}
                 </Collapsible>
               ) : (
@@ -453,20 +459,22 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       <AlertDialog
         isOpen={removing != null}
         onOpenChange={(open) => !open && setRemoving(null)}
-        title={ours ? w(`${removing?.label ?? ''} 모델을 지우시겠습니까?`, `Remove ${removing?.label ?? ''}?`) : w(`${removing?.label ?? ''} 모델을 잊으시겠습니까?`, `Forget ${removing?.label ?? ''}?`)}
+        title={ours ? w(`${removing?.label ?? ''} 모델을 지우시겠습니까?`, `Remove ${removing?.label ?? ''}?`, `${removing?.label ?? ''} を削除しますか？`) : w(`${removing?.label ?? ''} 모델을 잊으시겠습니까?`, `Forget ${removing?.label ?? ''}?`, `${removing?.label ?? ''} の登録を解除しますか？`)}
         description={
           ours
             ? w(
                 '다른 Ari 앱이 쓰지 않으면 모델 파일을 지웁니다. 다시 쓰려면 다시 내려받아야 합니다.',
                 'The model file is deleted unless another Ari app uses it. You would have to download it again.',
+                'ほかの Ari アプリが使っていなければ、モデルファイルを削除します。再び使うには、もう一度ダウンロードする必要があります。',
               )
             : w(
                 '이 앱에서만 잊습니다 — 파일은 그대로 둡니다.',
                 'Only this app forgets it — the file stays where it is.',
+                'このアプリで登録を解除するだけです — ファイルはそのまま残ります。',
               )
         }
-        actionLabel={ours ? w('지우기', 'Remove') : w('잊기', 'Forget')}
-        cancelLabel={w('취소', 'Cancel')}
+        actionLabel={ours ? w('지우기', 'Remove', '削除') : w('잊기', 'Forget', '登録解除')}
+        cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
           const id = removing?.id
           setRemoving(null)
@@ -476,13 +484,14 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       <AlertDialog
         isOpen={discarding}
         onOpenChange={setDiscarding}
-        title={w('받던 것을 지우시겠습니까?', 'Discard the paused download?')}
+        title={w('받던 것을 지우시겠습니까?', 'Discard the paused download?', 'ダウンロード途中のデータを削除しますか？')}
         description={w(
           '지금까지 받은 부분을 지워 디스크 공간을 비웁니다. 다음에 내려받으면 처음부터 다시 받습니다.',
           'What was received so far is deleted, which frees the disk space. Next time, the download starts over.',
+          'これまでにダウンロードした部分を削除して、ディスク容量を空けます。次回のダウンロードは最初からやり直しになります。',
         )}
-        actionLabel={w('지우기', 'Discard')}
-        cancelLabel={w('취소', 'Cancel')}
+        actionLabel={w('지우기', 'Discard', '削除')}
+        cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
           setDiscarding(false)
           void apply(api.localModelDiscard)
@@ -491,10 +500,10 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       <AlertDialog
         isOpen={replacing != null}
         onOpenChange={(open) => !open && setReplacing(null)}
-        title={w('다른 모델을 내려받으시겠습니까?', 'Download another model?')}
-        description={w(`받다 만 ${paused?.label ?? ''} 내려받기는 지워집니다.`, `The paused download of ${paused?.label ?? ''} is discarded.`)}
-        actionLabel={w('내려받기', 'Download')}
-        cancelLabel={w('취소', 'Cancel')}
+        title={w('다른 모델을 내려받으시겠습니까?', 'Download another model?', '別のモデルをダウンロードしますか？')}
+        description={w(`받다 만 ${paused?.label ?? ''} 내려받기는 지워집니다.`, `The paused download of ${paused?.label ?? ''} is discarded.`, `ダウンロード途中の ${paused?.label ?? ''} は破棄されます。`)}
+        actionLabel={w('내려받기', 'Download', 'ダウンロード')}
+        cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
           const id = replacing
           setReplacing(null)
@@ -506,34 +515,34 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
 }
 
 /** A rule of thumb from the file size, in plain words: a headline of what the model is like and one sentence of what it is good and not good at. */
-export function suitedFor(bytes: number, label: string, w: (ko: string, en: string) => string) {
+export function suitedFor(bytes: number, label: string, w: Words) {
   const g = bytes / 1e9
   const tier =
     g < 4
       ? {
-          headline: w('가볍고 빠름', 'Light and fast'),
-          detail: w('짧은 질문과 간단한 요약, 글 고쳐 쓰기에 좋습니다. 긴 글이나 복잡한 부탁은 어려워합니다.', 'Good for short questions, simple summaries and rewriting. Struggles with long texts or complicated requests.'),
+          headline: w('가볍고 빠름', 'Light and fast', '軽くて速い'),
+          detail: w('짧은 질문과 간단한 요약, 글 고쳐 쓰기에 좋습니다. 긴 글이나 복잡한 부탁은 어려워합니다.', 'Good for short questions, simple summaries and rewriting. Struggles with long texts or complicated requests.', '短い質問や簡単な要約、文章の書き直しに向いています。長い文章や複雑な依頼は苦手です。'),
         }
       : g < 6
         ? {
-            headline: w('일상 작업용', 'For everyday tasks'),
-            detail: w('요약, 번역, 글 다듬기 같은 가벼운 일상 작업에 알맞습니다.', 'Fits light everyday work such as summaries, translation and polishing text.'),
+            headline: w('일상 작업용', 'For everyday tasks', '日常作業向け'),
+            detail: w('요약, 번역, 글 다듬기 같은 가벼운 일상 작업에 알맞습니다.', 'Fits light everyday work such as summaries, translation and polishing text.', '要約、翻訳、文章の推敲など、軽い日常作業に向いています。'),
           }
         : g < 10
           ? {
-              headline: w('균형 잡힌 선택', 'A balanced choice'),
-              detail: w('긴 글 다듬기나 여러 단계의 부탁도 비교적 안정적으로 해내고, 앱 기능도 더 잘 씁니다.', 'Handles long texts and multi-step requests more reliably, and makes better use of the app’s features.'),
+              headline: w('균형 잡힌 선택', 'A balanced choice', 'バランス型'),
+              detail: w('긴 글 다듬기나 여러 단계의 부탁도 비교적 안정적으로 해내고, 앱 기능도 더 잘 씁니다.', 'Handles long texts and multi-step requests more reliably, and makes better use of the app’s features.', '長い文章の推敲や複数ステップの依頼も比較的安定してこなし、アプリの機能もうまく使えます。'),
             }
           : g <= 20
             ? {
-                headline: w('똑똑하지만 느림', 'Smarter, but slower'),
-                detail: w('복잡한 글쓰기와 어려운 부탁에 좋습니다. 답이 느리고 컴퓨터 자원을 많이 씁니다.', 'Good for complex writing and hard requests. Answers come slowly and it uses a lot of this computer’s resources.'),
+                headline: w('똑똑하지만 느림', 'Smarter, but slower', '賢いが遅い'),
+                detail: w('복잡한 글쓰기와 어려운 부탁에 좋습니다. 답이 느리고 컴퓨터 자원을 많이 씁니다.', 'Good for complex writing and hard requests. Answers come slowly and it uses a lot of this computer’s resources.', '複雑な文章作成や難しい依頼に向いています。応答が遅く、コンピューターのリソースを多く使います。'),
               }
             : {
-                headline: w('가장 강력 · 매우 느림', 'The strongest · very slow'),
-                detail: w('가장 어려운 작업용입니다. 답이 아주 오래 걸릴 수 있고, 성능이 낮은 컴퓨터에서는 쓰기 어렵습니다.', 'For the hardest work. Answers can take very long, and it is hard to use on a modest computer.'),
+                headline: w('가장 강력 · 매우 느림', 'The strongest · very slow', '最も高性能 · 非常に遅い'),
+                detail: w('가장 어려운 작업용입니다. 답이 아주 오래 걸릴 수 있고, 성능이 낮은 컴퓨터에서는 쓰기 어렵습니다.', 'For the hardest work. Answers can take very long, and it is hard to use on a modest computer.', '最も難しい作業向けです。応答に非常に時間がかかることがあり、性能の低いコンピューターでは使いにくいです。'),
               }
-  return /cod(e|er)/i.test(label) ? { ...tier, headline: `${tier.headline} · ${w('코드 작업용', 'for coding')}` } : tier
+  return /cod(e|er)/i.test(label) ? { ...tier, headline: `${tier.headline} · ${w('코드 작업용', 'for coding', 'コード作業向け')}` } : tier
 }
 
 /** One model in a list: a plain headline (the strong text) and sentence, then its name and size as quiet facts, and one action. */
@@ -569,7 +578,7 @@ function Row({
           {!remark && <span>{name}</span>}
           {byline && <span>{byline}</span>}
           <span>
-            <span>{w('용량', 'Size')}</span> <span>{gb(bytes)}</span>
+            <span>{w('용량', 'Size', '容量')}</span> <span>{gb(bytes)}</span>
           </span>
         </div>
       </div>

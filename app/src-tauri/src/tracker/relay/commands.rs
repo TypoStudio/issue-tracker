@@ -11,6 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::runtime::{NativeConfirm, NativeConfirmKind, NativeDecision, SharedRuntime};
+use crate::shell::menu::UiLang;
 use crate::shell::window_login::CommittedDocument;
 use crate::tracker::pairing::approvals::{self, BrowserApproval};
 use crate::tracker::server::{store, window_account};
@@ -119,24 +120,31 @@ pub async fn agent_window_revoke_browser(
 }
 
 fn remote_access_question(origin: &str, account: &str) -> NativeConfirm {
-    let (summary, detail) = if crate::shell::menu::menu_in_korean() {
-        (
+    let (summary, detail) = match crate::shell::menu::ui_lang() {
+        UiLang::Ko => (
             "다른 컴퓨터에서 서버를 거쳐 이 컴퓨터를 쓰도록 허용할까요?".to_string(),
             format!(
                 "서버\t{origin}\n계정\t{account}\n\
                  켜면 이 계정으로 이 컴퓨터에 연결(페어링)한 브라우저가 서버를 거쳐 이 컴퓨터의 에이전트에 명령을 보낼 수 있습니다. \
                  명령과 공유한 대화는 종단 간 암호화되어 서버는 내용을 읽을 수 없습니다."
             ),
-        )
-    } else {
-        (
+        ),
+        UiLang::En => (
             "Allow browsers to use this computer through the server?".to_string(),
             format!(
                 "Server\t{origin}\nAccount\t{account}\n\
                  When on, browsers paired with this computer as this account can send commands to its agent through the server. \
                  Commands and shared conversations are end-to-end encrypted; the server cannot read them."
             ),
-        )
+        ),
+        UiLang::Ja => (
+            "ほかのコンピューターからサーバー経由でこのコンピューターを使えるようにしますか？".to_string(),
+            format!(
+                "サーバー\t{origin}\nアカウント\t{account}\n\
+                 オンにすると、このアカウントでこのコンピューターに接続（ペアリング）したブラウザーが、サーバー経由でこのコンピューターのエージェントにコマンドを送信できます。\
+                 コマンドと共有した会話はエンドツーエンドで暗号化され、サーバーは内容を読めません。"
+            ),
+        ),
     };
     NativeConfirm { kind: NativeConfirmKind::ServerConnection, deployment_id: origin.to_string(), summary, detail }
 }

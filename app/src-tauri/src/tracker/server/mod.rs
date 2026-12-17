@@ -38,6 +38,7 @@ use crate::crypto::device_identity::DeviceIdentity;
 use crate::crypto::keys::PublicJwk;
 use crate::runtime::context::RuntimeContext;
 use crate::runtime::{origins, NativeConfirm, NativeConfirmKind, NativeDecision, SharedRuntime};
+use crate::shell::menu::UiLang;
 use crate::shell::server_trust::{Answer, ServerGrant, ServerStep, ServerTrust, ServerWindow};
 use crate::shell::window_login::{self, CommittedDocument};
 use crate::transport::LocalTransportHandle;
@@ -253,22 +254,28 @@ pub fn next_step(ctx: &dyn RuntimeContext, origin: &str, account: &str) -> Resul
 
 /// The question put to the person before this computer is connected to an account.
 pub fn enrollment_question(origin: &str, shown_as: &str) -> NativeConfirm {
-    let (summary, detail) = if crate::shell::menu::menu_in_korean() {
-        (
+    let (summary, detail) = match crate::shell::menu::ui_lang() {
+        UiLang::Ko => (
             format!("이 컴퓨터를 {origin} 의 {shown_as} 에 연결할까요?"),
             format!(
                 "서버\t{origin}\n계정\t{shown_as}\n연결하면 이 서버의 이 계정으로 이 컴퓨터에서 에이전트를 실행할 수 있게 됩니다. \
                  이 서버를 믿을 수 있을 때만 연결하세요."
             ),
-        )
-    } else {
-        (
+        ),
+        UiLang::En => (
             format!("Connect this computer to {shown_as} on {origin}?"),
             format!(
                 "Server\t{origin}\nAccount\t{shown_as}\nOnce connected, this account on this server can run the agent on this \
                  computer. Connect only if you trust this server."
             ),
-        )
+        ),
+        UiLang::Ja => (
+            format!("このコンピューターを {origin} の {shown_as} に接続しますか？"),
+            format!(
+                "サーバー\t{origin}\nアカウント\t{shown_as}\n接続すると、このサーバーのこのアカウントでこのコンピューターのエージェントを実行できるようになります。\
+                 このサーバーを信頼できる場合にのみ接続してください。"
+            ),
+        ),
     };
     NativeConfirm { kind: NativeConfirmKind::ServerConnection, deployment_id: origin.to_string(), summary, detail }
 }

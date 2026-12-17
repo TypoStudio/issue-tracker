@@ -94,13 +94,13 @@ impl AppWindow {
     /// What the window's tab reads (macOS): the title without the product's name.
     #[cfg(target_os = "macos")]
     fn tab_title(self) -> &'static str {
-        let ko = super::menu::menu_in_korean();
-        let tr = |korean: &'static str, english: &'static str| if ko { korean } else { english };
+        let lang = super::menu::ui_lang();
+        let tr = |korean: &'static str, english: &'static str, japanese: &'static str| lang.pick(korean, english, japanese);
         match self {
             AppWindow::App => feature::app().name.get(),
-            AppWindow::Agent => tr("대화", "Conversations"),
-            AppWindow::Settings => tr("설정", "Settings"),
-            AppWindow::Logs => tr("활동 로그", "Activity Log"),
+            AppWindow::Agent => tr("대화", "Conversations", "会話"),
+            AppWindow::Settings => tr("설정", "Settings", "設定"),
+            AppWindow::Logs => tr("활동 로그", "Activity Log", "アクティビティログ"),
             AppWindow::Guide | AppWindow::Chat => "",
         }
     }
@@ -110,16 +110,16 @@ impl AppWindow {
     }
 
     fn title(self) -> String {
-        let ko = super::menu::menu_in_korean();
-        let tr = |korean: &'static str, english: &'static str| if ko { korean } else { english };
+        let lang = super::menu::ui_lang();
+        let tr = |korean: &'static str, english: &'static str, japanese: &'static str| lang.pick(korean, english, japanese);
         match self {
             AppWindow::App => format!("{PRODUCT} — {}", feature::app().name.get()),
-            AppWindow::Agent => format!("{PRODUCT} — {}", tr("대화", "Conversations")),
+            AppWindow::Agent => format!("{PRODUCT} — {}", tr("대화", "Conversations", "会話")),
             // The settings and log windows' titles as they were.
             AppWindow::Settings => format!("{PRODUCT} 설정"),
             AppWindow::Logs => format!("{PRODUCT} — 활동 로그"),
-            AppWindow::Guide => format!("{PRODUCT} — {}", tr("AI 에이전트 준비", "Set up an AI agent")),
-            AppWindow::Chat => format!("{PRODUCT} — {}", tr("대화", "Chat")),
+            AppWindow::Guide => format!("{PRODUCT} — {}", tr("AI 에이전트 준비", "Set up an AI agent", "AIエージェントの準備")),
+            AppWindow::Chat => format!("{PRODUCT} — {}", tr("대화", "Chat", "会話")),
         }
     }
 

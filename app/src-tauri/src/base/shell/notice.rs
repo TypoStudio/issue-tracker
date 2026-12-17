@@ -17,6 +17,7 @@ use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
 use super::app_windows::{self, AppWindow, Signal};
+use super::menu::UiLang;
 
 const PRODUCT: &str = env!("BRAND_PRODUCT_NAME");
 
@@ -44,14 +45,11 @@ impl Section {
     }
 
     /// The tab's name as the settings window shows it.
-    fn name(self, korean: bool) -> &'static str {
-        match (self, korean) {
-            (Section::General, true) => "일반",
-            (Section::General, false) => "General",
-            (Section::Agents, true) => "AI 에이전트",
-            (Section::Agents, false) => "AI agents",
-            (Section::Updates, true) => "업데이트",
-            (Section::Updates, false) => "Updates",
+    fn name(self, lang: UiLang) -> &'static str {
+        match self {
+            Section::General => lang.pick("일반", "General", "一般"),
+            Section::Agents => lang.pick("AI 에이전트", "AI agents", "AIエージェント"),
+            Section::Updates => lang.pick("업데이트", "Updates", "アップデート"),
         }
     }
 
@@ -64,12 +62,13 @@ impl Section {
     }
 }
 
-/// The notification's text: what happened (`what`, one sentence in each language), then where.
-pub fn body(what: (&str, &str), section: Section, korean: bool) -> String {
-    if korean {
-        format!("{} 설정 › {}에서 확인해 주세요.", what.0, section.name(true))
-    } else {
-        format!("{} Check Settings › {}.", what.1, section.name(false))
+/// The notification's text: what happened (`what`, one sentence in each language: Korean, English,
+/// Japanese), then where.
+pub fn body(what: (&str, &str, &str), section: Section, lang: UiLang) -> String {
+    match lang {
+        UiLang::Ko => format!("{} 설정 › {}에서 확인해 주세요.", what.0, section.name(lang)),
+        UiLang::En => format!("{} Check Settings › {}.", what.1, section.name(lang)),
+        UiLang::Ja => format!("{}設定 › {}で確認してください。", what.2, section.name(lang)),
     }
 }
 
@@ -101,12 +100,13 @@ pub fn install(app: &AppHandle) {
 }
 
 /// Tells the person that `section` of the settings needs them, unless `key` was already shown this
-/// run. `what` says what happened, in Korean and in English (the OS language picks, as the menus).
-pub fn settings_need_you(app: &AppHandle, key: &str, what: (&str, &str), section: Section) {
+/// run. `what` says what happened, in Korean, English and Japanese (the OS language picks, as the
+/// menus).
+pub fn settings_need_you(app: &AppHandle, key: &str, what: (&str, &str, &str), section: Section) {
     if !first_time(shown(), key) {
         return;
     }
-    let text = body(what, section, super::menu::menu_in_korean());
+    let text = body(what, section, super::menu::ui_lang());
     eprintln!("[notice] {key}: {text}");
     let shown = app
         .notification()
@@ -134,9 +134,10 @@ mod tests {
 
     #[test]
     fn the_text_says_what_and_where() {
-        let what = ("Codex 등록을 고치지 못했습니다.", "Could not update Codex.");
-        assert_eq!(body(what, Section::Agents, true), "Codex 등록을 고치지 못했습니다. 설정 › AI 에이전트에서 확인해 주세요.");
-        assert_eq!(body(what, Section::Agents, false), "Could not update Codex. Check Settings › AI agents.");
+        let what = ("Codex 등록을 고치지 못했습니다.", "Could not update Codex.", "Codex の登録を修正できませんでした。");
+        assert_eq!(body(what, Section::Agents, UiLang::Ko), "Codex 등록을 고치지 못했습니다. 설정 › AI 에이전트에서 확인해 주세요.");
+        assert_eq!(body(what, Section::Agents, UiLang::En), "Could not update Codex. Check Settings › AI agents.");
+        assert_eq!(body(what, Section::Agents, UiLang::Ja), "Codex の登録を修正できませんでした。設定 › AIエージェントで確認してください。");
         for s in Section::ALL {
             assert_eq!(Section::ALL.into_iter().find(|x| x.key() == s.key()), Some(s));
         }

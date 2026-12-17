@@ -90,7 +90,7 @@ export function Confirm({ api }: { api: AppApi }) {
             <div className="stack">
               <div className="section-title">
                 <Icon icon={Globe} size="sm" color="secondary" />
-                <Text weight="semibold">{w('요청 출처', 'Request origin')}</Text>
+                <Text weight="semibold">{w('요청 출처', 'Request origin', 'リクエスト元')}</Text>
               </div>
               <pre data-testid="confirm-origin" className="exact-text">
                 {view.deploymentId}
@@ -106,15 +106,15 @@ export function Confirm({ api }: { api: AppApi }) {
       ) : !error ? (
         <EmptyState
           icon={<Icon icon={CircleCheck} color="secondary" />}
-          title={w('이미 처리된 확인입니다', 'This question is closed')}
-          description={w('이 창을 닫아도 됩니다.', 'You can close this window.')}
+          title={w('이미 처리된 확인입니다', 'This question is closed', 'この確認はすでに処理されています')}
+          description={w('이 창을 닫아도 됩니다.', 'You can close this window.', 'このウィンドウは閉じてかまいません。')}
         />
       ) : null}
       <ErrorNotice error={error} />
       <footer className="confirm-actions">
-        <Button ref={deny} label={w('거부', 'Deny')} icon={<Icon icon={X} />} isDisabled={!view || busy} onClick={() => void answer(false)} />
+        <Button ref={deny} label={w('거부', 'Deny', '拒否')} icon={<Icon icon={X} />} isDisabled={!view || busy} onClick={() => void answer(false)} />
         <Button
-          label={w('허용', 'Allow')}
+          label={w('허용', 'Allow', '許可')}
           icon={<Icon icon={Check} />}
           variant="primary"
           isDisabled={!view || busy || loading}

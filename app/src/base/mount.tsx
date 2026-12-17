@@ -5,6 +5,7 @@ import { createBundledAgent, createBundledTarget } from './platform/agent'
 import { createAgentSettings } from './platform/agentSettings'
 import { App, type AstryxStrings, type ScreenName } from './App'
 import { createTauriApi, pendingAgentSettings } from './platform/tauri'
+import { langOf } from './ui'
 import type { AppApi } from './platform/api'
 
 /** How a page's window takes part in the agent, and — for an app screen — what it shows. */
@@ -62,7 +63,7 @@ export function mount(name: string, screen?: AppScreen) {
         ? settings
         : { ...pendingAgentSettings, registerFolder: settings.registerFolder, removeFolder: settings.removeFolder },
   )
-  const lang = navigator.language.toLowerCase().startsWith('ko') ? 'ko' : 'en'
+  const lang = langOf(navigator.language)
   document.documentElement.lang = lang
   return mountAndReportBoot(
     document.getElementById('root')!,

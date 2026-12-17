@@ -8,114 +8,146 @@ import { Text } from '@astryxdesign/core/Text'
 /** Whether this build carries an optional module (scripts/modules.mjs). */
 export const hasModule = (name: 'servers' | 'standalone') => __MODULES__.includes(name)
 /** The screens' language, set once by `App`. The app's own: the app's screens need no agent package for it. */
-const LangContext = createContext<'ko' | 'en'>('en')
+export type UiLang = 'ko' | 'en' | 'ja'
+const LangContext = createContext<UiLang>('en')
 export const LangProvider = LangContext.Provider
 export const useLang = () => useContext(LangContext)
-export const useWords = () => {
-  const lang = useLang()
-  return useCallback((ko: string, en: string) => (lang === 'ko' ? ko : en), [lang])
+/** The screens' language from the OS: Korean, Japanese, English otherwise. */
+export function langOf(locale: string): UiLang {
+  const l = locale.toLowerCase()
+  return l.startsWith('ko') ? 'ko' : l.startsWith('ja') ? 'ja' : 'en'
 }
-// What an error code says, in Korean and English. The app's own screens add theirs (`addErrorTexts`).
-const known: Record<string, [string, string]> = {
+/** Picks the text for `lang`; Japanese falls back to English where a text has none. */
+export function pick(lang: UiLang, ko: string, en: string, ja?: string) {
+  return lang === 'ko' ? ko : lang === 'ja' ? (ja ?? en) : en
+}
+export type Words = (ko: string, en: string, ja?: string) => string
+export const useWords = (): Words => {
+  const lang = useLang()
+  return useCallback((ko: string, en: string, ja?: string) => pick(lang, ko, en, ja), [lang])
+}
+// What an error code says, in Korean, English and Japanese. The app's own screens add theirs (`addErrorTexts`).
+type ErrorTexts = [ko: string, en: string, ja?: string]
+const known: Record<string, ErrorTexts> = {
   agent_not_connected: [
     '에이전트 연결이 준비되지 않았습니다. 앱 통합 후 다시 시도하십시오.',
     'The agent connection is not ready. Try again after app integration.',
+    'エージェントとの接続の準備ができていません。アプリの連携後にもう一度お試しください。',
   ],
-  connection_unavailable: ['연결할 수 없습니다. 다시 시도하십시오.', 'Could not connect. Try again.'],
-  SIGNATURE_INVALID: ['패키지 서명을 확인할 수 없습니다.', 'The package signature could not be verified.'],
-  SIGNATURE_MISSING: ['서명이 없어 설치하지 않았습니다.', 'The package is unsigned and was not installed.'],
+  connection_unavailable: ['연결할 수 없습니다. 다시 시도하십시오.', 'Could not connect. Try again.', '接続できません。もう一度お試しください。'],
+  SIGNATURE_INVALID: ['패키지 서명을 확인할 수 없습니다.', 'The package signature could not be verified.', 'パッケージの署名を確認できません。'],
+  SIGNATURE_MISSING: ['서명이 없어 설치하지 않았습니다.', 'The package is unsigned and was not installed.', '署名がないため、インストールしませんでした。'],
   DOWNGRADE: [
     '설치했던 버전이나 이 앱이 아는 배포 버전보다 오래된 패키지는 설치할 수 없습니다.',
     'A package older than one installed before, or than the release this app knows of, cannot be installed.',
+    '以前にインストールしたバージョンや、このアプリが把握しているリリースより古いパッケージはインストールできません。',
   ],
-  NO_RELEASE: ['배포된 패키지가 없습니다.', 'No package has been published.'],
-  OFFLINE: ['인터넷에 연결할 수 없습니다.', 'Cannot reach the internet.'],
-  INVALID_UPDATE_ADDRESS: ['올바른 업데이트 주소를 입력하십시오.', 'Enter a valid update address.'],
-  invalid_url: ['올바른 서버 주소를 입력하십시오.', 'Enter a valid server address.'],
-  runner_required: ['먼저 설정에서 에이전트를 연결하십시오.', 'Set up a runner in Settings first.'],
-  not_found: ['찾을 수 없습니다. 목록을 새로 고치십시오.', 'It is no longer there. Refresh the list.'],
-  unavailable: ['저장소를 열 수 없습니다.', 'Storage cannot open.'],
-  UNSUPPORTED: ['이 컴퓨터에서는 내장 모델을 쓸 수 없습니다.', 'The built-in model cannot run on this computer.'],
-  UNKNOWN_MODEL: ['알 수 없는 모델입니다. 목록을 새로 고치십시오.', 'Unknown model. Refresh the list.'],
+  NO_RELEASE: ['배포된 패키지가 없습니다.', 'No package has been published.', 'リリースされたパッケージはありません。'],
+  OFFLINE: ['인터넷에 연결할 수 없습니다.', 'Cannot reach the internet.', 'インターネットに接続できません。'],
+  INVALID_UPDATE_ADDRESS: ['올바른 업데이트 주소를 입력하십시오.', 'Enter a valid update address.', '正しいアップデートのアドレスを入力してください。'],
+  invalid_url: ['올바른 서버 주소를 입력하십시오.', 'Enter a valid server address.', '正しいサーバーアドレスを入力してください。'],
+  runner_required: ['먼저 설정에서 에이전트를 연결하십시오.', 'Set up a runner in Settings first.', '先に設定でエージェントを接続してください。'],
+  not_found: ['찾을 수 없습니다. 목록을 새로 고치십시오.', 'It is no longer there. Refresh the list.', '見つかりません。一覧を更新してください。'],
+  unavailable: ['저장소를 열 수 없습니다.', 'Storage cannot open.', 'ストレージを開けません。'],
+  UNSUPPORTED: ['이 컴퓨터에서는 내장 모델을 쓸 수 없습니다.', 'The built-in model cannot run on this computer.', 'このコンピューターでは内蔵モデルを使用できません。'],
+  UNKNOWN_MODEL: ['알 수 없는 모델입니다. 목록을 새로 고치십시오.', 'Unknown model. Refresh the list.', '不明なモデルです。一覧を更新してください。'],
   TOO_LARGE: [
     '이 모델은 이 컴퓨터에는 너무 큽니다.',
     'This model is too large for this computer.',
+    'このモデルはこのコンピューターには大きすぎます。',
   ],
-  NO_SPACE: ['디스크 공간이 모자랍니다. 공간을 비운 뒤 다시 시도하십시오.', 'Not enough disk space. Free some up and try again.'],
+  NO_SPACE: ['디스크 공간이 모자랍니다. 공간을 비운 뒤 다시 시도하십시오.', 'Not enough disk space. Free some up and try again.', 'ディスクの空き容量が足りません。空き容量を確保してから、もう一度お試しください。'],
   BUSY: [
     '다른 작업이 진행 중이거나 창이 이미 열려 있습니다. 잠시 뒤 다시 시도하십시오.',
     'Something else is in progress, or a dialog is already open. Try again in a moment.',
+    '別の処理が進行中か、ウィンドウがすでに開いています。しばらくしてからもう一度お試しください。',
   ],
   UNUSABLE: [
     '이 모델은 쓸 수 없습니다. 파일이 바뀌었거나 이 앱이 읽지 못하는 모델입니다.',
     'This model cannot be used. The file changed, or this app cannot read it.',
+    'このモデルは使用できません。ファイルが変更されたか、このアプリでは読み込めないモデルです。',
   ],
   NOT_GGUF: [
     'AI 모델 파일이 아닙니다.',
     'That is not an AI model file.',
+    'AIモデルのファイルではありません。',
   ],
-  ONE_FILE: ['파일을 하나만 고르십시오.', 'Pick exactly one file.'],
-  OWN_FOLDER: ['이 앱의 폴더 안에 있는 파일은 고를 수 없습니다.', 'A file inside this app’s own folder cannot be picked.'],
+  ONE_FILE: ['파일을 하나만 고르십시오.', 'Pick exactly one file.', 'ファイルを1つだけ選択してください。'],
+  OWN_FOLDER: ['이 앱의 폴더 안에 있는 파일은 고를 수 없습니다.', 'A file inside this app’s own folder cannot be picked.', 'このアプリのフォルダ内にあるファイルは選択できません。'],
   OLLAMA_TENSORS: [
     'Ollama 전용 형식이라 여기서는 쓸 수 없습니다. Ollama 를 켜 두면 AI 에이전트 목록에 나타납니다.',
     'This is Ollama’s own format, so it cannot be used here. With Ollama running, it appears in the AI agent list.',
+    'Ollama 専用の形式のため、ここでは使用できません。Ollama を起動しておくと、AIエージェントの一覧に表示されます。',
   ],
   PROJECTOR: [
     '이미지를 읽는 보조 파일이라 혼자서는 쓸 수 없습니다.',
     'A helper file for reading images; it cannot be used on its own.',
+    '画像を読み込むための補助ファイルのため、単独では使用できません。',
   ],
   ADAPTER: [
     '다른 모델에 덧붙이는 파일이라 혼자서는 쓸 수 없습니다.',
     'An add-on for another model; it cannot be used on its own.',
+    '別のモデルに追加して使うファイルのため、単独では使用できません。',
   ],
   EMBEDDING: [
     '글을 비교하는 용도의 모델이라 대화에는 쓸 수 없습니다.',
     'Made for comparing texts, so it cannot be used for chat.',
+    '文章の比較用のモデルのため、会話には使用できません。',
   ],
   SPLIT: [
     '여러 조각으로 나뉜 파일이라 쓸 수 없습니다.',
     'A file split in parts; it cannot be used.',
+    '複数に分割されたファイルのため、使用できません。',
   ],
   NO_TEMPLATE: [
     '대화에 쓸 수 없는 모델입니다.',
     'That model cannot be used for chat.',
+    '会話には使用できないモデルです。',
   ],
   SMALL_CONTEXT: [
     '한 번에 읽을 수 있는 글이 너무 짧은 모델입니다.',
     'That model can read too little text at once.',
+    '一度に読み込めるテキストが短すぎるモデルです。',
   ],
-  FAILED: ['작업을 마치지 못했습니다. 다시 시도하십시오.', 'It could not be finished. Try again.'],
+  FAILED: ['작업을 마치지 못했습니다. 다시 시도하십시오.', 'It could not be finished. Try again.', '処理を完了できませんでした。もう一度お試しください。'],
   EXTERNAL_OFF: [
     '먼저 이 컴퓨터의 에이전트가 기능을 쓰게 하는 설정을 켜십시오.',
     'First turn on the setting that lets agents on this computer use the features.',
+    '先に、このコンピューターのエージェントに機能を使わせる設定をオンにしてください。',
   ],
   AGENT_NOT_INSTALLED: [
     '이 컴퓨터에서 그 에이전트를 찾을 수 없습니다. 목록을 새로 고치십시오.',
     'That agent is not on this computer any more. Refresh the list.',
+    'このコンピューターでそのエージェントが見つかりません。一覧を更新してください。',
   ],
   AGENT_CONFIG_INVALID: [
     '그 에이전트의 설정 파일을 읽을 수 없어 건드리지 않았습니다. 그 앱에서 설정을 고친 뒤 다시 시도하십시오.',
     'That agent’s settings file could not be read, so it was left as it is. Fix it in that app, then try again.',
+    'そのエージェントの設定ファイルを読み込めなかったため、変更しませんでした。そのアプリで設定を修正してから、もう一度お試しください。',
   ],
   AGENT_TIMED_OUT: [
     '에이전트가 너무 오래 답하지 않았습니다. 잠시 뒤 다시 시도하십시오.',
     'The agent took too long to answer. Try again in a moment.',
+    'エージェントの応答に時間がかかりすぎました。しばらくしてからもう一度お試しください。',
   ],
   AGENT_FAILED: [
     '에이전트의 설정을 바꾸지 못했습니다. 자세한 내용은 활동 로그에 있습니다.',
     'The agent’s settings could not be changed. The activity log has the details.',
+    'エージェントの設定を変更できませんでした。詳細はアクティビティログにあります。',
   ],
-  UNKNOWN_AGENT: ['알 수 없는 에이전트입니다.', 'Unknown agent.'],
+  UNKNOWN_AGENT: ['알 수 없는 에이전트입니다.', 'Unknown agent.', '不明なエージェントです。'],
   STORAGE_KEY_LOST: [
     '저장소 키를 찾을 수 없습니다. 저장소 복구 항목을 확인하십시오.',
     'The storage key is missing. See storage recovery.',
+    'ストレージのキーが見つかりません。ストレージの復旧の項目を確認してください。',
   ],
 }
-/** Adds an app screen's error codes and what they say ([Korean, English]). */
-export function addErrorTexts(texts: Record<string, [string, string]>) {
+/** Adds an app screen's error codes and what they say ([Korean, English, Japanese]). */
+export function addErrorTexts(texts: Record<string, ErrorTexts>) {
   Object.assign(known, texts)
 }
-export function errorText(error: unknown, ko: boolean) {
+/** `lang` is the screen's language; `true`/`false` (Korean or not) is still accepted. */
+export function errorText(error: unknown, lang: UiLang | boolean) {
   const raw =
     error instanceof Error
       ? error.message
@@ -123,7 +155,9 @@ export function errorText(error: unknown, ko: boolean) {
         ? String(error.message)
         : String(error)
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : raw
-  return known[code]?.[ko ? 0 : 1] ?? raw
+  const l: UiLang = lang === true ? 'ko' : lang === false ? 'en' : lang
+  const texts = known[code]
+  return texts ? pick(l, texts[0], texts[1], texts[2]) : raw
 }
 export function PageHead({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
@@ -154,9 +188,9 @@ export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => vo
     <div role="alert">
       <Banner
         status="error"
-        title={w('요청을 마치지 못했습니다', 'Could not finish')}
-        description={errorText(error, lang === 'ko')}
-        endContent={retry ? <Button label={w('다시 시도', 'Try again')} onClick={retry} /> : undefined}
+        title={w('요청을 마치지 못했습니다', 'Could not finish', 'リクエストを完了できませんでした')}
+        description={errorText(error, lang)}
+        endContent={retry ? <Button label={w('다시 시도', 'Try again', '再試行')} onClick={retry} /> : undefined}
       />
     </div>
   ) : null
@@ -166,7 +200,7 @@ export function Loading() {
   return (
     <div className="loading" role="status">
       <Spinner />
-      <Text>{w('불러오는 중입니다…', 'Loading…')}</Text>
+      <Text>{w('불러오는 중입니다…', 'Loading…', '読み込んでいます…')}</Text>
     </div>
   )
 }

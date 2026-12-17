@@ -461,19 +461,19 @@ pub fn setup(app: &AppHandle, background: bool) {
     zoom::restore(app);
     #[cfg(all(target_os = "macos", feature = "servers"))]
     {
-        let ko = menu::menu_in_korean();
-        let tr = |korean: &'static str, english: &'static str| if ko { korean } else { english };
-        servers::set_titlebar_labels(tr("뒤로", "Back"), tr("새로고침", "Reload"), tr("새 탭", "New Tab"));
+        let lang = menu::ui_lang();
+        let tr = |korean: &'static str, english: &'static str, japanese: &'static str| lang.pick(korean, english, japanese);
+        servers::set_titlebar_labels(tr("뒤로", "Back", "戻る"), tr("새로고침", "Reload", "再読み込み"), tr("새 탭", "New Tab", "新規タブ"));
         servers::install_tab_key_monitor(app.clone());
         // Right-clicking a tab: AppKit has no hook for adding to the menu it would show, so the
         // shell puts up its own. The labels come from here to keep every menu string together.
         servers::install_tab_context_menu(
             app.clone(),
             servers::TabMenuLabels {
-                new_tab: tr("새 탭", "New Tab"),
-                duplicate: tr("탭 복제", "Duplicate Tab"),
-                duplicate_in_window: tr("탭을 새 창으로 복제", "Duplicate Tab in New Window"),
-                close: tr("탭 닫기", "Close Tab"),
+                new_tab: tr("새 탭", "New Tab", "新規タブ"),
+                duplicate: tr("탭 복제", "Duplicate Tab", "タブを複製"),
+                duplicate_in_window: tr("탭을 새 창으로 복제", "Duplicate Tab in New Window", "タブを新規ウインドウに複製"),
+                close: tr("탭 닫기", "Close Tab", "タブを閉じる"),
             },
         );
     }

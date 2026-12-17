@@ -92,6 +92,7 @@ pub fn looks_like_source(dir: &Path) -> Result<(), String> {
             tr(
                 "저장소 루트 폴더를 선택하세요. server/start.js 가 없습니다",
                 "Choose the repository root folder: it has no server/start.js",
+                "リポジトリのルートフォルダーを選択してください。server/start.js がありません",
             ),
             dir.display()
         ))
@@ -135,7 +136,7 @@ pub fn check(dir: &Path) -> Result<(), StartError> {
         "DEV_SOURCE_INCOMPLETE",
         format!(
             "{} ({})\n{}",
-            tr("소스 폴더에서 실행할 준비가 되지 않았습니다", "The source folder is not ready to run"),
+            tr("소스 폴더에서 실행할 준비가 되지 않았습니다", "The source folder is not ready to run", "ソースフォルダーから実行する準備ができていません"),
             dir.display(),
             problems.join("\n")
         ),
@@ -161,7 +162,7 @@ pub fn find_node() -> Result<PathBuf, StartError> {
         } else {
             Err(server_error(
                 "DEV_NODE_MISSING",
-                format!("STANDALONE_DEV_NODE: {} {}", path.display(), tr("파일이 없습니다", "does not exist")),
+                format!("STANDALONE_DEV_NODE: {} {}", path.display(), tr("파일이 없습니다", "does not exist", "ファイルがありません")),
             ))
         };
     }
@@ -173,6 +174,7 @@ pub fn find_node() -> Result<PathBuf, StartError> {
                 tr(
                     "node 를 찾지 못했습니다. Node.js 를 설치하거나 STANDALONE_DEV_NODE 에 node 경로를 지정하세요.",
                     "node was not found. Install Node.js or set STANDALONE_DEV_NODE to its path.",
+                    "node が見つかりませんでした。Node.js をインストールするか、STANDALONE_DEV_NODE に node のパスを指定してください。",
                 ),
             )
         })

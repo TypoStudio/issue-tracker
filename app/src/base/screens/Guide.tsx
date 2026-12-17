@@ -15,12 +15,12 @@ import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { Text } from '@astryxdesign/core/Text'
 import { Bot, Download, ExternalLink, HardDrive, LogIn, Pause, Play, RefreshCw } from 'lucide-react'
 import type { AppApi, ClaudeCodeView, LocalModelStatus, SetupOffer, SetupStatusView } from '../platform/api'
-import { addErrorTexts, ErrorNotice, Loading, SectionTitle, useAction, useLang, useResource, useWords } from '../ui'
+import { addErrorTexts, ErrorNotice, Loading, pick, SectionTitle, useAction, useLang, useResource, useWords, type UiLang } from '../ui'
 import { gb } from './LocalModel'
 
 addErrorTexts({
-  NOT_FOUND: ['이 컴퓨터에서 더는 찾을 수 없습니다. "다시 확인"을 누르십시오.', 'It is no longer on this computer. Press “Check again”.'],
-  NEEDS_KEY: ['이것은 키가 있어야 쓸 수 있습니다. 설정에서 키와 함께 추가하십시오.', 'This one needs a key. Add it with its key in Settings.'],
+  NOT_FOUND: ['이 컴퓨터에서 더는 찾을 수 없습니다. "다시 확인"을 누르십시오.', 'It is no longer on this computer. Press “Check again”.', 'このコンピューターでは見つからなくなりました。「再確認」を押してください。'],
+  NEEDS_KEY: ['이것은 키가 있어야 쓸 수 있습니다. 설정에서 키와 함께 추가하십시오.', 'This one needs a key. Add it with its key in Settings.', 'これはキーが必要です。設定でキーと一緒に追加してください。'],
 })
 
 /** How often the built-in model's status is asked for while a download or a start is under way. */
@@ -102,12 +102,13 @@ export function Guide({ api }: { api: AppApi }) {
     <main className="page guide-page">
       <section className="runner-guide stack" aria-labelledby="setup-title">
         <SectionTitle icon={Bot} id="setup-title">
-          {w('AI 에이전트 준비하기', 'Set up an AI agent')}
+          {w('AI 에이전트 준비하기', 'Set up an AI agent', 'AIエージェントを準備する')}
         </SectionTitle>
         <Text>
           {w(
             'AI 에이전트는 이 앱에서 부탁한 일을 알아듣고 대신 해 주는 AI 입니다. 한 번만 준비하면 됩니다.',
             'An AI agent is the AI that understands what you ask for in this app and does it for you. You only need to set it up once.',
+            'AIエージェントは、このアプリで頼んだことを理解して代わりに実行してくれるAIです。準備は一度だけで済みます。',
           )}
         </Text>
         <ErrorNotice error={action.error} />
@@ -118,33 +119,33 @@ export function Guide({ api }: { api: AppApi }) {
           <Card>
             <div className="stack">
               <SectionTitle icon={RefreshCw} level={3}>
-                {w('이 컴퓨터에 이미 있는 AI', 'Already on this computer')}
+                {w('이 컴퓨터에 이미 있는 AI', 'Already on this computer', 'このコンピューターにすでにあるAI')}
               </SectionTitle>
-              <ul className="setup-offers" aria-label={w('이 컴퓨터에서 찾은 것', 'Found on this computer')}>
+              <ul className="setup-offers" aria-label={w('이 컴퓨터에서 찾은 것', 'Found on this computer', 'このコンピューターで見つかったもの')}>
                 {status.offers.map((offer) => (
                   <li key={offer.key} className="setup-offer">
                     <div className="stack">
                       <Text>
                         <strong>{offer.name}</strong>{' '}
-                        {offer.usedBefore && <Badge variant="neutral" label={w('전에 쓰던 것', 'Used before')} />}
+                        {offer.usedBefore && <Badge variant="neutral" label={w('전에 쓰던 것', 'Used before', '以前に使用')} />}
                       </Text>
                       <Text type="supporting">
                         {offer.kind === 'cli'
-                          ? w('AI 에이전트 프로그램', 'AI agent program') + (offer.version ? ` · ${offer.version}` : '')
+                          ? w('AI 에이전트 프로그램', 'AI agent program', 'AIエージェントプログラム') + (offer.version ? ` · ${offer.version}` : '')
                           : offer.needsKey
-                            ? w('키가 있어야 쓸 수 있습니다', 'Needs a key to use')
-                            : w(`이 컴퓨터의 AI 서버 · 모델 ${offer.models}개`, `AI server on this computer · ${offer.models} model${offer.models === 1 ? '' : 's'}`) +
+                            ? w('키가 있어야 쓸 수 있습니다', 'Needs a key to use', '使用にはキーが必要です')
+                            : w(`이 컴퓨터의 AI 서버 · 모델 ${offer.models}개`, `AI server on this computer · ${offer.models} model${offer.models === 1 ? '' : 's'}`, `このコンピューターのAIサーバー · モデル${offer.models}個`) +
                               (offer.modelNames.length > 0
                                 ? `: ${offer.modelNames.join(', ')}${offer.modelNames.length < offer.models ? ', …' : ''}`
                                 : '')}
                       </Text>
                     </div>
                     {offer.needsKey ? (
-                      <Button label={w('설정에서 키 넣기', 'Add its key in Settings')} isDisabled={busy} onClick={toSettings} />
+                      <Button label={w('설정에서 키 넣기', 'Add its key in Settings', '設定でキーを入力')} isDisabled={busy} onClick={toSettings} />
                     ) : (
                       <Button
                         variant="primary"
-                        label={w('사용하기', 'Use this')}
+                        label={w('사용하기', 'Use this', '使用する')}
                         tooltip={offer.name}
                         isDisabled={busy}
                         onClick={() => useThis(offer)}
@@ -160,15 +161,16 @@ export function Guide({ api }: { api: AppApi }) {
         <Card>
           <div className="stack">
             <SectionTitle icon={LogIn} level={3}>
-              {w('로그인해서 쓰기', 'Sign in and use')}
+              {w('로그인해서 쓰기', 'Sign in and use', 'ログインして使う')}
             </SectionTitle>
-            <Text type="supporting">{w('Claude 구독으로 쓰기', 'Use your Claude subscription')}</Text>
+            <Text type="supporting">{w('Claude 구독으로 쓰기', 'Use your Claude subscription', 'Claude のサブスクリプションで使う')}</Text>
             {status.claudeCodeFound ? (
               <>
                 <Text>
                   {w(
                     '이 컴퓨터에 Claude Code 가 있습니다. 처음 쓴다면 로그인부터 하고, 위 목록에서 Claude Code 옆의 "사용하기"를 누르십시오.',
                     'Claude Code is on this computer. If it is new, sign in first, then press “Use this” next to it above.',
+                    'このコンピューターに Claude Code があります。初めて使う場合はまずログインし、上の一覧で Claude Code の横にある「使用する」を押してください。',
                   )}
                 </Text>
                 <ClaudeCodeSetup api={api} view={status.claudeCode} onChange={() => void check()} />
@@ -179,18 +181,19 @@ export function Guide({ api }: { api: AppApi }) {
                   {w(
                     'Claude 의 유료 요금제(Pro 또는 Max)가 있어야 하고, Claude 를 만든 회사(Anthropic)에서 Claude Code 를 설치해야 합니다. 설치하고 로그인한 뒤 "다시 확인"을 누르면 위 목록에 나타납니다.',
                     'This needs a paid Claude plan (Pro or Max) and Claude Code installed from Anthropic, the company that makes Claude. Once it’s installed and you’ve signed in, press “Check again” and it shows up above.',
+                    'Claude の有料プラン（Pro または Max）が必要で、Claude を開発した会社（Anthropic）から Claude Code をインストールする必要があります。インストールしてログインした後に「再確認」を押すと、上の一覧に表示されます。',
                   )}
                 </Text>
                 <ClaudeCodeSetup api={api} view={status.claudeCode} onChange={() => void check()} />
                 <div className="actions">
                   <Button
-                    label={w('설치 안내 열기', 'Open the install page')}
+                    label={w('설치 안내 열기', 'Open the install page', 'インストール案内を開く')}
                     icon={<Icon icon={ExternalLink} />}
                     isDisabled={busy}
                     onClick={() => void action.run(() => api.openInstallPage('claude-code'))}
                   />
                   <Button
-                    label={w('다시 확인', 'Check again')}
+                    label={w('다시 확인', 'Check again', '再確認')}
                     icon={<Icon icon={RefreshCw} />}
                     isLoading={checking}
                     isDisabled={busy}
@@ -203,7 +206,7 @@ export function Guide({ api }: { api: AppApi }) {
         </Card>
 
         <div className="actions">
-          <Button label={w('나중에', 'Not now')} variant="ghost" onClick={() => void action.run(api.closeRunnerGuide)} />
+          <Button label={w('나중에', 'Not now', '後で')} variant="ghost" onClick={() => void action.run(api.closeRunnerGuide)} />
         </div>
       </section>
     </main>
@@ -281,19 +284,20 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
       {w(
         '이 컴퓨터에서 도는 작은 모델이라, 클라우드에서 도는 AI 보다 느리고 할 수 있는 일도 적습니다.',
         'A small model running on this computer is slower and less capable than an AI running in the cloud.',
+        'このコンピューターで動く小さなモデルのため、クラウドで動くAIより遅く、できることも限られます。',
       )}
     </Text>
   )
-  const otherWays = <Text>{w('아래의 다른 방법을 쓰십시오.', 'Use one of the other ways below.')}</Text>
+  const otherWays = <Text>{w('아래의 다른 방법을 쓰십시오.', 'Use one of the other ways below.', '下の別の方法をお使いください。')}</Text>
 
   const body = () => {
     if (resource.loading) return <Loading />
     if (!v) return <ErrorNotice error={resource.error} retry={() => void resource.refresh()} />
     if (!v.supported || v.phase.state === 'unsupported') {
-      const generic = w('내장 모델은 Apple Silicon Mac 과 Windows x64 PC 에서 돌아갑니다.', 'The built-in model runs on Apple Silicon Macs and on Windows x64 PCs.')
+      const generic = w('내장 모델은 Apple Silicon Mac 과 Windows x64 PC 에서 돌아갑니다.', 'The built-in model runs on Apple Silicon Macs and on Windows x64 PCs.', '内蔵モデルは Apple Silicon Mac と Windows x64 PC で動作します。')
       return (
         <>
-          <Banner status="warning" title={w('이 컴퓨터에서는 쓸 수 없습니다', 'Not available on this computer')} description={ko ? (v.reason ?? generic) : generic} />
+          <Banner status="warning" title={w('이 컴퓨터에서는 쓸 수 없습니다', 'Not available on this computer', 'このコンピューターでは使用できません')} description={ko ? (v.reason ?? generic) : generic} />
           {otherWays}
         </>
       )
@@ -306,10 +310,10 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
           <ProgressBar
             label={
               p.what === 'engine'
-                ? w('AI 엔진을 받는 중', 'Downloading the AI engine')
+                ? w('AI 엔진을 받는 중', 'Downloading the AI engine', 'AIエンジンをダウンロード中')
                 : startedLabel.current
-                  ? w(`AI 모델을 받는 중: ${startedLabel.current}`, `Downloading the model: ${startedLabel.current}`)
-                  : w('AI 모델을 받는 중', 'Downloading the model')
+                  ? w(`AI 모델을 받는 중: ${startedLabel.current}`, `Downloading the model: ${startedLabel.current}`, `AIモデルをダウンロード中: ${startedLabel.current}`)
+                  : w('AI 모델을 받는 중', 'Downloading the model', 'AIモデルをダウンロード中')
             }
             value={p.received}
             max={Math.max(p.total, 1)}
@@ -319,12 +323,12 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
             {`${gb(p.received)} / ${p.total > 0 ? gb(p.total) : '…'}` +
               (minutes !== null
                 ? minutes <= 1
-                  ? w(' · 1분쯤 남았습니다', ' · about a minute left')
-                  : w(` · 약 ${minutes}분 남았습니다`, ` · about ${minutes} minutes left`)
+                  ? w(' · 1분쯤 남았습니다', ' · about a minute left', ' · 残り約1分')
+                  : w(` · 약 ${minutes}분 남았습니다`, ` · about ${minutes} minutes left`, ` · 残り約${minutes}分`)
                 : '')}
           </Text>
           <div className="actions">
-            <Button label={w('일시중지', 'Pause')} icon={<Icon icon={Pause} />} isDisabled={disabled} onClick={() => apply(api.localModelCancel)} />
+            <Button label={w('일시중지', 'Pause', '一時停止')} icon={<Icon icon={Pause} />} isDisabled={disabled} onClick={() => apply(api.localModelCancel)} />
           </div>
         </div>
       )
@@ -336,20 +340,20 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
             <strong>{`${sel.label} · ${gb(sel.bytes)}`}</strong>{' '}
             <Badge
               variant={v.phase.state === 'running' ? 'success' : 'neutral'}
-              label={v.phase.state === 'running' ? w('실행 중', 'Running') : v.phase.state === 'starting' ? w('시작 중', 'Starting') : w('준비됨', 'Ready')}
+              label={v.phase.state === 'running' ? w('실행 중', 'Running', '実行中') : v.phase.state === 'starting' ? w('시작 중', 'Starting', '起動中') : w('준비됨', 'Ready', '準備完了')}
             />
           </Text>
-          <Text>{w('이 컴퓨터에 받아 둔 내장 모델로 바로 대화할 수 있습니다.', 'The built-in model is on this computer, ready to talk.')}</Text>
+          <Text>{w('이 컴퓨터에 받아 둔 내장 모델로 바로 대화할 수 있습니다.', 'The built-in model is on this computer, ready to talk.', 'このコンピューターにダウンロード済みの内蔵モデルですぐに会話できます。')}</Text>
           {caveat}
           <div className="actions">
-            <Button variant="primary" label={w('사용하기', 'Use this')} tooltip={sel.label} isDisabled={disabled} onClick={useBuiltIn} />
+            <Button variant="primary" label={w('사용하기', 'Use this', '使用する')} tooltip={sel.label} isDisabled={disabled} onClick={useBuiltIn} />
           </div>
         </>
       )
     }
     const failed = v.phase.state === 'failed' && (
       <div role="alert">
-        <Banner status="error" title={w('내장 모델이 멈췄습니다', 'The built-in model stopped')} description={v.phase.message} />
+        <Banner status="error" title={w('내장 모델이 멈췄습니다', 'The built-in model stopped', '内蔵モデルが停止しました')} description={v.phase.message} />
       </div>
     )
     if (v.paused) {
@@ -361,10 +365,11 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
             {w(
               `${paused.label} 받기를 ${gb(paused.received)} / ${gb(paused.total)} 에서 멈췄습니다. 이어서 받으면 받던 곳부터 이어집니다.`,
               `The download of ${paused.label} stopped at ${gb(paused.received)} of ${gb(paused.total)}. Continuing picks up where it stopped.`,
+              `${paused.label} のダウンロードは ${gb(paused.received)} / ${gb(paused.total)} で停止しました。再開すると、停止した位置から続きをダウンロードします。`,
             )}
           </Text>
           <div className="actions">
-            <Button variant="primary" label={w('이어서 받기', 'Continue')} icon={<Icon icon={Play} />} isDisabled={disabled} onClick={() => download(paused.id, paused.label)} />
+            <Button variant="primary" label={w('이어서 받기', 'Continue', '再開')} icon={<Icon icon={Play} />} isDisabled={disabled} onClick={() => download(paused.id, paused.label)} />
           </div>
         </>
       )
@@ -378,7 +383,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
             <strong>{`${sel.label} · ${gb(sel.bytes)}`}</strong>
           </Text>
           <div className="actions">
-            <Button variant="primary" label={w('다시 시도', 'Try again')} isDisabled={disabled} onClick={() => apply(() => api.localModelUse(sel.id), true)} />
+            <Button variant="primary" label={w('다시 시도', 'Try again', '再試行')} isDisabled={disabled} onClick={() => apply(() => api.localModelUse(sel.id), true)} />
           </div>
         </>
       )
@@ -388,6 +393,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
         {w(
           `전에 고른 모델(${v.selected.label})의 파일이 없어졌거나 바뀌었습니다.`,
           `The model chosen before (${v.selected.label}) is gone: its file was removed or has changed.`,
+          `以前選んだモデル（${v.selected.label}）のファイルが削除されたか、変更されています。`,
         )}
       </Text>
     )
@@ -401,10 +407,10 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
           <Text>
             <strong>{`${other.label} · ${gb(other.bytes)}`}</strong>
           </Text>
-          <Text>{w('이 컴퓨터에 받아 둔 모델이 있습니다. 다시 받지 않고 바로 씁니다.', 'A model downloaded earlier is on this computer. It is used as it is, with no new download.')}</Text>
+          <Text>{w('이 컴퓨터에 받아 둔 모델이 있습니다. 다시 받지 않고 바로 씁니다.', 'A model downloaded earlier is on this computer. It is used as it is, with no new download.', 'このコンピューターにダウンロード済みのモデルがあります。再ダウンロードせずにそのまま使用します。')}</Text>
           {caveat}
           <div className="actions">
-            <Button variant="primary" label={w('받아 둔 모델 쓰기', 'Use the downloaded model')} isDisabled={disabled} onClick={() => apply(() => api.localModelUse(other.id), true)} />
+            <Button variant="primary" label={w('받아 둔 모델 쓰기', 'Use the downloaded model', 'ダウンロード済みのモデルを使う')} isDisabled={disabled} onClick={() => apply(() => api.localModelUse(other.id), true)} />
           </div>
         </>
       )
@@ -421,10 +427,12 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
               ? w(
                   `이 컴퓨터의 램(RAM)은 ${memory(v.ramBytes)} 라서 내장 모델을 돌리기에 부족합니다. 가장 작은 모델도 램이 ${memory(smallest)} 필요합니다.`,
                   `This computer’s memory (${memory(v.ramBytes)}) is too little to run the built-in model. The smallest one needs ${memory(smallest)}.`,
+                  `このコンピューターのメモリ（RAM）は ${memory(v.ramBytes)} のため、内蔵モデルを動かすには足りません。最も小さいモデルでも ${memory(smallest)} のメモリが必要です。`,
                 )
               : w(
                   `이 컴퓨터의 램(RAM)은 ${memory(v.ramBytes)} 라서 내장 모델을 돌리기에 부족합니다.`,
                   `This computer’s memory (${memory(v.ramBytes)}) is too little to run the built-in model.`,
+                  `このコンピューターのメモリ（RAM）は ${memory(v.ramBytes)} のため、内蔵モデルを動かすには足りません。`,
                 )}
           </Text>
           {otherWays}
@@ -442,20 +450,22 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
           {w(
             `이 컴퓨터의 램(RAM)이 ${memory(v.ramBytes)} 라서, 이 컴퓨터에서 무리 없이 돌아가는 이 모델을 골랐습니다.`,
             `This computer has ${memory(v.ramBytes)} of memory, so it picked this model, which runs comfortably on it.`,
+            `このコンピューターのメモリ（RAM）は ${memory(v.ramBytes)} なので、このコンピューターで無理なく動くこのモデルを選びました。`,
           )}
-          {v.freeDiskBytes != null && ` ${w('남은 디스크', 'Free disk')}: ${gb(v.freeDiskBytes)}.`}
+          {v.freeDiskBytes != null && ` ${w('남은 디스크', 'Free disk', 'ディスクの空き容量')}: ${gb(v.freeDiskBytes)}.`}
         </Text>
         <Text type="supporting">
           {w(
             '받는 도중에 일시중지했다가 나중에 이어서 받을 수 있고, 앱을 껐다 켜도 이어집니다.',
             'You can pause the download and continue it later, even after quitting the app.',
+            'ダウンロードは途中で一時停止して後から再開でき、アプリを終了して再起動しても続きから再開されます。',
           )}
         </Text>
         {caveat}
         <div className="actions">
           <Button
             variant="primary"
-            label={`${w('내장 모델 받기', 'Get the built-in model')} · ${gb(m.bytes)}`}
+            label={`${w('내장 모델 받기', 'Get the built-in model', '内蔵モデルをダウンロード')} · ${gb(m.bytes)}`}
             icon={<Icon icon={Download} />}
             isDisabled={disabled}
             onClick={() => download(m.id, m.label)}
@@ -468,12 +478,13 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
     <Card>
       <div className="stack">
         <SectionTitle icon={HardDrive} level={3}>
-          {w('내 컴퓨터에서만 돌리기', 'Run only on my computer')}
+          {w('내 컴퓨터에서만 돌리기', 'Run only on my computer', '自分のコンピューターだけで動かす')}
         </SectionTitle>
         <Text>
           {w(
             '이 앱이 내장 AI 모델을 이 컴퓨터에 받습니다. 계정은 필요 없고, 대화는 이 컴퓨터 안에서만 처리됩니다.',
             'The app downloads its built-in AI model to this computer. No account is needed, and your conversations are processed only on this computer.',
+            'このアプリが内蔵AIモデルをこのコンピューターにダウンロードします。アカウントは不要で、会話はこのコンピューター内でのみ処理されます。',
           )}
         </Text>
         <ErrorNotice error={action.error} />
@@ -484,31 +495,35 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
 }
 
 /** What a failed Claude Code install or sign-in says, by the code Rust answered with
- *  (`claude_code_setup::codes`, [Korean, English]). */
-const CLAUDE_CODE_ERRORS: Record<string, [string, string]> = {
-  busy: ['설치가 이미 진행 중입니다. 끝날 때까지 기다리십시오.', 'An install is already running. Wait for it to finish.'],
+ *  (`claude_code_setup::codes`, [Korean, English, Japanese]). */
+const CLAUDE_CODE_ERRORS: Record<string, [string, string, string]> = {
+  busy: ['설치가 이미 진행 중입니다. 끝날 때까지 기다리십시오.', 'An install is already running. Wait for it to finish.', 'インストールはすでに実行中です。完了するまでお待ちください。'],
   unsupported: [
     '이 컴퓨터에서는 바로 설치할 수 없습니다. 아래 명령을 직접 실행하십시오.',
     'It cannot be installed from here on this computer. Run the command below yourself.',
+    'このコンピューターではここから直接インストールできません。下のコマンドを自分で実行してください。',
   ],
   failed: [
     '설치하지 못했습니다. 인터넷 연결을 확인하고 다시 누르거나, 아래 명령을 직접 실행하십시오. 자세한 내용은 활동 로그에 있습니다.',
     'It could not be installed. Check the internet connection and press again, or run the command below yourself. The activity log has the details.',
+    'インストールできませんでした。インターネット接続を確認してもう一度押すか、下のコマンドを自分で実行してください。詳細はアクティビティログにあります。',
   ],
   timed_out: [
     '설치가 10분 안에 끝나지 않아 멈췄습니다. 인터넷 연결을 확인하고 다시 누르십시오.',
     'The install did not finish within 10 minutes and was stopped. Check the internet connection and press again.',
+    'インストールが10分以内に完了しなかったため停止しました。インターネット接続を確認してもう一度押してください。',
   ],
   not_found: [
     '이 컴퓨터에서 Claude Code 를 찾지 못했습니다. 먼저 설치하십시오.',
     'Claude Code was not found on this computer. Install it first.',
+    'このコンピューターで Claude Code が見つかりませんでした。先にインストールしてください。',
   ],
 }
 
-function claudeCodeErrorText(error: unknown, ko: boolean): string {
+function claudeCodeErrorText(error: unknown, lang: UiLang): string {
   const code = error instanceof Error ? error.message : String(error)
   const text = CLAUDE_CODE_ERRORS[code] ?? CLAUDE_CODE_ERRORS.failed!
-  return ko ? text[0] : text[1]
+  return pick(lang, text[0], text[1], text[2])
 }
 
 /**
@@ -518,7 +533,7 @@ function claudeCodeErrorText(error: unknown, ko: boolean): string {
  */
 function ClaudeCodeSetup({ api, view, onChange }: { api: AppApi; view: ClaudeCodeView; onChange: () => void }) {
   const w = useWords()
-  const ko = useLang() === 'ko'
+  const lang = useLang()
   const [busy, setBusy] = useState<'install' | 'signIn' | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Set when the installer finished but detection still does not see Claude Code.
@@ -531,7 +546,7 @@ function ClaudeCodeSetup({ api, view, onChange }: { api: AppApi; view: ClaudeCod
     try {
       await step()
     } catch (e) {
-      setError(claudeCodeErrorText(e, ko))
+      setError(claudeCodeErrorText(e, lang))
     } finally {
       setBusy(null)
     }
@@ -558,11 +573,12 @@ function ClaudeCodeSetup({ api, view, onChange }: { api: AppApi; view: ClaudeCod
                 {w(
                   'Anthropic 의 공식 설치 프로그램으로 이 컴퓨터에 설치합니다. 관리자 권한은 필요 없고 1–2분 걸립니다.',
                   'Installs it with Anthropic’s official installer. No administrator rights are needed, and it takes a minute or two.',
+                  'Anthropic の公式インストーラーでこのコンピューターにインストールします。管理者権限は不要で、1～2分かかります。',
                 )}
               </Text>
               <div className="actions">
                 <Button
-                  label={busy === 'install' ? w('설치하는 중…', 'Installing…') : w('Claude Code 설치', 'Install Claude Code')}
+                  label={busy === 'install' ? w('설치하는 중…', 'Installing…', 'インストール中…') : w('Claude Code 설치', 'Install Claude Code', 'Claude Code をインストール')}
                   icon={<Icon icon={Download} />}
                   isLoading={busy === 'install'}
                   isDisabled={!!busy}
@@ -576,6 +592,7 @@ function ClaudeCodeSetup({ api, view, onChange }: { api: AppApi; view: ClaudeCod
               {w(
                 '설치는 끝났지만 아직 Claude Code 를 찾지 못했습니다. 앱을 다시 시작해 보십시오.',
                 'The installer finished, but Claude Code is not found yet. Try restarting the app.',
+                'インストールは完了しましたが、まだ Claude Code が見つかりません。アプリを再起動してみてください。',
               )}
             </Text>
           )}
@@ -588,12 +605,13 @@ function ClaudeCodeSetup({ api, view, onChange }: { api: AppApi; view: ClaudeCod
                 {w(
                   '열린 창에서 브라우저로 로그인을 마친 뒤, 위 목록에서 Claude Code 옆의 "사용하기"를 누르십시오.',
                   'Finish signing in through the browser in the window that opened, then press “Use this” next to Claude Code above.',
+                  '開いたウィンドウでブラウザからログインを済ませた後、上の一覧で Claude Code の横にある「使用する」を押してください。',
                 )}
               </Text>
             )}
             <div className="actions">
               <Button
-                label={w('로그인 창 열기', 'Open sign-in window')}
+                label={w('로그인 창 열기', 'Open sign-in window', 'ログインウィンドウを開く')}
                 icon={<Icon icon={LogIn} />}
                 isLoading={busy === 'signIn'}
                 isDisabled={!!busy}
@@ -612,8 +630,8 @@ function ClaudeCodeSetup({ api, view, onChange }: { api: AppApi; view: ClaudeCod
         <>
           <Text type="supporting">
             {powershell
-              ? w('직접 설치하려면 PowerShell 에서 이 명령을 실행하십시오.', 'To install it yourself, run this in PowerShell.')
-              : w('직접 설치하려면 터미널에서 이 명령을 실행하십시오.', 'To install it yourself, run this in a terminal.')}
+              ? w('직접 설치하려면 PowerShell 에서 이 명령을 실행하십시오.', 'To install it yourself, run this in PowerShell.', '自分でインストールするには、PowerShell でこのコマンドを実行してください。')
+              : w('직접 설치하려면 터미널에서 이 명령을 실행하십시오.', 'To install it yourself, run this in a terminal.', '自分でインストールするには、ターミナルでこのコマンドを実行してください。')}
           </Text>
           <CodeBlock code={view.command} language={powershell ? 'powershell' : 'bash'} hasCopyButton />
         </>
