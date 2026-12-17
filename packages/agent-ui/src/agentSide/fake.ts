@@ -28,7 +28,7 @@ export interface FakeTurn {
 
 export interface FakeAgentOptions {
   inApp?: boolean
-  lang?: 'ko' | 'en'
+  lang?: 'ko' | 'en' | 'ja'
   /** Pause between streamed pieces. 0 in tests. */
   stepMs?: number
   /** The host's tools the agent can call (`FakeTurn.call`, which first asks for permission). */
@@ -77,7 +77,9 @@ const RUNNERS: RunnerStatus[] = [
 
 
 export function createFakeAgent(opts: FakeAgentOptions = {}): AgentSide {
-  const ko = (opts.lang ?? 'ko') === 'ko'
+  const lang = opts.lang ?? 'ko'
+  /** The pretend agent's own words, in the caller's language. */
+  const words = (ko: string, en: string, ja: string) => (lang === 'ko' ? ko : lang === 'ja' ? ja : en)
   const stepMs = opts.stepMs ?? 60
   const tools = opts.tools ?? {}
   const pause = (n = 1) => new Promise<void>((r) => setTimeout(r, stepMs * n))
@@ -153,8 +155,8 @@ export function createFakeAgent(opts: FakeAgentOptions = {}): AgentSide {
       input: args,
       ...(change ? { change } : {}),
       options: [
-        { id: 'allow_once', label: ko ? '이번만 허용' : 'Allow once', kind: 'allow_once' },
-        { id: 'reject_once', label: ko ? '거절' : 'Reject', kind: 'reject_once' },
+        { id: 'allow_once', label: words('이번만 허용', 'Allow once', '今回のみ許可'), kind: 'allow_once' },
+        { id: 'reject_once', label: words('거절', 'Reject', '拒否'), kind: 'reject_once' },
       ],
     }
     const l = live.get(id)!
@@ -193,7 +195,7 @@ export function createFakeAgent(opts: FakeAgentOptions = {}): AgentSide {
       const context = viewOf(id).getSnapshot()?.session.context
       if (opts.reply)
         await opts.reply({ text, context, say: (t) => stream(id, t), call: (name, args, change) => callWithPermission(id, name, args, change), stopped: () => l.stopped })
-      else await stream(id, context?.title ? (ko ? `"${context.title}"에 대해 말씀하셨습니다.` : `You asked about "${context.title}".`) : ko ? '네, 듣고 있습니다.' : "Yes, I'm listening.")
+      else await stream(id, context?.title ? words(`"${context.title}"에 대해 말씀하셨습니다.`, `You asked about "${context.title}".`, `「${context.title}」についてのご質問ですね。`) : words('네, 듣고 있습니다.', "Yes, I'm listening.", 'はい、聞いています。'))
       push(id, { kind: 'turnEnd', key: nextKey(), outcome: l.stopped ? 'interrupted' : 'completed' })
       const ended = viewOf(id).getSnapshot()?.session.status === 'exited'
       update(id, () => ({ session: { status: ended ? 'exited' : 'idle', awaitingReply: false, turnStartedAt: null } }))
@@ -205,14 +207,14 @@ export function createFakeAgent(opts: FakeAgentOptions = {}): AgentSide {
     const subjects: readonly Subject[] =
       opts.seed === true
         ? [
-            { kind: 'topic', id: '1', title: ko ? '이번 주 할 일 정리' : 'This week, sorted' },
-            { kind: 'topic', id: '2', title: ko ? '회의록 다듬기' : 'Minutes, tidied' },
+            { kind: 'topic', id: '1', title: words('이번 주 할 일 정리', 'This week, sorted', '今週のやること整理') },
+            { kind: 'topic', id: '2', title: words('회의록 다듬기', 'Minutes, tidied', '議事録の手直し') },
           ]
         : opts.seed
     for (const [i, context] of subjects.slice(0, 2).entries()) {
       const id = `seed-${i + 1}`
       create(id, { context }, 'exited', today - i * 86_400_000)
-      push(id, { kind: 'user', key: nextKey(), text: context.title ?? '' }, { kind: 'assistant', key: nextKey(), text: ko ? '정리했습니다.' : 'Done.' }, { kind: 'turnEnd', key: nextKey(), outcome: 'completed' })
+      push(id, { kind: 'user', key: nextKey(), text: context.title ?? '' }, { kind: 'assistant', key: nextKey(), text: words('정리했습니다.', 'Done.', '整理しました。') }, { kind: 'turnEnd', key: nextKey(), outcome: 'completed' })
       live.get(id)!.lastActivityAt = today - i * 86_400_000
     }
     summaries()
@@ -236,7 +238,7 @@ export function createFakeAgent(opts: FakeAgentOptions = {}): AgentSide {
       if (args.conversationId && live.has(args.conversationId)) return args.conversationId
       const id = args.conversationId ?? `s${Date.now().toString(36)}${++counter}`
       create(id, args, 'idle')
-      if (args.instructions) push(id, { kind: 'notice', key: nextKey(), text: (ko ? '이 대화의 지침: ' : 'Instructions for this conversation: ') + args.instructions })
+      if (args.instructions) push(id, { kind: 'notice', key: nextKey(), text: words('이 대화의 지침: ', 'Instructions for this conversation: ', 'この会話の指示: ') + args.instructions })
       summaries()
       if (args.prompt) await turn(id, args.prompt)
       return id
@@ -295,7 +297,7 @@ export function createFakeAgent(opts: FakeAgentOptions = {}): AgentSide {
     async ask({ prompt }) {
       await pause(6)
       const about = (prompt.split(/^---$/m).pop() ?? prompt).replace(/\s+/g, ' ').trim()
-      return { text: (ko ? '가짜 답: ' : 'Pretend answer: ') + about.slice(0, 120) }
+      return { text: words('가짜 답: ', 'Pretend answer: ', '仮の回答: ') + about.slice(0, 120) }
     },
     // The timeline read back as turns, the way the app's read routes give them: no result text.
     async transcript(id, options) {

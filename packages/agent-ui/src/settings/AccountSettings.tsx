@@ -25,7 +25,7 @@ import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { TextArea } from '@astryxdesign/core/TextArea'
 import { VStack } from '@astryxdesign/core/VStack'
-import { useLang, useT, type MessageKey } from '../i18n/I18n'
+import { intlLocale, useLang, useT, type MessageKey } from '../i18n/I18n'
 import { SMALL } from '../buttonStyle'
 import {
   AppToolsIcon,
@@ -274,24 +274,24 @@ function SettingsSection({ icon, title, description, action, children }: { icon?
   )
 }
 
-function SubscriptionQuota({ quota, lang }: { quota: AccountView['quota']; lang: string }) {
+function SubscriptionQuota({ quota, locale }: { quota: AccountView['quota']; locale: string }) {
   const t = useT()
   const percent = (n: number | undefined) => typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : undefined
   const windows = (quota?.windows ?? []).map((window) => {
     const used = percent(window.usedPercent)
     const remaining = percent(window.remainingPercent)
     const date = typeof window.resetsAt === 'number' ? new Date(window.resetsAt) : null
-    const reset = date && Number.isFinite(date.getTime()) ? date.toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) : null
+    const reset = date && Number.isFinite(date.getTime()) ? date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : null
     return { ...window, used, remaining, reset }
   }).filter((window) => window.used !== undefined || window.remaining !== undefined || window.reset !== null)
   const updated = typeof quota?.updatedAt === 'number' ? new Date(quota.updatedAt) : null
-  const asOf = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) : null
+  const asOf = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : null
   // No usage-limit data: nothing is drawn, rather than a title over a line saying so.
   if (!windows.length) return null
   return <div className="aui-quota">
     <Text type="supporting">{t('settings.quotaTitle')}{asOf ? ` · ${t('settings.quotaAsOf', { time: asOf })}` : ''}</Text>
     {windows.map((window, i) => {
-    const parts = [window.label, window.used !== undefined ? t('settings.quotaUsed', { percent: window.used.toLocaleString(lang) }) : null, window.remaining !== undefined ? t('settings.quotaRemaining', { percent: window.remaining.toLocaleString(lang) }) : null, window.reset ? t('settings.quotaResets', { time: window.reset }) : null].filter(Boolean)
+    const parts = [window.label, window.used !== undefined ? t('settings.quotaUsed', { percent: window.used.toLocaleString(locale) }) : null, window.remaining !== undefined ? t('settings.quotaRemaining', { percent: window.remaining.toLocaleString(locale) }) : null, window.reset ? t('settings.quotaResets', { time: window.reset }) : null].filter(Boolean)
     const used = window.used ?? (window.remaining !== undefined ? 100 - window.remaining : undefined)
     return <div className="aui-quota-window" key={`${window.label}:${i}`}>
       <Text type="supporting">{parts.join(' · ')}</Text>
@@ -318,7 +318,7 @@ function AccountRow({ a, editable: can, onTestAccount, onEditModels, onEditEnv, 
   ].filter(Boolean)
   const usage = a.billing !== 'subscription' && a.usage
     ? [
-        t('settings.usageTokens', { input: a.usage.inputTokens.toLocaleString(), output: a.usage.outputTokens.toLocaleString() }),
+        t('settings.usageTokens', { input: a.usage.inputTokens.toLocaleString(intlLocale(lang)), output: a.usage.outputTokens.toLocaleString(intlLocale(lang)) }),
         a.usage.costMicros !== undefined ? t('settings.usageCost', { cost: (a.usage.costMicros / 1_000_000).toFixed(2) }) : null,
         a.usage.range ?? null,
       ].filter(Boolean)
@@ -353,7 +353,7 @@ function AccountRow({ a, editable: can, onTestAccount, onEditModels, onEditEnv, 
         <Text type="supporting" maxLines={1}>
           {meta.join(' · ')}
         </Text>
-        {a.billing === 'subscription' ? <SubscriptionQuota quota={a.quota} lang={lang} /> : null}
+        {a.billing === 'subscription' ? <SubscriptionQuota quota={a.quota} locale={intlLocale(lang)} /> : null}
         {usage.length ? (
           <Text type="supporting" maxLines={1}>
             {usage.join(' · ')}

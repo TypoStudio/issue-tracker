@@ -1,18 +1,30 @@
-// This package's strings (ko, en) and the Astryx locale under them, behind one provider.
+// This package's strings (ko, en, ja) and the Astryx locale under them, behind one provider.
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { InternationalizationProvider } from '@astryxdesign/core/i18n'
 import koKR from '@astryxdesign/core/locales/ko-KR.generated.js'
+import jaJP from '@astryxdesign/core/locales/ja-JP.generated.js'
 import { en, ko, type MessageKey } from './messages'
+import { ja } from './messagesJa'
 import { astryxKoOverrides } from './astryxKo'
+import { astryxJaOverrides } from './astryxJa'
 
-export type Lang = 'ko' | 'en'
+export type Lang = 'ko' | 'en' | 'ja'
 export type { MessageKey }
 
-const DICTS: Record<Lang, Record<MessageKey, string>> = { ko, en }
+const DICTS: Record<Lang, Record<MessageKey, string>> = { ko, en, ja }
 
 interface I18nValue {
   lang: Lang
   dict: Record<MessageKey, string>
+}
+
+const ASTRYX_LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en', ja: 'ja-JP' }
+
+/** The locale for dates and numbers (`Intl`, `toLocaleString`) in each language. */
+const INTL_LOCALE: Record<Lang, string> = { ko: 'ko', en: 'en', ja: 'ja-JP' }
+
+export function intlLocale(lang: Lang): string {
+  return INTL_LOCALE[lang]
 }
 
 const I18nContext = createContext<I18nValue>({ lang: 'ko', dict: ko })
@@ -61,11 +73,15 @@ export interface AgentUiI18nProviderProps {
 export function AgentUiI18nProvider({ lang, messages, astryxOverrides, children }: AgentUiI18nProviderProps) {
   const value = useMemo<I18nValue>(() => ({ lang, dict: messages ? { ...DICTS[lang], ...stripUndefined(messages) } : DICTS[lang] }), [lang, messages])
   const overrides = useMemo(
-    () => ({ ...astryxOverrides, 'ko-KR': { ...astryxKoOverrides, ...astryxOverrides?.['ko-KR'] } }),
+    () => ({
+      ...astryxOverrides,
+      'ko-KR': { ...astryxKoOverrides, ...astryxOverrides?.['ko-KR'] },
+      'ja-JP': { ...astryxJaOverrides, ...astryxOverrides?.['ja-JP'] },
+    }),
     [astryxOverrides],
   )
   return (
-    <InternationalizationProvider locale={lang === 'ko' ? 'ko-KR' : 'en'} messages={{ 'ko-KR': koKR }} overrides={overrides}>
+    <InternationalizationProvider locale={ASTRYX_LOCALE[lang]} messages={{ 'ko-KR': koKR, 'ja-JP': jaJP }} overrides={overrides}>
       <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
     </InternationalizationProvider>
   )

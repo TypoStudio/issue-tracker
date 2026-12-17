@@ -1,6 +1,6 @@
 // @ari/agent-ui — presentational agent UI on Astryx. Import './agent-ui.css' once, after Astryx's CSS.
 export * from './types'
-export { AgentUiI18nProvider, useT, useLang, type Lang, type MessageKey, type AgentUiI18nProviderProps } from './i18n/I18n'
+export { AgentUiI18nProvider, useT, useLang, intlLocale, type Lang, type MessageKey, type AgentUiI18nProviderProps } from './i18n/I18n'
 export { astryxKoOverrides } from './i18n/astryxKo'
 export { AgentMarkdown, AgentLinkPolicyProvider, type AgentLinkPolicy, type AgentMarkdownProps } from './markdown/AgentMarkdown'
 export { safeLinkHref, imageDecision, type ImageDecision, type UrlPolicyContext } from './markdown/urlPolicy'

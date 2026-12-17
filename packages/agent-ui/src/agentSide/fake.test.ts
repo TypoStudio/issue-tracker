@@ -35,6 +35,11 @@ describe('createFakeAgent', () => {
     await expect(agent.ask({ prompt: 'Summarise\n---\nmilk, eggs' })).resolves.toEqual({ text: 'Pretend answer: milk, eggs' })
   })
 
+  it('answers in Japanese when asked to', async () => {
+    const agent = createFakeAgent({ stepMs: 0, lang: 'ja' })
+    await expect(agent.ask({ prompt: 'まとめて\n---\n牛乳、卵' })).resolves.toEqual({ text: '仮の回答: 牛乳、卵' })
+  })
+
   it('refuses a respond() for a request id that is not pending, and leaves the prompt pending', async () => {
     let called = 0
     const agent = createFakeAgent({ stepMs: 0, tools: { save_item: async () => ((called += 1), { id: 1 }) }, reply: saving })
