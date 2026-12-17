@@ -614,7 +614,7 @@ async function ensureAdmin(apiRequire, config, state, save) {
     // The seed takes no language, and the org's language decides what is stored and sent.
     const org = ownMembership(user);
     if (config.orgLang && org) {
-      await apiRequire("./src/services/orgService").updateOrg(org.orgId, { emailLang: config.orgLang })
+      await apiRequire("./src/services/orgService").updateOrg(org.orgId, { emailLang: orgLangOf(apiRequire, config) })
         .catch((e) => log("WARN", "[standalone] org language not set:", e));
     }
     state.bootstrapped = new Date().toISOString();
@@ -639,7 +639,7 @@ async function addStarterProjects(apiRequire, config, state, save, user, reportP
     const own = await apiRequire("./src/repositories").getRepos().orgRepo.getOrg(org.orgId);
     const r = await apiRequire("./src/services/seedFirstUserService").seedStarterProjects({
       orgId: org.orgId, userId: user.UserID, displayName: user.name || user.UserID,
-      lang: config.orgLang || (own && own.emailLang) || "",
+      lang: orgLangOf(apiRequire, config) || (own && own.emailLang) || "",
     });
     state.starterProjects = new Date().toISOString();
     save();
@@ -679,6 +679,14 @@ async function addSystemOrg(apiRequire, adminUserId, ownOrgId, guideIsOwn) {
   } catch (e) {
     log("WARN", "[standalone] system org skipped:", e);
   }
+}
+
+// STANDALONE_ORG_LANG names the org language, which only exists in ko and en: a UI-only locale
+// (ja) maps to its content language (en); anything else passes through unchanged.
+function orgLangOf(apiRequire, config) {
+  const v = config.orgLang || "";
+  const { contentLang, SUPPORTED } = apiRequire("./src/i18n");
+  return SUPPORTED.includes(v) ? contentLang(v) : v;
 }
 
 // The org the app opens: the local admin's own, never the system org.
