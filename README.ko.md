@@ -6,7 +6,8 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="README.ko.md">한국어</a>
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
@@ -33,7 +34,7 @@
 - **집중된 워크플로:** 프로젝트·이슈·하위 이슈·배포·팀·타임라인, 그리고 검색 DSL 을 갖춘 `Cmd+K` 빠른 검색. 읽기 전용 공개 프로젝트와 비밀 프로젝트.
 - **에이전트 친화:** 내장 MCP 서버, 사용자별 API 토큰, OAuth 디바이스 플로와 원격 MCP 커넥터용 OAuth 2.1(PKCE), 웹훅과 트리거. 에이전트의 쓰기는 사람이 승인하는 제안으로 남습니다.
 - **멀티테넌트:** 조직별 권한, 팀 범위 프로젝트 접근, 조직 격리 감사 로그, 고객 담당자 개인정보 마스킹.
-- **기본 탑재:** 버전·백링크가 있는 문서관리, 고객지원(고객사·담당자·티켓·SLA), Slack·Google Chat·Chatto·메일 알림, 플러그인 테마·아이콘 팩, 한국어·영어 UI.
+- **기본 탑재:** 버전·백링크가 있는 문서관리, 고객지원(고객사·담당자·티켓·SLA), Slack·Google Chat·Chatto·메일 알림, 플러그인 테마·아이콘 팩, 한국어·영어·일본어 UI.
 - **Git 연동과 데이터 이동:** GitHub·GitLab 등 7개 Git 서비스의 PR·커밋·브랜치를 이슈에 연결하고, `.itk` 파일로 이슈·프로젝트·문서·조직 단위를 내보내고 가져옵니다.
 - **선택적 AWS 배포:** 관리형 호스팅이 필요하면 스크립트 한 번으로 Lambda·API Gateway·CloudFront·S3·DynamoDB 를 올립니다.
 
@@ -233,7 +234,7 @@ CLI·AI 클라이언트는 사용자의 비밀번호를 받거나 토큰을 직�
 
 ### 사용자 / 프로필
 - 본인 프로필 조회/수정 (`GET/PATCH /api/auth/me`): 이름·이메일·전화·로케일
-  (`ko`/`en`)·타임존·개인 웹훅·Slack DM 토글
+  (`ko`/`en`/`ja`)·타임존·개인 웹훅·Slack DM 토글
 - 비밀번호 변경(`/me/password`), 계정 삭제(`DELETE /me`)
 - 프로필 사진 업로드 (S3 presigned PUT/GET)
 - per-user 테마/모드/아이콘(`themeId`/`themeMode`/`iconId`), 변경 시 silent PATCH 동기화
@@ -381,7 +382,8 @@ curl -X POST -H "Authorization: Bearer $IT_TOKEN" -H "Content-Type: application/
   잠금 안내만 나온다
 - **비밀 프로젝트** — 프로젝트 설정의 `confidential` 를 켜면 서버가 이슈를 행 단위로 거른다
   (`issueVisibility.js`). master·platform_admin·조직 owner/admin 은 전부, 리더는 같은 팀 멤버가
-  보고한 이슈, 그 외는 본인이 보고한 이슈만 본다. 끄면 필터는 적용되지 않는다
+  보고한 이슈, 그 외는 본인이 보고한 이슈만 본다. 보고자는 자기 이슈를 고칠 수 있고, 삭제는 프로젝트
+  팀만 할 수 있다. 끄면 필터는 적용되지 않는다
 
 ### 고객지원 (CRM)
 - 프로젝트 템플릿 `crm` — 티켓은 고객사(account) 없이 만들 수 없다. 처음 만들 때 분류와 상태를
@@ -567,7 +569,8 @@ ItWidget.mask('.customer-phone, .ssn')        // 마크업을 못 고칠 때 선
 - 파일별 메타, 파일 수 상한, 프로젝트별 크기 한도(기본 3MB ~ `MAX_UPLOAD_MB`, 기본 50MB)
 
 ### 에이전트 / MCP (AI 연동)
-- 봇(에이전트) 계정 생성/목록/비활성(`/api/auth/agents`, master)
+- 봇(에이전트) 계정 생성/목록/비활성(`/api/auth/agents`, master). 새 에이전트 토큰을 만들면 그 토큰으로
+  에이전트를 연결하는 방법(MCP 주소, 헤더, OAuth)을 함께 보여 준다
 - 에이전트 매니페스트·쿼터·가이드·프롬프트·컨텍스트(`/api/agent/*`)
 - 인텐트 카탈로그 + 단일 디스패처(`/api/agent/intents`) — `summarizeProject`,
   `triageInbox`, `updateIssueFields`, 실행 추적(run) + 되돌리기
@@ -635,6 +638,9 @@ ItWidget.mask('.customer-phone, .ssn')        // 마크업을 못 고칠 때 선
   띄운다. 이 컴퓨터에 이미 있는 GGUF 파일도 쓸 수 있다(`base/localmodel/`)
 - **승인 요청:** 에이전트가 도구 권한을 요청하면 앱이 요청을 저장해 두고 웹 앱에서 허용·거부한다.
   응답이 올 때까지 대기하며, 쓰기·실행 도구는 이 컴퓨터에서 먼저 허용하지 않으면 브라우저에서 승인할 수 없다
+- **자동 판단 모드:** 대화 모드를 **자동 판단**·**묻지 않음**으로 두면 필드 변경·댓글·이슈 생성·작업 시작 같은
+  일상적인 이슈 작업은 묻지 않고 실행한다. 서버가 도구와 인텐트마다 위험도를 표시하고(`_meta.risk`,
+  `toolScopeService`), 삭제·계정·설정·외부 전송은 계속 묻는다(**묻지 않음**에서는 거부)
 - **작업 폴더와 로컬 git:** 프로젝트를 로컬 체크아웃 폴더에 매핑해 그 폴더에서 에이전트를 실행하고,
   이슈별 브랜치 상태와 Git 그래프·diff 를 웹 앱에 보여 준다
 - **단독버전에서 숨기는 화면:** 로그인·가입·비밀번호 재설정, 앱 다운로드, Git 연동·사이트 위젯·이메일 템플릿

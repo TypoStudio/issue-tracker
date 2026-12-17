@@ -6,7 +6,8 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="README.ko.md">한국어</a>
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
@@ -37,7 +38,7 @@ Run it on your own machine with one command. Keep the familiar Jira-style workfl
 - **Focused workflow:** Projects, issues, sub-issues, releases, teams, Gantt timeline, and a `Cmd+K` quick search with a query DSL. Read-only public projects and confidential projects.
 - **Agent-native:** Built-in MCP server, per-user API tokens, OAuth device flow plus OAuth 2.1 (PKCE) for remote MCP connectors, webhooks and triggers. Agent writes land as proposals a human approves.
 - **Multi-tenant:** Organizations with per-org roles, team-scoped project access, org-isolated audit logs, and personal-data masking for customer contacts.
-- **Batteries included:** Documents with versions and backlinks, customer support (accounts, contacts, tickets, SLA), notifications to Slack, Google Chat, Chatto, and email, plugin themes and icon packs, Korean and English UI.
+- **Batteries included:** Documents with versions and backlinks, customer support (accounts, contacts, tickets, SLA), notifications to Slack, Google Chat, Chatto, and email, plugin themes and icon packs, Korean, English and Japanese UI.
 - **Git integration and data transfer:** Link PRs, commits, and branches from seven Git services to issues, and export or import issues, projects, document spaces, or a whole organization as `.itk` files.
 - **Optional AWS deploy:** A one-shot script provisions Lambda, API Gateway, CloudFront, S3, and DynamoDB when you want managed hosting.
 
@@ -257,7 +258,7 @@ device-flow endpoints and can generate connection commands for supported clients
 
 ### Users / profile
 - View/edit own profile (`GET/PATCH /api/auth/me`): name, email, phone,
-  locale (`ko`/`en`), timezone, personal webhook, Slack DM toggle
+  locale (`ko`/`en`/`ja`), timezone, personal webhook, Slack DM toggle
 - Change password (`/me/password`), delete account (`DELETE /me`)
 - Profile photo upload (S3 presigned PUT/GET)
 - Per-user theme/mode/icon (`themeId`/`themeMode`/`iconId`), synced via silent PATCH
@@ -432,7 +433,8 @@ curl -X POST -H "Authorization: Bearer $IT_TOKEN" -H "Content-Type: application/
 - **Confidential projects** — turn on `confidential` in the project settings and the server filters
   issues row by row (`issueVisibility.js`). master, platform_admin and org owner/admin see everything,
   a leader sees issues reported by members of the same team, everyone else sees only issues they
-  reported. With it off, no filter applies
+  reported. The reporter may edit their own issue; deleting it stays with the project's team. With it
+  off, no filter applies
 
 ### Customer support (CRM)
 - Project template `crm` — a ticket cannot be created without a company (account). The first
@@ -651,7 +653,8 @@ context to the local agent conversation. It only fills the prompt — sending is
   `MAX_UPLOAD_MB`, default 50 MB)
 
 ### Agents / MCP (AI integration)
-- Bot (agent) accounts create/list/deactivate (`/api/auth/agents`, master)
+- Bot (agent) accounts create/list/deactivate (`/api/auth/agents`, master); a new agent token is
+  shown with how to connect an agent with it (MCP address, header, OAuth)
 - Agent manifest, quota, guide, prompt, context (`/api/agent/*`)
 - Intent catalog + single dispatcher (`/api/agent/intents`) —
   `summarizeProject`, `triageInbox`, `updateIssueFields`, with run tracking and
@@ -741,6 +744,10 @@ a configured server model or the desktop app, the AI entry point is not offered.
 - **Approval prompts:** when an agent asks for a tool permission, the app stores the request and the
   web app allows or denies it. It waits until answered, and write/exec tools cannot be approved from a
   browser until they have been allowed on this computer
+- **Auto mode:** in the chat modes **auto** and **don't ask**, everyday issue work (changing fields,
+  comments, creating issues, starting work) runs without a prompt. The server marks each tool's and
+  intent's risk (`_meta.risk`, `toolScopeService`); deletes, accounts, settings and anything sent
+  outside still ask (or are refused in **don't ask**)
 - **Work folders and local git:** a project is mapped to a local checkout folder where the agent runs,
   and the web app shows per-issue branch status plus the Git graph and diff
 - **Hidden in Standalone:** login, sign-up and password reset screens, app downloads, the Git
