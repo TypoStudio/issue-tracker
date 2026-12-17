@@ -2,10 +2,10 @@
 // What this file pins down —
 //   - t() reads ja first, then en, then ko, then the key itself;
 //   - resolveLocale / resolveRequestLocale return 'ja' for a ja user or Accept-Language;
-//   - contentLang(): content that only exists in ko/en (e-mail templates, policies, ops templates,
+//   - contentLang(): content that only exists in ko/en (e-mail templates, policies,
 //     seeded data, org language) reads English for ja, Korean for anything unknown — as before;
 //   - the consumers that pick a ko/en-only resource from a user/request locale give a Japanese user
-//     the English one: e-mail templates (recipientLang), the policy page, the ops templates.
+//     the English one: e-mail templates (recipientLang), the policy page.
 
 const test = require("node:test");
 const assert = require("node:assert");
@@ -30,8 +30,6 @@ const { t, resolveLocale, resolveRequestLocale, contentLang, CONTENT_LANGS } = i
 const emailTemplates = require("../src/services/emailTemplateService");
 const { TEMPLATES } = require("../src/services/emailTemplateDefaults");
 const orgService = require("../src/services/orgService");
-const opsTemplates = require("../src/services/opsTemplates");
-const opsSetup = require("../src/services/opsSetupService");
 const publicController = require("../src/controllers/publicController");
 const { getRepos } = require("../src/repositories");
 
@@ -150,21 +148,3 @@ test("policy page: a Japanese request reads the English policy", async (t) => {
     (await call({ headers: {} })).title, "an explicit ?lang wins");
 });
 
-test("ops templates: ja reads the English template texts, never undefined", () => {
-  const en = opsSetup.listTemplates({ lang: "en" });
-  const ja = opsSetup.listTemplates({ lang: "ja" });
-  const ko = opsSetup.listTemplates({ lang: "ko" });
-  assert.ok(ja.length > 0);
-  assert.deepStrictEqual(ja, en);
-  assert.notDeepStrictEqual(ko, en);
-  for (const x of ja) for (const f of ["name", "summary", "audience"]) assert.strictEqual(typeof x[f], "string", `${x.id}.${f}`);
-
-  assert.strictEqual(opsTemplates.describeCron("0 9 * * *", "ja"), opsTemplates.describeCron("0 9 * * *", "en"));
-  const tpl = opsTemplates.listTemplates()[0];
-  const role = tpl.roles[0];
-  assert.strictEqual(opsTemplates.opsTriggerName(role, "ja"), opsTemplates.opsTriggerName(role, "en"));
-  assert.strictEqual(opsTemplates.introOf(role, "ja"), opsTemplates.introOf(role, "en"));
-  assert.strictEqual(opsTemplates.renderPrompt(tpl, role, "ja", {}), opsTemplates.renderPrompt(tpl, role, "en", {}));
-  // Korean stays Korean.
-  assert.notStrictEqual(opsTemplates.opsTriggerName(role, "ko"), opsTemplates.opsTriggerName(role, "en"));
-});

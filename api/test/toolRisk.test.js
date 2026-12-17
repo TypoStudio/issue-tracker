@@ -25,9 +25,6 @@ const WRITE_LEVELS = {
   create_ticket: 'high',
   create_account: 'high',
   create_contact: 'high',
-  apply_ops_setup: 'high',
-  remove_ops_setup: 'high',
-  create_ops_agents: 'high', // creates agent accounts
 }
 
 test('every intent has a level, and every write is classified on purpose', () => {
@@ -90,7 +87,7 @@ test('the MCP listing carries each tool\'s level', () => {
   }
   for (const name of ['get_password_reset_link', 'create_ticket', 'create_account', 'create_contact', 'create_taxonomy',
     'create_status', 'create_doc', 'update_doc', 'add_doc_comment', 'install_plugin', 'update_plugin_bundle',
-    'save_plugin_draft', 'set_desktop_app', 'attach_file', 'hand_to_developer', 'create_suggestion']) {
+    'save_plugin_draft', 'set_desktop_app', 'attach_file', 'create_suggestion']) {
     assert.equal(TOOLS.find((t) => t.name === name)._meta.risk.level, 'high', name)
   }
   const applyIntent = TOOLS.find((t) => t.name === 'apply_intent')
@@ -101,5 +98,5 @@ test('the MCP listing carries each tool\'s level', () => {
   assert.equal(applyIntent._meta.risk.intents.update_issue_fields.level, 'low')
   assert.equal(applyIntent._meta.risk.intents.add_comment.level, 'low')
   assert.equal(applyIntent._meta.risk.intents.start_issue_work.level, 'low')
-  assert.equal(applyIntent._meta.risk.intents.apply_ops_setup.level, 'high')
+  assert.equal(applyIntent._meta.risk.intents.create_account.level, 'high')
 })

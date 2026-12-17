@@ -232,12 +232,12 @@ mod tests {
             "link_issues": { "level": "low" },
             "add_comment": { "level": "low" },
             "create_account": { "level": "high" },
-            "apply_ops_setup": { "level": "high" },
+            "create_contact": { "level": "high" },
             "search_issues": { "level": "low" },
         } } }))
     }
 
-    /// The owner's case: a status change through `apply_intent` is low; the server's high intents (an account, the ops setup),
+    /// The owner's case: a status change through `apply_intent` is low; the server's high intents (an account, a contact),
     /// an intent it did not list, and a low intent that would move other issues are not.
     #[test]
     fn apply_intent_takes_the_level_the_server_listed_for_its_intent() {
@@ -251,7 +251,7 @@ mod tests {
         for high in [
             json!({ "intent": "update_issue_fields", "params": { "issueCode": "IST-4", "patch": {}, "workloadConfirm": "apply" } }),
             json!({ "intent": "create_account", "params": { "name": "x" } }),
-            json!({ "intent": "apply_ops_setup", "params": {} }),
+            json!({ "intent": "create_contact", "params": {} }),
             json!({ "intent": "delete_everything", "params": {} }),
             json!({ "intent": "UPDATE_ISSUE_FIELDS", "params": {} }),
             json!({ "params": {} }),

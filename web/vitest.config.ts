@@ -93,10 +93,6 @@ export default defineConfig({
       'src/router/__tests__/standaloneGuard.test.ts',
       // IST-105: copy buttons on code blocks in the agent dialogs. Named on its own as well.
       'src/utils/__tests__/codeCopy.test.ts',
-      // IST-3: the settings menu shared by the sidebar panel and App.vue's Settings button.
-      'src/utils/__tests__/settingsMenu.test.ts',
-      // IST-3: recognising the ops "assigned to me" trigger condition in its stored shape.
-      'src/utils/__tests__/assignedWorkFilter.test.ts',
       // The reload a window does when a newer build has replaced the chunks it was opened on.
       'src/utils/__tests__/preloadReload.test.ts',
       // Which surface a conversation with no issue opens in: 빠른 검색 or the work dialog.

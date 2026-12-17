@@ -30,7 +30,7 @@ after(async () => {
 });
 
 test("a page address gets index.html", async () => {
-  for (const p of ["/", "/local/agents", "/local/issues/IST-12", "/acme/settings/ops-setup?project=IST"]) {
+  for (const p of ["/", "/local/agents", "/local/issues/IST-12", "/acme/settings/general?project=IST"]) {
     const res = await fetch(origin + p);
     assert.equal(res.status, 200, p);
     assert.match(res.headers.get("content-type"), /text\/html/);

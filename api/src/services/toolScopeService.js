@@ -94,8 +94,8 @@ function toolReversibility(toolName, access = []) {
 // `low` is routine everyday tracker work, named on purpose below: changing issue fields, linking,
 // commenting, creating issues, starting agent work. Being undoable is NOT the test — a comment or a
 // new issue is not undone by 되돌리기 and is still low. What is never low is decided first, by
-// NEVER_LOW and by anything external: deletes, accounts and contacts, agent accounts, the
-// operations setup, settings, taxonomy, statuses, permissions, password resets, anything that
+// NEVER_LOW and by anything external: deletes, accounts and contacts, agent accounts,
+// settings, taxonomy, statuses, permissions, password resets, anything that
 // leaves the product. Those are `high`, and so is a name this server does not know — even one
 // added to the list below by mistake.
 const RISK = Object.freeze({ LOW: "low", HIGH: "high" });
@@ -106,9 +106,7 @@ const NEVER_LOW = new Set([
   // Leaves the product (also caught by EXTERNAL_TOOLS / the webhooks scope).
   "attach_run_result", "create_ticket",
   // Accounts, contacts, agent accounts.
-  "create_account", "create_contact", "create_ops_agents",
-  // Operations setup.
-  "apply_ops_setup", "remove_ops_setup",
+  "create_account", "create_contact",
   // Deletes.
   "delete_issue", "delete_comment", "delete_doc", "delete_account", "delete_contact",
   // Settings, taxonomy, statuses, permissions, credentials, plugins, docs.

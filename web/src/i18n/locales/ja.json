@@ -180,7 +180,6 @@
     "settings": "設定",
     "accounts": "アカウント",
     "crmDashboard": "CRMダッシュボード",
-    "opsDashboard": "運用",
     "agents": "エージェント"
   },
   "app": {
@@ -197,18 +196,11 @@
     "settings": "設定",
     "settingsMenuTitle": "設定",
     "settingsBack": "戻る",
-    "settingsGroups": {
-      "project": "プロジェクト",
-      "org": "組織",
-      "automation": "エージェントと自動化",
-      "integrations": "連携"
-    },
     "projectSettings": "プロジェクト設定",
     "orgManagement": "組織",
     "orgAdminTag": "管理者",
     "userManagement": "ユーザー管理",
     "triggerSettings": "トリガー",
-    "opsSetup": "運用セットアップ",
     "gitIntegration": "Git連携",
     "widget": "サイトウィジェット",
     "deployHistory": "デプロイ履歴",
@@ -402,10 +394,6 @@
     "minutesAgo": "{n}分前",
     "hoursAgo": "{n}時間前",
     "daysAgo": "{n}日前",
-    "soon": "まもなく",
-    "minutesLater": "{n}分後",
-    "hoursLater": "{n}時間後",
-    "daysLater": "{n}日後",
     "workWeeksDays": "{weeks}週{days}日",
     "workWeeks": "{weeks}週",
     "workDays": "{days}日",
@@ -431,14 +419,6 @@
     "other": "その他"
   },
   "pages": {
-    "opsDashboard": {
-      "title": "運用",
-      "subtitle": "各プロジェクトの運用ロールが順調に動いているか、ひと目で確認できます。"
-    },
-    "opsSetup": {
-      "title": "運用セットアップ",
-      "subtitle": "テンプレートを選んでいくつか入力するだけで、エージェントを定期実行するトリガーを作成します。"
-    },
     "plugins": {
       "title": "拡張機能",
       "subtitle": "HTMLページをまとめた組織用拡張機能をインストールし、利用できるユーザーと対象プロジェクトを選択します。"
@@ -574,451 +554,6 @@
     }
   },
   "views": {
-    "opsMapping": {
-      "checking": "このコンピューターのプロジェクトフォルダーを確認中…",
-      "mapped": "このコンピューターの{prefix}プロジェクトフォルダー:",
-      "mappedNoPath": "{prefix}プロジェクトフォルダーはこのコンピューターにリンクされています。",
-      "missing": "{prefix}プロジェクトフォルダーはこのコンピューターにリンクされていません。ロールをここで実行するにはリンクしてください。",
-      "missingRunner": "フォルダーを選択すると、{runner}もこのプロジェクトの既定のランナーとして保存されます。",
-      "unknown": "ロールは、このプロジェクトのフォルダーがリンクされたデスクトップアプリのコンピューターで実行されます。デスクトップアプリの「設定 > ローカルエージェント > プロジェクトマッピング」でリンクできます。",
-      "dashboard": "{prefix}はこのコンピューターにマッピングされていないため、ロールはここでは実行されません。",
-      "dashboardWaiting": "そのため、待機中の実行（{n}件）が開始されていない可能性があります。",
-      "dashboardHint": "別のコンピューターのデスクトップアプリでリンクした場合、ロールはそのコンピューターで実行されます。",
-      "row": "{prefix}はこのコンピューターにマッピングされていないため、ロールはここでは実行されません",
-      "pick": "フォルダを選択",
-      "picking": "フォルダを選択中…",
-      "noPick": "この画面ではフォルダを選択できません。デスクトップアプリで連携してください。",
-      "openSettings": "設定 > ローカルエージェント",
-      "saved": "{prefix} のプロジェクトフォルダを連携しました。",
-      "failed": "フォルダを連携できませんでした。{error}"
-    },
-    "opsDashboard": {
-      "runNow": {
-        "title": "今すぐ実行",
-        "button": "今すぐ実行",
-        "buttonFor": "{name} を今すぐ実行",
-        "manual": "手動",
-        "manualHint": "スケジュールではなく、人が直接実行しました",
-        "success": "実行をリクエストしました。デスクトップアプリが起動していれば、まもなく開始します。",
-        "error": {
-          "pending": "すでに待機中または実行中のジョブがあります。",
-          "tooSoon": "先ほど実行をリクエストしました。しばらくしてからもう一度お試しください。",
-          "disabled": "オフになっているロールです。オンにしてから実行してください。",
-          "generic": "実行をリクエストできませんでした。{message}",
-          "genericNoMessage": "実行をリクエストできませんでした。"
-        }
-      },
-      "loadFailed": "運用状況を読み込めませんでした。",
-      "staleNote": "最後に読み込んだ内容を表示しています。",
-      "retry": "再試行",
-      "historyNote": "直近7日間の履歴のみ表示しています。",
-      "truncated": "ロールや実行が多いため、一部の履歴は読み込まれていません。",
-      "updatedAt": "{time} 更新",
-      "selectProject": "プロジェクトを選択",
-      "noProject": "運用設定のあるプロジェクトがまだありません。",
-      "projectGone": "このプロジェクトの運用状況は表示できません。別のプロジェクトを選択してください。",
-      "viewSettings": "設定で見る",
-      "empty": {
-        "title": "このプロジェクトにはまだ運用設定がありません",
-        "desc": "運用設定を作成すると、受付箱の点検、朝のブリーフィング、週次レポートなどのロールがスケジュールに沿って自動で動きます。この画面では、ロールが問題なく動いたか、確認が必要なことがないかを一目で確認できます。",
-        "cta": "運用を設定する"
-      },
-      "summary": {
-        "roles": "ロール",
-        "rolesOn": "オンのロール {n}件",
-        "runs7d": "直近7日間の実行",
-        "running": "実行中",
-        "waiting": "承認待ち",
-        "attention": "要確認",
-        "untriaged": "受付箱",
-        "untriagedHint": "受付箱で仕分け待ちの課題",
-        "nextRun": "次回の実行",
-        "noNextRun": "予定なし",
-        "openInbox": "受付箱の課題を見る"
-      },
-      "count": {
-        "ok": "成功",
-        "failed": "失敗",
-        "skipped": "スキップ"
-      },
-      "attention": {
-        "title": "要確認",
-        "empty": "現在、確認が必要なことはありません",
-        "openIssue": "課題 {code} を開く"
-      },
-      "week": {
-        "title": "直近7日間の実行",
-        "day": "{date}: 成功 {ok}、失敗 {failed}、スキップ {skipped}",
-        "summary": "直近7日間の実行: 成功 {ok}、失敗 {failed}、スキップ {skipped}",
-        "none": "この日の実行はありません",
-        "zone": "{zone} 基準"
-      },
-      "roles": {
-        "title": "ロール",
-        "off": "オフ",
-        "schedule": "スケジュール",
-        "event": "実行条件",
-        "permission": "権限",
-        "lastRun": "前回の実行",
-        "nextRun": "次回の実行",
-        "neverRan": "まだ実行されていません",
-        "noNext": "予定なし",
-        "onEvent": "条件に一致したときに実行",
-        "recent": "最近の実行",
-        "recentItem": "{status}、{time}",
-        "last7d": "7日間",
-        "lastReport": "最新のレポート",
-        "outdated": "更新あり",
-        "outdatedHint": "テンプレートに新しいバージョンがあります。運用設定で編集を選ぶと適用できます。",
-        "noHistory": "履歴は未読み込み",
-        "noHistoryHint": "ロールが多いため、このロールの実行履歴は読み込まれていません。",
-        "agent": "エージェントアカウント",
-        "agentHint": "このロールはエージェントアカウント「{name}」として動作します"
-      },
-      "reports": {
-        "title": "最新のレポート",
-        "empty": "まだレポートはありません。"
-      },
-      "intake": {
-        "title": "受付",
-        "untriaged": "仕分け待ちの課題 {n}件",
-        "none": "仕分け待ちの課題はありません",
-        "githubOn": "GitHub課題の受付: オン",
-        "githubOff": "GitHub課題の受付: オフ",
-        "noGithub": "GitHubの受付が連携されていません",
-        "repo": "リポジトリ {repo}",
-        "viewInbox": "受付箱を見る"
-      },
-      "outcome": {
-        "clear": "異常なし",
-        "raised": "課題を作成"
-      },
-      "check": {
-        "title": "点検記録",
-        "lastCheck": "前回の点検",
-        "neverChecked": "点検記録はまだありません",
-        "note": "ロールが実行されるたびに残される点検結果です。判断や作業が必要なものだけが課題として作成されます。",
-        "loading": "点検記録を読み込み中...",
-        "loadFailed": "点検記録を読み込めませんでした。",
-        "empty": "点検記録はまだありません。このロールが一度実行されると、ここに表示されます。",
-        "more": "さらに表示",
-        "noSummary": "（要約なし）",
-        "noBody": "詳細はありません",
-        "hiddenIssue": "非公開の課題",
-        "openFor": "{name} の点検記録を見る",
-        "kind": {
-          "decision": "判断が必要",
-          "work": "作業が必要"
-        }
-      },
-      "health": {
-        "ok": "正常",
-        "attention": "要確認",
-        "failing": "失敗",
-        "idle": "待機中",
-        "off": "オフ"
-      },
-      "healthHint": {
-        "ok": "最近の実行は正常に完了しました",
-        "attention": "確認が必要なことがあります",
-        "failing": "前回の実行が失敗しました",
-        "idle": "まだ実行されていません",
-        "off": "オフになっています"
-      },
-      "status": {
-        "ok": "成功",
-        "running": "実行中",
-        "waiting": "承認待ち",
-        "queued": "待機列",
-        "failed": "失敗",
-        "skipped": "スキップ",
-        "cooldown": "クールダウン"
-      },
-      "severity": {
-        "high": "緊急",
-        "medium": "通常",
-        "low": "参考"
-      },
-      "kind": {
-        "waiting_permission": "承認待ち",
-        "not_picked_up": "ランナーがまだ取得していません",
-        "run_failed": "実行失敗",
-        "run_skipped": "実行をスキップ",
-        "never_ran": "まだ実行されていません",
-        "role_off": "ロールがオフ",
-        "setup_outdated": "設定の更新あり",
-        "untriaged": "受付箱で待機中",
-        "overdue": "実行の遅延",
-        "agent_unavailable": "エージェントアカウントの問題"
-      },
-      "kindMessage": {
-        "overdue": "予定された実行が30分以上行われていません。定期実行が停止している可能性があります。",
-        "agent_unavailable": "エージェントアカウントで実行できないため、実行が停止しました。運用設定で別のアカウントを選択してください"
-      },
-      "reason": {
-        "agent_unavailable": "エージェントアカウントで実行できないため、スキップしました",
-        "nothing_new": "新しい受付がないため、スキップしました"
-      },
-      "cards": {
-        "title": "運用状況",
-        "openSetup": "運用設定",
-        "openDashboard": "運用状況を見る",
-        "today": {
-          "title": "今日の運用",
-          "runs": "直近24時間の実行回数",
-          "running": "実行中",
-          "waiting": "承認待ち",
-          "nextRun": "次回の実行",
-          "noNext": "予定されている実行はありません"
-        },
-        "attention": {
-          "title": "要確認",
-          "viewAll": "すべて見る",
-          "empty": "現在、確認が必要なことはありません"
-        },
-        "reports": {
-          "title": "最新のレポート",
-          "empty": "まだレポートはありません。"
-        },
-        "projects": {
-          "title": "プロジェクト別の運用状況",
-          "roles": "ロール {enabled}/{total}",
-          "last7d": "7日間 成功 {ok} · 失敗 {failed}",
-          "waiting": "承認待ち {n}件",
-          "untriaged": "受付箱 {n}",
-          "next": "次回 {time}",
-          "open": "{name} の運用状況を開く"
-        }
-      }
-    },
-    "opsSetup": {
-      "loading": "読み込み中...",
-      "steps": {
-        "s1": "テンプレートを選択",
-        "s2": "内容を入力",
-        "s3": "プレビュー",
-        "s4": "適用"
-      },
-      "wizard": {
-        "title": "はじめる",
-        "stepsLabel": "設定の手順"
-      },
-      "defaults": {
-        "title": "デフォルト設定",
-        "help": "すべてのロールで共通して使う値です。特定のロールだけ変更するには、下のロールのカードを開いてください。",
-        "runnerLabel": "デフォルトのエージェント",
-        "runnerHelp": "ロールで個別に選択しない場合は、このエージェントで実行します。",
-        "autonomyLabel": "ファイルを編集できるロールのデフォルト権限",
-        "autonomyHelp": "ロールに個別の権限を設定していない場合に使われます。読み取りのみのロールは、この設定にかかわらず常に計画のみを行います。"
-      },
-      "roles": {
-        "title": "ロール",
-        "help": "オンにしたロールごとにトリガーが1つ作成されます。カードを開くと、エージェントアカウント、エージェント、モデル、思考モード、権限、プロンプトを設定できます。",
-        "allOn": "すべてオン",
-        "allOff": "すべてオフ",
-        "createMissing": "未作成のアカウントをまとめて作成",
-        "noneOn": "ロールを1つ以上オンにしてください。",
-        "switchLabel": "{role} をオンにする",
-        "hasIssue": "要確認",
-        "agentLabel": "エージェントアカウント",
-        "howTitle": "実行方法",
-        "runnerLabel": "エージェント",
-        "modelLabel": "モデル",
-        "effortLabel": "思考モード",
-        "modeLabel": "権限",
-        "defaultOf": "デフォルト（{value}）",
-        "default": "デフォルト",
-        "modelDefault": "デフォルト（エージェント自体のモデル）",
-        "effortUnknown": "このエージェントがサポートする思考モードの段階は、ここでは確認できません。サポートされていない段階を選んだ場合は、デフォルトで実行されます。",
-        "effortDefaultHint": "デフォルトは、プロジェクトフォルダの設定、またはエージェント自体のデフォルトに従います。",
-        "effortUnsupported": "このエージェントは「{level}」の段階をサポートしていません。実行時にはエージェントのデフォルトに切り替わります。",
-        "modeLocked": "このロールはチーム外から届いたテキストを読むため、「計画のみ」に固定されています。ファイルは変更しません。",
-        "promptTitle": "プロンプト",
-        "promptDefault": "テンプレートのデフォルト",
-        "ownName": "自分の名前",
-        "noRunner": "エージェントなし",
-        "modelShort": "デフォルトのモデル",
-        "effortShort": "デフォルトの思考モード"
-      },
-      "prompts": {
-        "custom": "手動で編集済み",
-        "handEdited": "このプロンプトは、この画面の外で手動編集されています。ここで変更しない限り、そのまま維持されます。",
-        "beforeLabel": "{name} のプロンプト冒頭（読み取り専用）",
-        "bodyLabel": "{name} のプロンプト本文",
-        "afterLabel": "{name} のプロンプトのルール（読み取り専用）",
-        "partsNote": "冒頭部分とルールは自動で追加されます。編集できるのは本文のみです。",
-        "reset": "デフォルトに戻す"
-      },
-      "templates": {
-        "lead": "やりたいことに近いテンプレートを選んでください。いくつか入力するだけで、エージェントが決まった時間に自動で動くように設定します。",
-        "empty": "選択できるテンプレートがありません。",
-        "installed": "インストール済み",
-        "roleCount": "ロール {n}件",
-        "questionCount": "入力項目 {n}件"
-      },
-      "questions": {
-        "projectPlaceholder": "プロジェクトを選択してください",
-        "runnerPlaceholder": "エージェントを選択してください",
-        "runnerFallback": "このコンピューターでエージェントが見つかりませんでした。前回使用したもの（{id}）で続けます。",
-        "runnerManualOpen": "直接入力",
-        "runnerManualPlaceholder": "ランナーID（例: claude）",
-        "runnerManualHint": "このページではこのコンピューターのランナー一覧を取得できないため、IDを直接入力してください。IDはデスクトップアプリのローカルエージェント設定で確認できます。トリガーを実行するには、そのコンピューターでデスクトップアプリが起動している必要があります。",
-        "fillRequired": "未入力の項目があります。強調表示されている項目を入力してください。",
-        "next": "プレビュー",
-        "reapplyNote": "インストール済みのロールにはチェックが入っています。チェックを外すと、そのロールは削除されます。",
-        "projectLocked": "編集中はプロジェクトを変更できません。別のプロジェクトに設定するには、テンプレートをあらためてインストールしてください。",
-        "editNote": "インストール時に入力した内容が入力済みです。必要な箇所を変更し、プレビューで変更点を確認してから適用してください。",
-        "agents": {
-          "ownName": "自分の名前で実行",
-          "selectLabel": "{role} のエージェントアカウント",
-          "noProjectAccess": "{name}（このプロジェクトにアクセスできません）",
-          "unknownOption": "{name}（現在利用できません）",
-          "noAccessSelected": "選択したアカウントはこのプロジェクトにアクセスできません。ユーザー管理でプロジェクトへのアクセスを付与するか、別のアカウントを選択してください。",
-          "forThisRole": "このロール用",
-          "otherAccounts": "その他のアカウント",
-          "creating": "作成中...",
-          "batchDone": "エージェントアカウントを{created}件作成しました。{reused}件は既存のアカウントを使用しました",
-          "batchCreatedOnly": "エージェントアカウントを{created}件作成しました",
-          "batchReusedOnly": "新規作成はせず、既存のエージェントアカウント{reused}件を使用しました",
-          "batchPartial": "一部のみ作成されました。作成されたアカウントは選択済みです。",
-          "newAccount": "新しいアカウント",
-          "newName": "新しいエージェントアカウント名",
-          "create": "作成",
-          "created": "エージェントアカウント「{name}」を作成して選択しました",
-          "pickProjectFirst": "エージェントアカウントを作成するには、先にプロジェクトを選択してください。",
-          "masterOnly": "エージェントアカウントを作成できるのはマスターのみです。マスターに依頼するか、自分の名前で実行してください"
-        }
-      },
-      "preview": {
-        "loading": "プランを作成中...",
-        "issuesTitle": "入力した内容では適用できません",
-        "fix": "今すぐ修正",
-        "groups": {
-          "create": "作成",
-          "update": "変更",
-          "unchanged": "維持",
-          "delete": "削除"
-        },
-        "skipped": "スキップ {n}件",
-        "deleteNote": "次のトリガーは、適用すると削除されます。元に戻せません。",
-        "replace": "新しく作成して置き換え",
-        "when": "実行タイミング",
-        "permission": "権限",
-        "record": "記録",
-        "changes": "変更内容",
-        "why": "理由",
-        "showPrompt": "プロンプトを表示",
-        "hidePrompt": "プロンプトを閉じる",
-        "promptLabel": "{name} のプロンプト",
-        "promptNote": "テンプレートのデフォルトプロンプトです（読み取り専用）。名前など入力した値が入る箇所には、デフォルトの文言が表示されます。",
-        "promptNoteEdited": "編集したプロンプトです（読み取り専用）。",
-        "promptKept": "手動で編集したプロンプトはそのまま維持されます",
-        "promptHeading": "プロンプト",
-        "promptNoteKept": "このプロンプトは、この画面の外で手動編集されたため、そのまま維持されます（読み取り専用）。",
-        "issueMode": {
-          "new": "実行のたびに新しい課題に記録します",
-          "reuse": "1つの課題に続けて記録します"
-        },
-        "permissionText": {
-          "plan": "読み取りと計画のみを行います。ファイルは変更しません。",
-          "acceptEdits": "ファイルの編集は自動で承認されます。コマンドの実行は引き続き確認されます。",
-          "dontAsk": "確認なしで実行します。許可リストにないツールは拒否されます。"
-        },
-        "change": {
-          "name": "名前",
-          "events": "実行条件",
-          "project": "プロジェクト",
-          "filter": "フィルター",
-          "schedule": "スケジュール",
-          "delivery": "配信方法",
-          "prompt": "プロンプト",
-          "runner": "エージェント",
-          "permissionMode": "権限",
-          "cooldownHours": "再実行の間隔",
-          "issueOptions": "記録する課題の設定",
-          "origin": "テンプレートのバージョン",
-          "agent": "エージェントアカウント",
-          "autoApprove": "確認なしで実行するツール",
-          "isolate": "別のワークツリー",
-          "model": "モデル",
-          "effort": "思考モード"
-        },
-        "reason": {
-          "role_deselected": "今回は選択されなかったロールのため",
-          "role_removed_from_template": "テンプレートから削除されたロールのため",
-          "duplicate": "同じロールが重複しているため"
-        },
-        "extraAction": {
-          "update": "変更",
-          "turnOff": "オフにする",
-          "unchanged": "維持",
-          "skipped": "スキップ",
-          "needs_answer": "選択が必要"
-        },
-        "chooseIntegration": "課題を受け取るGitHub連携を選択してください",
-        "editAnswers": "設定に戻る",
-        "apply": "適用する",
-        "notReady": "上の問題を解決すると適用できます。",
-        "answersOnly": "入力した内容のみが変わります。適用すると保存されます。",
-        "nothingToDo": "変更がないため、適用するものはありません。",
-        "worksAs": "実行アカウント",
-        "ownName": "自分の名前",
-        "runsWith": "実行方法",
-        "ownSetting": "個別に設定済み",
-        "promptRewrapped": "手動で書いた本文はそのまま維持し、前後のルールのみ現在のテンプレートのものに置き換えます。"
-      },
-      "apply": {
-        "planChanged": "その間にプランが変更されました。新しいプランを確認して、もう一度適用してください。",
-        "working": "適用中...",
-        "done": "適用しました。これからは決まった時間にエージェントが動きます。",
-        "incomplete": "一部のみ適用されました。下で適用状況を確認して、もう一度お試しください。",
-        "pending": "未実施",
-        "retry": "再試行",
-        "toTriggers": "自分のトリガーを見る",
-        "another": "別の設定をする",
-        "confirmDeleteTitle": "トリガーを削除",
-        "confirmDeleteMessage": "適用すると、トリガー{n}件が削除されます。\n{names}\n続けますか？",
-        "confirmDeleteOk": "削除して適用",
-        "action": {
-          "create": "作成しました",
-          "update": "変更しました",
-          "unchanged": "維持",
-          "delete": "削除しました",
-          "skipped": "スキップ",
-          "needs_answer": "選択が必要"
-        }
-      },
-      "installed": {
-        "title": "インストール済みの運用設定",
-        "desc": "テンプレートから作成した自分のトリガーです。手動で作成したトリガーはここには表示されず、設定を編集して適用しても変更されません。",
-        "empty": "運用設定はまだインストールしていません。",
-        "outdated": "更新あり",
-        "outdatedHint": "テンプレートに新しいバージョンがあります。編集して適用すると、変更点をプレビューできます。",
-        "on": "オン",
-        "off": "オフ",
-        "nextRun": "次回の実行",
-        "noNextRun": "予定なし",
-        "unknownRole": "テンプレートに存在しなくなったロール",
-        "edit": "編集",
-        "viewDashboard": "状況を見る",
-        "remove": "削除",
-        "removeTitle": "運用設定を削除",
-        "removeMessage": "{project} の「{template}」の設定で作成されたトリガー{n}件を削除します。\n{names}\nGitHub課題の受付設定はそのまま残ります（Git連携の画面で個別にオフにできます）。続けますか？",
-        "removeOk": "削除",
-        "removed": "トリガー{n}件を削除しました。GitHub課題の受付設定は変更されていません。",
-        "removeIncomplete": "一部のトリガーのみ削除されました。もう一度「削除」を押すと、残りが削除されます。",
-        "removeDeleted": "削除したトリガー {n}件: {names}",
-        "removePending": "残っているトリガー {n}件: {names}",
-        "agentTitle": "このロールが動作するエージェントアカウント"
-      },
-      "chat": {
-        "title": "エージェントとの対話で設定",
-        "desc": "項目を1つずつ入力するより話すほうが楽な場合は、クイックチャットでエージェントに相談してください。",
-        "open": "チャットを開く",
-        "message": "運用設定を手伝ってください。テンプレートを選び、必要な内容を入力します。",
-        "messageRunner": "使用するランナーのIDは {id} です。"
-      }
-    },
     "plugins": {
       "sample": {
         "title": "サンプルとマニフェストの形式",
@@ -1875,8 +1410,7 @@
         "kind": {
           "pr": "PR",
           "commit": "コミット",
-          "branch": "ブランチ",
-          "issue": "課題"
+          "branch": "ブランチ"
         },
         "state": {
           "open": "オープン",
@@ -1926,17 +1460,13 @@
         "prOpened": "PRオープン",
         "prMerged": "PRマージ",
         "prClosed": "PRクローズ",
-        "commit": "コミットプッシュ",
-        "issueClosed": "GitHub課題クローズ（取り込み）",
-        "issueReopened": "GitHub課題再オープン（取り込み）"
+        "commit": "コミットプッシュ"
       },
       "eventShort": {
         "prOpened": "オープン",
         "prMerged": "マージ",
         "prClosed": "クローズ",
-        "commit": "コミット",
-        "issueClosed": "課題クローズ",
-        "issueReopened": "課題再オープン"
+        "commit": "コミット"
       },
       "webhookUrl": "Webhook受信URL",
       "webhookUrlHint": "このURLをGitプロバイダーのWebhook設定に登録してください。",
@@ -1956,18 +1486,7 @@
       "deleteConfirm": "{repo} の {provider} 連携を削除しますか？",
       "deleteError": "削除に失敗しました",
       "allProjects": "すべてのプロジェクト",
-      "webhookPending": "Webhook URLは保存後に表示されます。",
-      "intake": {
-        "title": "課題の取り込み",
-        "desc": "このGitHubリポジトリで作成された課題を、トラッカーの課題として取り込みます。GitHubは読み取りのみで、書き戻しは行いません。",
-        "enable": "新規のGitHub課題を受け取る",
-        "project": "取り込み先プロジェクト",
-        "selectProject": "プロジェクトを選択",
-        "tags": "タグ（任意）",
-        "tagsPlaceholder": "カンマ区切り（例: github, inbound）",
-        "eventsHint": "リポジトリのWebhook設定で、「Issues」と「Issue comments」イベントにもチェックを入れてください。チェックがないと何も届きません。",
-        "triageHint": "取り込まれた課題は、プロジェクトのトリアージ受信箱に未割り当てで届きます。担当者は自動では割り当てられないため、個人エージェントのトリガーは起動しません。"
-      }
+      "webhookPending": "Webhook URLは保存後に表示されます。"
     },
     "widget": {
       "newIntegration": "新規ウィジェット",
@@ -2477,15 +1996,6 @@
       "back": "戻る",
       "notFound": "ユーザーが見つかりません。",
       "refreshAll": "プロフィールデータを再読み込み",
-      "timezone": {
-        "title": "タイムゾーン",
-        "unset": "未設定",
-        "help": "画面上の時刻はこのタイムゾーンで表示されます。未設定の場合、運用ダッシュボードは運用ロールのタイムゾーンに従い、その他の画面はデフォルトのタイムゾーン（Asia/Seoul）を使用します。",
-        "suggest": "お使いのブラウザのタイムゾーンは {zone} です。",
-        "useBrowser": "このタイムゾーンを使用",
-        "saved": "保存しました",
-        "saveFailed": "タイムゾーンを保存できませんでした。"
-      },
       "locale": {
         "label": "言語",
         "ko": "한국어",
@@ -3735,15 +3245,6 @@
       "failed": "権限を発行できませんでした。"
     },
     "personalTriggers": {
-      "opsBadge": "テンプレート: {template} · {role}",
-      "opsBadgeTitle": "運用セットアップアシスタントのテンプレートで作成されました。",
-      "actAs": "エージェント: {name}",
-      "actAsTitle": "このトリガーはエージェントアカウント「{name}」として動作します。実行課題はこのアカウントに割り当てられ、コメントや変更もこのアカウントの操作として記録されます。",
-      "actAsUnknown": "削除されたアカウント",
-      "actAsUnavailable": "利用不可",
-      "actAsUnavailableHint": "このエージェントアカウントは現在使用できないため、実行はスキップされます。運用セットアップまたはユーザー管理で確認してください。",
-      "actAsFormNote": "このトリガーはエージェントアカウント「{name}」として動作します。保存してもそのまま維持されます。",
-      "opsEditNote": "このトリガーは運用セットアップで管理されています。ここで変更しても、同じテンプレートを再適用するとテンプレートの内容で上書きされます。",
       "tabMine": "自分",
       "tabOrg": "組織",
       "title": "自分のトリガー",
@@ -3762,7 +3263,6 @@
       "condition": "条件",
       "condStatus": "ステータス → {to}",
       "condAny": "条件なし",
-      "condAssigned": "担当に設定 · 自分のコメント",
       "preview": "プロンプトをプレビュー",
       "previewTitle": "送信されるプロンプト",
       "previewHint": "何も実行せずに、置換後のテキストを表示します。",
@@ -3771,17 +3271,14 @@
       "subjectKindLocked": "課題トリガーとリリーストリガーは切り替えられません。新しく作成してください。",
       "subject": {
         "issue": "課題",
-        "release": "リリース",
-        "schedule": "スケジュール"
+        "release": "リリース"
       },
       "projectsHint": "空欄の場合、アクセスできるすべてのプロジェクトが対象です。",
       "whenLabel": "条件",
       "when": {
         "status": "ステータスが次に変わったとき",
         "created": "課題が作成されたとき",
-        "commented": "コメントが追加されたとき",
-        "assigned": "担当に設定されたとき、または自分がコメントしたとき",
-        "assignedHint": "このトリガー（エージェントアカウントがある場合はそのアカウント、なければ自分）に課題を割り当てたときと、割り当て済みの課題にコメントしたときに実行されます。他のメンバーによる割り当てでは実行されません。すでに割り当て済みの課題の保存や、エージェントや自動化によるコメントでも実行されません。"
+        "commented": "コメントが追加されたとき"
       },
       "releaseStatus": {
         "planned": "計画中",
@@ -3872,87 +3369,15 @@
       },
       "promptDefault": {
         "issue": "{'{{issue.code}}'} を実装してください。\n\nブランチ feature/{'{{issue.code}}'} を作成し、そのブランチだけで作業してください。\n作業を始める前に、以下の課題を読んでください。\n\nタイトル: {'{{issue.title}}'}\n{'{{issue.description}}'}",
-        "release": "リリース {'{{release.code}}'} を出荷してください。\n\n次の課題がこのリリースにまとめられています。\n{'{{release.issues}}'}",
-        "schedule": "{'{{issue.code}}'} は、この定期実行の記録です。\n\n（ここに、毎回の実行で行う内容を書いてください。例: リポジトリの失敗しているテストを確認し、直せるものは修正して、結果をこの課題にコメントとして残す。）\n\n作業は {'{{project.sourcePath}}'} の中だけで行ってください。"
+        "release": "リリース {'{{release.code}}'} を出荷してください。\n\n次の課題がこのリリースにまとめられています。\n{'{{release.issues}}'}"
       },
       "promptDefaultHint": "新しいトリガーには、出発点となる内容があらかじめ入力されます。そのまま使うことも、書き換えることもできます。",
       "previewUnresolved": "対象の課題がない状態でプレビューしたため、次の変数はそのままになっています: {vars}。実際の実行時に埋め込まれます。",
-      "schedule": {
-        "when": "実行タイミング",
-        "preset": {
-          "hours": "数時間ごと",
-          "daily": "毎日",
-          "weekly": "毎週",
-          "advanced": "詳細（cron）"
-        },
-        "everyHoursLabel": "間隔",
-        "everyHours": "{n} 時間ごと",
-        "minuteLabel": "実行する分（0〜59）",
-        "timeLabel": "時刻",
-        "cronLabel": "cron 式",
-        "cronHint": "5 つのフィールド（分 時 日 月 曜日）で指定します。数値、*、*/n、a-b、a-b/n、カンマ区切りのリストが使えます。曜日は 0（日）〜6（土）です。日と曜日の両方を指定した場合は、どちらか一方に一致すれば実行されます。",
-        "result": "cron: {cron}",
-        "minInterval": "15 分より短い間隔では実行できません。",
-        "weekday": {
-          "d0": "日",
-          "d1": "月",
-          "d2": "火",
-          "d3": "水",
-          "d4": "木",
-          "d5": "金",
-          "d6": "土"
-        },
-        "timezoneLabel": "タイムゾーン",
-        "projectLabel": "プロジェクト",
-        "projectHint": "実行ごとに記録される課題は、このプロジェクトに作成されます。",
-        "projectHintRecords": "このロールはこのプロジェクトを点検し、判断や作業が必要なことがあれば、ここに課題を起票します。",
-        "projectPlaceholder": "プロジェクトを選択",
-        "recordsOnly": "このロールは課題を作成しません。実行のたびに点検記録を残し、判断や作業が必要なものだけが課題になります。",
-        "issueModeLabel": "実行用の課題",
-        "issueMode": {
-          "new": "実行のたびに新しい課題を作成",
-          "reuse": "1 つの課題を使い続ける"
-        },
-        "issueModeHint": {
-          "new": "実行のたびに、あなたを担当者とする新しい課題を作成し、その課題でエージェントを実行します。",
-          "reuse": "最初に作成した課題を使い続けます。その課題が削除されたり担当者が変更されたりした場合は、新しい課題を作成します。"
-        },
-        "issueTitleLabel": "課題のタイトル",
-        "issueTitleHint": "{'{{date}}'}（YYYY-MM-DD）、{'{{time}}'}（HH:mm）、{'{{trigger.name}}'} が使えます。空欄の場合はデフォルトのタイトルになります。",
-        "issueTagsLabel": "課題のタグ",
-        "issueTagsPlaceholder": "カンマ区切り",
-        "bypassUnavailable": "定期実行は手動で開始するものではないため、「すべて許可」モードは使用できません。",
-        "promptVarsHint": "定期トリガーでは、実行ごとに作成（または再利用）された課題が、{'{{issue.code}}'} などの課題変数の参照先になります。",
-        "nextRun": "次回実行",
-        "noNextRun": "なし",
-        "summary": {
-          "hours": "{n} 時間ごと、毎時 {minute} 分",
-          "daily": "毎日 {time}",
-          "weekly": "{days} {time}"
-        }
-      },
-      "reasons": {
-        "missed_slot": "スキップ: サーバー停止中に実行時刻が過ぎました",
-        "previous_run_pending": "スキップ: 前回の実行がまだ待機中です",
-        "too_frequent": "スキップ: 前回の実行から間隔が短すぎます",
-        "automated_actor": "未開始: 定期トリガーによって作成された課題です",
-        "schedule_only": "定期トリガーは、予定された時刻にのみ実行されます",
-        "access_denied": "スキップ: プロジェクトまたは課題にアクセスできません",
-        "owner_unavailable": "スキップ: オーナーのアカウントが利用できません",
-        "lookup_failed": "スキップ: アクセス権を確認できませんでした（次回再試行します）",
-        "actor_not_owner": "「すべて許可」は、オーナー自身が起動した場合にのみ実行されます",
-        "agent_own_subject": "スキップ: エージェントがすでに作業中の課題です",
-        "agent_unavailable": "スキップ: エージェントアカウントでは実行できませんでした",
-        "nothing_new": "スキップ: 新しい内容がありませんでした"
-      },
       "runner": {
         "outdatedApp": "このデスクトップアプリは、まだトリガージョブの実行に対応していません。アプリを更新すると、待機中の作業が処理されます。",
         "failed": "ジョブを取得できませんでした: {reason}",
         "browserOnly": "ジョブはデスクトップアプリでのみ実行されます。アプリを開くと、待機中の作業が処理されます。"
-      },
-      "modelLabel": "モデル",
-      "effortLabel": "思考",
-      "effortDefault": "デフォルトの思考"
+      }
     }
   },
   "agent": {
@@ -4548,8 +3973,8 @@
         "default": "CLIの標準設定に従います。権限が必要な呼び出しは拒否される場合があります。",
         "plan": "変更を加えずに、調査と計画のみを行います。",
         "acceptEdits": "ファイル編集を自動で承認します。コマンドの実行など、その他の呼び出しは拒否される場合があります。",
-        "auto": "CLIが操作ごとに判断します。確認なしでファイルの編集やコマンドの実行を行う場合があります。日常的な課題の作業（項目の変更、コメント、課題の作成、作業の開始）は確認なしで実行されますが、削除、アカウントの作成、運用のセットアップ、設定、外部への送信は引き続き確認されます。",
-        "dontAsk": "確認は一切行いません。日常的な課題の作業（項目の変更、コメント、課題の作成、作業の開始）は確認なしで実行されますが、削除、アカウントの作成、運用のセットアップ、設定、外部への送信は確認されずに拒否されます。何でも実行させたい場合は「すべて許可」を選択してください。",
+        "auto": "CLIが操作ごとに判断します。確認なしでファイルの編集やコマンドの実行を行う場合があります。日常的な課題の作業（項目の変更、コメント、課題の作成、作業の開始）は確認なしで実行されますが、削除、アカウントの作成、設定、外部への送信は引き続き確認されます。",
+        "dontAsk": "確認は一切行いません。日常的な課題の作業（項目の変更、コメント、課題の作成、作業の開始）は確認なしで実行されますが、削除、アカウントの作成、設定、外部への送信は確認されずに拒否されます。何でも実行させたい場合は「すべて許可」を選択してください。",
         "bypassPermissions": "すべての権限チェックをスキップします。信頼できるリポジトリでのみ使用してください。"
       },
       "asksDuringRun": "このランナーは作業中に承認を求めるため、事前の設定は不要です。"
@@ -4958,10 +4383,7 @@
         "start_issues_work": "エージェントの作業を一括開始",
         "create_account": "顧客企業を登録",
         "create_contact": "担当者を登録",
-        "create_ticket": "チケットを受付",
-        "apply_ops_setup": "運用設定を適用",
-        "remove_ops_setup": "運用設定を削除",
-        "create_ops_agents": "ロールごとにエージェントアカウントを作成"
+        "create_ticket": "チケットを受付"
       },
       "field": {
         "title": "タイトル",
@@ -4981,45 +4403,7 @@
       },
       "pendingAccount": "顧客企業 {name} の登録後",
       "forAccount": "顧客企業 {name}",
-      "contactOf": "担当者 {name}",
-      "ops": {
-        "counts": "作成 {create} · 更新 {update} · 削除 {delete}",
-        "deleteCount": "削除 {n}",
-        "action": {
-          "create": "作成",
-          "update": "更新",
-          "unchanged": "変更なし",
-          "delete": "削除"
-        },
-        "trigger": "{action}: {name}（{when}、{permission}）",
-        "removed": "{action}: {name}（{when}）",
-        "extra": "{name}: {action}",
-        "extraWith": "{name}: {action} — {detail}",
-        "extraAction": {
-          "update": "オンにする",
-          "turnOff": "オフにする",
-          "unchanged": "変更なし",
-          "skipped": "スキップ",
-          "needs_answer": "選択が必要"
-        },
-        "allProjects": "すべてのプロジェクト",
-        "applyUndo": "元に戻す操作では取り消せません — 設定 → 運用設定から再度削除できます",
-        "removeUndo": "元に戻す操作では復元できません — 設定 → 運用設定で再度適用すると、もう一度作成されます",
-        "runner": "ランナー: {id}",
-        "productName": "プロンプトに入れる製品名: \"{name}\"",
-        "editsFiles": "ファイルの編集を許可: {name}",
-        "orgSetting": "組織全体の設定を変更します — {name}: {action}（{detail}）",
-        "autonomy": "権限: {label}",
-        "autonomyValue": {
-          "plan": "読み取りと提案のみ",
-          "edit": "編集を許可"
-        },
-        "agentCounts": "新規作成 {create} · 既存アカウントを使用 {reuse}",
-        "agentCreate": "新規作成: {role} — {name}",
-        "agentReuse": "既存アカウントを使用: {role} — {name}",
-        "agentScope": "新しいアカウントはこのプロジェクトにのみアクセスでき、API トークンは付与されません",
-        "agentsUndo": "元に戻す操作では削除されません — 使わないアカウントはユーザー管理で無効化できます"
-      }
+      "contactOf": "担当者 {name}"
     },
     "guide": {
       "find": "探す",
