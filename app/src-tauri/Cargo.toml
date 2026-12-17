@@ -1,6 +1,6 @@
 [package]
 name = "ari-base-desktop"
-version = "0.3.14"
+version = "0.3.15"
 description = "Desktop app template: app windows and a host for local AI agents"
 authors = ["TypoStudio"]
 license-file = "../../LICENSE"
