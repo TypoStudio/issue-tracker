@@ -13,6 +13,7 @@
 
 const orgService = require("./orgService");
 const issueSvc = require("./issueManagerService");
+const { contentLang, SUPPORTED: UI_LANGS } = require("../i18n");
 
 const SAMPLE_PROJECT = {
   name: "시작하기",
@@ -237,7 +238,7 @@ function isoOffset(days) {
 async function seedSampleProject({ orgId, userId, displayName, lang }) {
   const actor = { userId, type: "human" };
   const who = displayName || userId;
-  const locale = (lang === "en" || lang === "ko") ? lang : await issueSvc.resolveOrgLang(orgId, { fresh: true });
+  const locale = UI_LANGS.includes(lang) ? contentLang(lang) : await issueSvc.resolveOrgLang(orgId, { fresh: true });
 
   let project;
   try {
@@ -373,7 +374,7 @@ const STARTER_PROJECT = {
 async function seedStarterProjects({ orgId, userId, displayName, lang }) {
   if (!orgId) throw new Error("seedStarterProjects: orgId is required");
   const { getRepos } = require("../repositories");
-  const locale = lang === "en" ? "en" : "ko";
+  const locale = contentLang(lang);
   const text = STARTER_PROJECT[locale];
   const created = [];
   const existing = await getRepos().orgRepo.getProjectsByOrgId(orgId);

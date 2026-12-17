@@ -1257,6 +1257,7 @@ function auditDiffEntries(act: ActivityEntry): Array<{ field: string; old: strin
               <select :value="currentLocale" @change="onLocaleChange" :disabled="localeSaving" class="up-locale-select">
                 <option value="ko">{{ t('views.userProfile.locale.ko') }}</option>
                 <option value="en">{{ t('views.userProfile.locale.en') }}</option>
+                <option value="ja">{{ t('views.userProfile.locale.ja') }}</option>
               </select>
             </label>
             <div class="up-action-row">

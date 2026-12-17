@@ -139,7 +139,7 @@ const crmProjects = computed<Project[]>(() =>
 )
 
 const lbl = (l: TaxonomyNode['label']): string =>
-  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en'] || l?.ko || l?.en || '')
+  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en' | 'ja'] || (locale.value === 'ko' ? l?.ko || l?.en : l?.en || l?.ko) || '')
 
 function taxLabel(taxKey: string, itemKey: string): string {
   const tax = crmStore.taxonomy(taxKey)

@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const webhookSvc = require("./webhookService");
-const { t } = require("../i18n");
+const { t, contentLang } = require("../i18n");
 const { normalizeWorkMinutes, formatWorkTime, DEFAULT_WORK_MINUTES } = require("../utils/workTime");
 const { getRepos } = require("../repositories");
 const { stripHtml } = require("../utils/stripHtml");
@@ -3000,7 +3000,7 @@ async function seedDefaultConfig(orgId, lang, kind = "all") {
       locale = (org && org.emailLang) || "ko";
     } catch { locale = "ko"; }
   }
-  const L = locale === "en" ? "en" : "ko";
+  const L = contentLang(locale);
   if (kind === "all" || kind === "status") {
     for (let i = 0; i < DEFAULT_STATUS_OPTIONS.length; i++) {
       const d = DEFAULT_STATUS_OPTIONS[i];
@@ -3032,7 +3032,7 @@ async function seedCrmDefaults(orgId, onlyKey) {
     const org = await require("./orgService").getOrgById(orgId);
     locale = (org && org.emailLang) || "ko";
   } catch { /* default ko */ }
-  const L = locale === "en" ? "en" : "ko";
+  const L = contentLang(locale);
 
   // Taxonomy: created when absent; otherwise only the missing defaults are appended, preserving order and customizations.
   try {

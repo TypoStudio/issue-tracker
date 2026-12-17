@@ -241,7 +241,9 @@ async function createOrgWithSlug(normalizedSlug, { name, ownerUserId, emailLang,
   }
 
   // Persist the org language (emailLang) chosen on the creation form; it drives later defaults and email language.
-  const orgLang = (emailLang === "en" || emailLang === "ko") ? emailLang : null;
+  // The org language only exists in ko/en: a UI-only locale (ja) maps to its content language (en).
+  const { contentLang, SUPPORTED: UI_LANGS } = require("../i18n");
+  const orgLang = UI_LANGS.includes(emailLang) ? contentLang(emailLang) : null;
   if (orgLang) {
     try { await updateOrg(orgId, { emailLang: orgLang }); } catch (err) { console.warn("[createOrg] emailLang set skipped:", err?.message || err); }
   }

@@ -5,7 +5,7 @@
 // about thirty strings. Same rule as everywhere else though — nothing user-facing is written into a
 // template.
 
-export type WidgetLocale = 'ko' | 'en'
+export type WidgetLocale = 'ko' | 'en' | 'ja'
 
 const KO = {
   'title': '이슈',
@@ -157,14 +157,91 @@ const EN: Record<keyof typeof KO, string> = {
   'status.blocked': 'Blocked',
 }
 
+const JA: Record<keyof typeof KO, string> = {
+  'title': '課題',
+  'close': '閉じる',
+  'login.title': 'ログインが必要です',
+  'login.desc': '{org} の課題として登録されます。',
+  'login.button': 'ログイン',
+  'login.pending': 'ポップアップでログインしてください…',
+  'login.failed': 'ログインできませんでした。もう一度お試しください。',
+  'blocked.title': 'このウィジェットは利用できません',
+  'blocked.desc': 'このサイトはウィジェットの許可リストに含まれていません。組織の管理者にお問い合わせください。',
+  'list.new': '追加',
+  'list.empty': 'このページで登録した課題はありません。',
+  'list.badge.new': 'NEW',
+  'list.badge.updated': 'UPDATED',
+  'list.fixed': 'ご報告いただいた {code} が完了しました。',
+  'account.signedIn': '{name} として利用中',
+  'account.signOut': 'ログアウト',
+  'form.title': 'タイトル',
+  'form.title.placeholder': 'タイトルを入力してください',
+  'form.description': '内容',
+  'form.description.placeholder': '内容を入力してください',
+  'form.editorLoading': 'エディターを読み込み中…',
+  'form.priority': '優先度',
+  'form.type': '種別',
+  'form.page': 'ページ',
+  'form.screenshot': 'スクリーンショット',
+  'form.attachments': 'スクリーンショット · 添付ファイル',
+  'form.screenshot.region': '範囲を指定',
+  'form.screenshot.full': 'ページ全体',
+  'form.screenshot.drop': '外す',
+  'form.screenshot.capturing': '画面をキャプチャ中…',
+  'form.screenshot.none': 'まだありません。範囲指定またはページ全体で追加してください。',
+  'form.file.add': 'ファイルを添付',
+  'form.file.drop': 'ここにファイルをドロップしてください',
+  'form.file.tooBig': '{name} は 5MB を超えているため添付できませんでした。',
+  'form.file.limit': '添付ファイルは最大 5 件までです。',
+  'editor.title': 'スクリーンショットに書き込み',
+  'editor.hint': 'ドラッグで四角形を描きます。四角形をドラッグすると移動、角をドラッグするとサイズを変更できます。',
+  'editor.open': 'クリックして書き込みを追加',
+  'editor.undo': '元に戻す',
+  'editor.clear': 'すべて消去',
+  'editor.save': '適用',
+  'form.screenshot.failed': 'この画面はキャプチャできませんでした。',
+  'form.submit': '登録',
+  'form.cancel': 'キャンセル',
+  'form.submitting': '登録中…',
+  'form.title_required': 'タイトルを入力してください。',
+  'created.attachment_failed': '課題は登録されましたが、スクリーンショットを添付できませんでした。',
+  'detail.back': '一覧',
+  'detail.open': 'トラッカーで開く',
+  'detail.agent': 'エージェントと会話',
+  'detail.attachments': '添付ファイル',
+  'detail.comments': 'コメント',
+  'comments.imported': 'インポート',
+  'detail.comment.placeholder': 'コメントを入力してください（Ctrl+Enter で投稿）',
+  'detail.comment.submit': '投稿',
+  'detail.comment.submitting': 'コメントを投稿中…',
+  'date.today': '今日',
+  'date.daysAgo': '{n}日前',
+  'loading': '読み込み中…',
+  'error.generic': '問題が発生しました。しばらくしてからもう一度お試しください。',
+  'priority.urgent': '最緊急',
+  'priority.critical': '緊急',
+  'priority.high': '高',
+  'priority.medium': '中',
+  'priority.low': '低',
+  'status.triage': 'トリアージ',
+  'status.backlog': 'バックログ',
+  'status.planned': '計画済み',
+  'status.in_progress': '進行中',
+  'status.review': 'レビュー中',
+  'status.done': '完了',
+  'status.blocked': 'ブロック中',
+}
+
 export type WidgetKey = keyof typeof KO
 
-const DICTIONARIES: Record<WidgetLocale, Record<WidgetKey, string>> = { ko: KO, en: EN }
+const DICTIONARIES: Record<WidgetLocale, Record<WidgetKey, string>> = { ko: KO, en: EN, ja: JA }
 
 let active: WidgetLocale = 'ko'
 
+/** The org language from the widget config: 'en', any Japanese tag ('ja', 'ja-JP'), else Korean. */
 export function setWidgetLocale(locale: string | null | undefined) {
-  active = locale === 'en' ? 'en' : 'ko'
+  const primary = (locale ?? '').toLowerCase().split(/[-_]/)[0]
+  active = locale === 'en' ? 'en' : primary === 'ja' ? 'ja' : 'ko'
 }
 
 export function wt(key: WidgetKey, vars?: Record<string, string | number>): string {

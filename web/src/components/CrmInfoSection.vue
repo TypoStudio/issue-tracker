@@ -76,7 +76,7 @@ const receivedAt = computed(() => crm.value.receivedAt || '')
 const resolvedAt = computed(() => props.issue.resolvedAt || '')
 
 const lbl = (l: TaxonomyNode['label']): string =>
-  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en'] || l?.ko || l?.en || '')
+  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en' | 'ja'] || (locale.value === 'ko' ? l?.ko || l?.en : l?.en || l?.ko) || '')
 
 // Recursively find a key's label in the taxonomy tree.
 function taxLabel(taxKey: string, itemKey?: string): string {

@@ -50,7 +50,7 @@ async function load() {
   failed.value = false
   policy.value = null
   const kind = route.meta.policyKind === 'terms' ? 'terms' : 'privacy'
-  const lang = locale.value === 'en' ? 'en' : 'ko'
+  const lang = locale.value === 'ko' ? 'ko' : 'en' // policies exist in ko and en; Japanese reads English
   try {
     const data = await get<PolicyResponse>(`/public/policy/${kind}?lang=${lang}`, { silent: true })
     if (data?.redirect) {

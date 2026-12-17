@@ -70,7 +70,7 @@ const taxColumns = computed(() => {
 const seedingKey = ref('')
 
 const label = (l: TaxonomyNode['label']): string =>
-  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en'] || l?.ko || l?.en || '')
+  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en' | 'ja'] || (locale.value === 'ko' ? l?.ko || l?.en : l?.en || l?.ko) || '')
 
 // Labels are stored in their original shape (a plain string, or the legacy {ko,en}); the label() helper handles both for display.
 function normalizeItems(items: TaxonomyNode[]): TaxonomyNode[] {

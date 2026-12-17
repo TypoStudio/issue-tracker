@@ -7,6 +7,7 @@
         <select :value="currentLocale" @change="onLocaleChange" :aria-label="$t('views.userProfile.locale.label')">
           <option value="ko">{{ $t('views.userProfile.locale.ko') }}</option>
           <option value="en">{{ $t('views.userProfile.locale.en') }}</option>
+          <option value="ja">{{ $t('views.userProfile.locale.ja') }}</option>
         </select>
       </label>
       <div class="auth-brand">

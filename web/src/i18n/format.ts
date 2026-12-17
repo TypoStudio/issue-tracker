@@ -3,6 +3,7 @@ import { getLocale, type SupportedLocale } from './index'
 const LOCALE_TAGS: Record<SupportedLocale, string> = {
   ko: 'ko-KR',
   en: 'en-GB',
+  ja: 'ja-JP',
 }
 
 const TIMEZONE_STORAGE_KEY = 'timezone'

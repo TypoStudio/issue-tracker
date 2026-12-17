@@ -337,7 +337,7 @@ const form = ref({
 })
 
 const lbl = (l: TaxonomyNode['label']): string =>
-  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en'] || l?.ko || l?.en || '')
+  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en' | 'ja'] || (locale.value === 'ko' ? l?.ko || l?.en : l?.en || l?.ko) || '')
 
 function taxOptions(key: string): ComboOption[] {
   const tax = crmStore.taxonomy(key)

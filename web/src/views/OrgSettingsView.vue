@@ -805,7 +805,7 @@ async function onOrgPurgeDone() {
 // ── Create a new org ──
 const newOrgSlug = ref('')
 const newOrgName = ref('')
-const newOrgLang = ref<'ko' | 'en'>(locale.value === 'en' ? 'en' : 'ko') // Org language — defaults to the current UI language
+const newOrgLang = ref<'ko' | 'en'>(locale.value === 'ko' ? 'ko' : 'en') // Org language — defaults to the current UI language (Japanese → English)
 const newOrgSeedSample = ref(true)
 const creating = ref(false)
 const createError = ref<string | null>(null)

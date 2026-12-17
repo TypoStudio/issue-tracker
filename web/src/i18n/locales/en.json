@@ -1992,6 +1992,7 @@
         "label": "Language",
         "ko": "한국어",
         "en": "English",
+        "ja": "日本語",
         "saveFailed": "Failed to save language setting."
       },
       "webhook": {

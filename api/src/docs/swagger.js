@@ -1580,7 +1580,7 @@ const paths = {
       security: [],
       parameters: [
         { name: "kind", in: "path", required: true, schema: { type: "string", enum: ["privacy", "terms"] } },
-        { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en"] }, description: "생략하면 요청 로케일" },
+        { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en"] }, description: "생략하면 요청 로케일 (정책 문서는 ko·en 뿐이라 ja 는 en)" },
       ],
       responses: { 200: ok("조회 성공"), 404: commonErrors[404] },
     },

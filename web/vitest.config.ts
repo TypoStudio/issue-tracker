@@ -101,6 +101,8 @@ export default defineConfig({
       'src/utils/__tests__/preloadReload.test.ts',
       // Which surface a conversation with no issue opens in: 빠른 검색 or the work dialog.
       'src/utils/__tests__/agentSessionKind.test.ts',
+      // The Japanese catalogue matches the English one (keys, placeholders, plural segments).
+      'src/i18n/ja.test.ts',
     ],
     // Node's WebCrypto is the same API surface as the browser's. Browser-only behaviour
     // (non-extractable key persistence in IndexedDB) is checked by hand per

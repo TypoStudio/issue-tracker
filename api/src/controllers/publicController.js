@@ -11,7 +11,7 @@ const orgSvc = require("../services/orgService");
 const docSvc = require("../services/documentService");
 const systemOrgSvc = require("../services/systemOrgService");
 const { POLICY_DEFAULTS } = require("../services/policyDefaults");
-const { t, resolveRequestLocale } = require("../i18n");
+const { t, resolveRequestLocale, contentLang } = require("../i18n");
 
 function notFound(req) {
   const e = new Error(t("errors.project.not_found", resolveRequestLocale(req)));
@@ -516,7 +516,8 @@ exports.getPolicy = async (req, res, next) => {
       throw e;
     }
     const q = req.query.lang;
-    const lang = q === "en" || q === "ko" ? q : (resolveRequestLocale(req) === "en" ? "en" : "ko");
+    // Policies exist in ko and en only: a Japanese request reads English.
+    const lang = q === "en" || q === "ko" ? q : contentLang(resolveRequestLocale(req));
     const doc = await systemOrgSvc.findPolicyDoc(kind, lang);
     if (doc) {
       res.json({ success: true, data: { redirect: { orgSlug: systemOrgSvc.SYSTEM_ORG_SLUG, ...doc } } });

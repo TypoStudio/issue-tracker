@@ -588,7 +588,8 @@ const GUIDE_DOCS = [
 ];
 
 const { GUIDE_DOCS_EN, AGENT_INSTALL_EN } = require("./seedGuideDocsEn");
-const guideDocsFor = (lang) => (lang === "en" ? GUIDE_DOCS_EN : GUIDE_DOCS);
+const { contentLang } = require("../i18n");
+const guideDocsFor = (lang) => (contentLang(lang) === "en" ? GUIDE_DOCS_EN : GUIDE_DOCS);
 
 // Creates the guide pages in the sample project. Requires an org (documents
 // are org-scoped), so legacy global sample projects are skipped. Never throws — a failed

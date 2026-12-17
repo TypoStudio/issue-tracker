@@ -14,6 +14,7 @@
 const { getRepos } = require("../repositories");
 const { sendMail } = require("./emailService");
 const { TEMPLATES, SUPPORTED_LANGS, DEFAULT_LANG, CATEGORIES } = require("./emailTemplateDefaults");
+const { contentLang, SUPPORTED: UI_LANGS } = require("../i18n");
 
 const configRepo = () => getRepos().configRepo;
 
@@ -36,12 +37,14 @@ async function setEnabled(orgId, key, enabled) {
 }
 
 // Normalizes a language code: a supported language passes through, something like 'ko-KR' matches on its prefix, and anything else yields null.
+// A UI locale with no templates of its own (Japanese) reads the English templates rather than falling through to the org language.
 function normalizeLang(l) {
   if (!l) return null;
   const s = String(l).toLowerCase();
   if (SUPPORTED_LANGS.includes(s)) return s;
   const base = s.split(/[-_]/)[0];
-  return SUPPORTED_LANGS.includes(base) ? base : null;
+  if (SUPPORTED_LANGS.includes(base)) return base;
+  return UI_LANGS.includes(base) ? contentLang(base) : null;
 }
 
 // The send language follows the org's emailLang setting, falling back to the default language when unset or unsupported.

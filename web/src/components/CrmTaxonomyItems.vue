@@ -130,7 +130,7 @@ const dragIdx = ref(-1)
 const dropIdx = ref(-1)
 
 const label = (l: TaxonomyNode['label']): string =>
-  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en'] || l?.ko || l?.en || '')
+  typeof l === 'string' ? l : (l?.[locale.value as 'ko' | 'en' | 'ja'] || (locale.value === 'ko' ? l?.ko || l?.en : l?.en || l?.ko) || '')
 
 const ITEM_KEY_RE = /^[a-z][a-z0-9_]{1,32}$/
 function validKey(k: string): boolean { return ITEM_KEY_RE.test((k || '').trim()) }

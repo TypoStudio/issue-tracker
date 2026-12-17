@@ -4,10 +4,11 @@
 import { createI18n } from 'vue-i18n'
 import ko from './locales/ko.json'
 import en from './locales/en.json'
+import ja from './locales/ja.json'
 
-export type SupportedLocale = 'ko' | 'en'
+export type SupportedLocale = 'ko' | 'en' | 'ja'
 
-const SUPPORTED: SupportedLocale[] = ['ko', 'en']
+const SUPPORTED: SupportedLocale[] = ['ko', 'en', 'ja']
 
 function detectInitialLocale(): SupportedLocale {
   const stored = (localStorage.getItem('locale') || '') as SupportedLocale
@@ -20,8 +21,9 @@ function detectInitialLocale(): SupportedLocale {
 export const i18n = createI18n({
   legacy: false,
   locale: detectInitialLocale(),
-  fallbackLocale: 'ko',
-  messages: { ko, en },
+  // Japanese falls back to English, the others to Korean (the source catalogue).
+  fallbackLocale: { ja: ['en', 'ko'], default: ['ko'] },
+  messages: { ko, en, ja },
   missingWarn: import.meta.env.DEV,
   fallbackWarn: false,
 })

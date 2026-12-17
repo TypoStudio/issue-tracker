@@ -170,7 +170,7 @@ export interface ContactLookupHit {
 /** Taxonomy node (up to 3 levels deep). */
 export interface TaxonomyNode {
   key: string
-  label: { ko?: string; en?: string } | string
+  label: { ko?: string; en?: string; ja?: string } | string
   color?: string
   isFault?: boolean
   isTransfer?: boolean
@@ -183,7 +183,7 @@ export interface TaxonomyNode {
 /** Taxonomy. */
 export interface Taxonomy {
   key: string
-  label: { ko?: string; en?: string } | string
+  label: { ko?: string; en?: string; ja?: string } | string
   levels?: number
   items: TaxonomyNode[]
   updatedAt?: string

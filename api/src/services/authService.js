@@ -858,7 +858,7 @@ async function updateMyProfile(userId, { name, email, phoneNumber, locale, timez
   if (phoneNumber !== undefined) patch.phoneNumber = phoneNumber || null;
 
   if (locale !== undefined) {
-    if (locale && !["ko", "en"].includes(locale)) {
+    if (locale && !["ko", "en", "ja"].includes(locale)) {
       throw createAppError("errors.auth.invalid_locale", 400, "INVALID_LOCALE");
     }
     patch.locale = locale || null;
