@@ -192,6 +192,17 @@ pub async fn sync(
 
     if synced.workspace.is_none() {
         let key = format!("{org}/{PROJECT}");
+        // The origin's row every workspace hangs off. A Standalone window's attach makes it too; the
+        // source run may come up before any window has.
+        if let Err(e) = crate::runtime::origins::ensure_origin(
+            ctx.as_ref(),
+            origin,
+            crate::runtime::origins::TrustKind::Standalone,
+            crate::standalone::entry_label(),
+        ) {
+            eprintln!("[standalone] 단독버전 서버를 기록하지 못했습니다: {e}");
+            return;
+        }
         match crate::runtime::workspaces::register_app_root(ctx.as_ref(), origin, &key, &source.dir).await {
             Ok(workspace) => {
                 let backup_app = app.clone();
@@ -251,7 +262,11 @@ impl base::Feature for Feature {
                 crate::shell::menu::ui_lang().pick("IST 프로젝트가 없습니다", "There is no IST project", "IST プロジェクトがありません").to_string()
             })?;
             let me = api(&origin, &token, Some(&org), reqwest::Method::GET, "/api/auth/me", None).await?;
+            let me = me.get("user").cloned().unwrap_or(me);
             let user = ["userId", "UserID", "id"].iter().find_map(|k| me.get(*k).and_then(Value::as_str)).unwrap_or_default().to_string();
+            if user.is_empty() {
+                return Err("no user".to_string());
+            }
             let lang = crate::shell::menu::ui_lang();
             let title = lang.pick("소스 업데이트 충돌 해결", "Resolve the source update conflict", "ソース更新の競合を解決").to_string();
             let description = format!(
