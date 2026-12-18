@@ -147,4 +147,4 @@ No automated suite is implemented; `TESTING.md` proposes Playwright. Verify chan
 
 ## Commit & Pull Request Guidelines
 
-Follow the existing scoped Conventional Commit style: `feat(web): add release filter` or `fix(api): validate org context`. Keep commits narrow. Pull requests target `main` and state behavior, linked issues, schema/deployment impact, and verification. Include UI screenshots. Do not commit `.env`, deployment scripts, credentials, or other secrets; discuss large features first.
+Follow the existing scoped Conventional Commit style: `feat(web): add release filter` or `fix(api): validate org context`. Keep commits narrow. Pull requests target `develop` (see `CONTRIBUTING.md`; `main` holds releases only) and state behavior, linked issues, schema/deployment impact, and verification. Include UI screenshots. Do not commit `.env`, deployment scripts, credentials, or other secrets; discuss large features first.
