@@ -6,6 +6,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
+import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout'
 import { Icon } from '@astryxdesign/core/Icon'
 import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList'
@@ -48,7 +49,7 @@ const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`
 function stepLabel(step: SourceStep, w: Words) {
   return {
     clone: w('소스 받기', 'Getting the source', 'ソースを取得'),
-    prepare: w('작업 브랜치·저장소 설정', 'Work branch and repository settings', '作業ブランチとリポジトリの設定'),
+    prepare: w('고친 내용을 따로 저장할 곳 준비', 'Setting up a separate place for your changes', '直した内容を別に保存する場所の準備'),
     node: w('Node 설치', 'Installing Node', 'Node をインストール'),
     yarn: w('yarn 설치', 'Installing yarn', 'yarn をインストール'),
     rootDeps: w('앱·웹 의존성 설치', 'App and web dependencies', 'アプリと Web の依存関係'),
@@ -161,15 +162,19 @@ export function StandaloneSource({
                   <Badge variant={active ? 'success' : 'neutral'} label={active ? w('소스로 실행 중', 'Running from the source', 'ソースで実行中') : w('패키지로 실행 중', 'Running the package', 'パッケージで実行中')} />
                   {behind > 0 ? <Badge variant="info" label={w(`업데이트 ${behind}개`, `${behind} update(s)`, `更新 ${behind} 件`)} /> : null}
                 </div>
-                <Text type="supporting">
-                  <Icon icon={FolderOpen} /> {state.dir}
-                </Text>
-                <Text type="supporting">
-                  <Icon icon={GitBranch} /> {s.branch ?? state.workBranch}
-                  {s.uncommitted ? w(` · 커밋 안 된 변경 ${s.uncommitted}개`, ` · ${s.uncommitted} uncommitted change(s)`, ` · 未コミットの変更 ${s.uncommitted} 件`) : ''}
-                </Text>
+                <div className="icon-line">
+                  <Icon icon={FolderOpen} />
+                  <Text type="supporting">{state.dir}</Text>
+                </div>
+                <div className="icon-line">
+                  <Icon icon={GitBranch} />
+                  <Text type="supporting">
+                    {w('고친 내용은 원래 소스와 따로 저장됩니다', 'Your changes are kept apart from the original source', '直した内容は元のソースとは別に保存されます')}
+                    {s.uncommitted ? w(` · 아직 저장 전인 파일 ${s.uncommitted}개`, ` · ${s.uncommitted} file(s) not saved yet`, ` · まだ保存していないファイル ${s.uncommitted} 件`) : ''}
+                  </Text>
+                </div>
                 {behind > 0 ? (
-                  <Collapsible defaultIsOpen={false} trigger={w(`공식 저장소에 새 커밋 ${behind}개`, `${behind} new commit(s) in the official repository`, `公式リポジトリに新しいコミット ${behind} 件`)}>
+                  <Collapsible defaultIsOpen={false} trigger={w(`공식 소스의 새 변경 ${behind}개`, `${behind} new change(s) in the official source`, `公式のソースの新しい変更 ${behind} 件`)}>
                     <ul className="stack">
                       {state.behindTitles.map((title, i) => (
                         <li key={i}>
@@ -277,7 +282,7 @@ export function StandaloneSource({
               ? w('소스 폴더 연결을 해제하시겠습니까?', 'Unlink the source folder?', 'ソースフォルダーの接続を解除しますか？')
               : w('소스 설치를 삭제하시겠습니까?', 'Remove the source install?', 'ソースインストールを削除しますか？')
             : confirm === 'commitUpdate'
-              ? w('커밋하고 업데이트하시겠습니까?', 'Commit, then update?', 'コミットしてから更新しますか？')
+              ? w('고치던 내용을 저장하고 업데이트하시겠습니까?', 'Save your changes, then update?', '編集中の内容を保存してから更新しますか？')
               : confirm === 'revert'
                 ? w('업데이트를 되돌리시겠습니까?', 'Undo the update?', '更新を取り消しますか？')
                 : w('이 백업으로 복원하시겠습니까?', 'Restore this backup?', 'このバックアップから復元しますか？')
@@ -285,21 +290,21 @@ export function StandaloneSource({
         description={
           confirm === 'remove'
             ? w(
-                `앱이 소스 설치를 잊고 패키지로 돌아갑니다. 폴더(${state?.dir ?? ''})와 그 안의 커밋은 지우지 않습니다. 앱이 받은 Node·yarn 은 지웁니다.`,
-                `The app forgets the source install and goes back to the package. The folder (${state?.dir ?? ''}) and its commits stay. The Node and yarn the app got are deleted.`,
-                `アプリはソースインストールを忘れ、パッケージに戻ります。フォルダー（${state?.dir ?? ''}）とその中のコミットは削除しません。アプリが取得した Node と yarn は削除します。`,
+                `앱이 소스 설치를 잊고 패키지로 돌아갑니다. 폴더(${state?.dir ?? ''})와 그 안에 저장된 변경은 지우지 않습니다. 앱이 받은 Node·yarn 은 지웁니다.`,
+                `The app forgets the source install and goes back to the package. The folder (${state?.dir ?? ''}) and the changes saved in it stay. The Node and yarn the app got are deleted.`,
+                `アプリはソースインストールを忘れ、パッケージに戻ります。フォルダー（${state?.dir ?? ''}）とその中に保存した変更は削除しません。アプリが取得した Node と yarn は削除します。`,
               )
             : confirm === 'commitUpdate'
               ? w(
-                  `커밋 안 된 변경 ${s.uncommitted ?? 0}개를 작업 브랜치에 먼저 커밋한 뒤 공식 저장소의 main 을 합칩니다.`,
-                  `The ${s.uncommitted ?? 0} uncommitted change(s) are committed to the work branch first, then the official main is merged in.`,
-                  `未コミットの変更 ${s.uncommitted ?? 0} 件を作業ブランチに先にコミットしてから、公式リポジトリの main をマージします。`,
+                  `아직 저장 전인 파일 ${s.uncommitted ?? 0}개를 먼저 저장한 뒤 공식 소스의 새 변경을 합칩니다.`,
+                  `The ${s.uncommitted ?? 0} file(s) not saved yet are saved first, then the official source’s new changes are brought in.`,
+                  `まだ保存していないファイル ${s.uncommitted ?? 0} 件を先に保存してから、公式のソースの新しい変更を取り込みます。`,
                 )
               : confirm === 'revert'
                 ? w(
-                    '작업 브랜치를 업데이트 전 커밋으로 돌리고, 업데이트 전에 만든 백업으로 데이터를 복원한 뒤 다시 빌드합니다.',
-                    'The work branch goes back to the commit before the update, the data is restored from the backup made then, and it rebuilds.',
-                    '作業ブランチを更新前のコミットに戻し、更新前に作ったバックアップでデータを復元してから再ビルドします。',
+                    '소스를 업데이트 전 상태로 돌리고, 업데이트 전에 만든 백업으로 데이터를 복원한 뒤 다시 빌드합니다.',
+                    'The source goes back to how it was before the update, the data is restored from the backup made then, and it rebuilds.',
+                    'ソースを更新前の状態に戻し、更新前に作ったバックアップでデータを復元してから再ビルドします。',
                   )
                 : w(
                     '서버를 멈추고 데이터 폴더를 이 백업으로 바꿉니다. 지금 데이터는 따로 백업해 둡니다.',
@@ -375,9 +380,9 @@ function JobPanel({ api, job, onDone, plain }: { api: AppApi; job: SourceJob; on
           status="warning"
           title={w('업데이트가 충돌해서 되돌렸습니다', 'The update conflicted, so it was taken back', '更新が競合したため取り消しました')}
           description={w(
-            '공식 저장소의 변경과 이 폴더의 변경이 같은 곳을 고쳤습니다. 작업 브랜치는 업데이트 전 그대로입니다. 에이전트에게 충돌을 풀게 할 수 있습니다.',
-            'The official changes and this folder’s changes touch the same lines. The work branch is as it was before the update. An agent can resolve the conflict.',
-            '公式リポジトリの変更とこのフォルダーの変更が同じ箇所を直しています。作業ブランチは更新前のままです。エージェントに競合を解決させることができます。',
+            '공식 소스의 변경과 이 폴더의 변경이 같은 곳을 고쳤습니다. 이 폴더는 업데이트 전 그대로입니다. 에이전트에게 겹친 곳을 정리하게 할 수 있습니다.',
+            'The official changes and this folder’s changes touch the same lines. This folder is as it was before the update. An agent can sort out where they overlap.',
+            '公式の変更とこのフォルダーの変更が同じ箇所を直しています。このフォルダーは更新前のままです。重なった箇所をエージェントに整理させることができます。',
           )}
         />
       ) : null}
@@ -425,18 +430,35 @@ function Wizard({
   const [mode, setMode] = useState<'cloned' | 'linked'>('cloned')
   const [dir, setDir] = useState(v.source.defaultDir)
   const [inspection, setInspection] = useState<SourceInspection | null>(null)
-  const [createWorkBranch, setCreateWorkBranch] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [recheck, setRecheck] = useState(0)
   const check = () => action.run(async () => setReq(await api.sourceCheck()))
   useEffect(() => {
     void check()
     // Asked once on opening; the button asks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const inspect = (m = mode, d = dir) =>
-    action.run(async () => {
-      setInspection(null)
-      if (d.trim()) setInspection(await api.sourceInspect(m, d))
-    })
+  // The folder is looked at on its own whenever it or the mode changes, so the next button never
+  // waits on a check the user has to know to ask for.
+  useEffect(() => {
+    setInspection(null)
+    if (step !== 'place' || !dir.trim()) return
+    let live = true
+    const timer = setTimeout(() => {
+      setChecking(true)
+      api
+        .sourceInspect(mode, dir)
+        .then(
+          (found) => live && setInspection(found),
+          (e: unknown) => live && setInspection(unusable(dir, e instanceof Error ? e.message : String(e))),
+        )
+        .finally(() => live && setChecking(false))
+    }, 400)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [api, step, mode, dir, recheck])
   const job = v.source.job
   const state = v.source.state
   const title = w('소스 설치', 'Install from source', 'ソースインストール')
@@ -450,232 +472,270 @@ function Wizard({
     build: w('4. 받기와 빌드', '4. Get and build', '4. 取得とビルド'),
   }
   const enoughSpace = req?.freeBytes == null || req.freeBytes >= NEEDED_BYTES
-  return (
-    <Dialog isOpen width={620} aria-label={title} onOpenChange={(open) => !open && close()}>
-      <DialogHeader title={title} subtitle={stepNames[step]} onOpenChange={(open) => !open && close()} />
-      <div className="stack">
-        <ErrorNotice error={action.error} />
-        {step === 'check' ? (
-          <>
-            <Text>
-              {req?.git
-                ? w(`git ${req.gitVersion ?? ''} 이 있습니다.`, `git ${req.gitVersion ?? ''} is here.`, `git ${req.gitVersion ?? ''} があります。`)
-                : req
-                  ? w('git 이 없습니다. 소스를 받으려면 git 이 필요합니다.', 'There is no git. Getting the source needs git.', 'git がありません。ソースの取得には git が必要です。')
-                  : w('확인하는 중입니다…', 'Checking…', '確認しています…')}
-            </Text>
-            {req && !req.git ? (
-              <Text type="supporting">
-                {req.gitInstall === 'xcode'
-                  ? w('macOS 의 명령줄 도구(Command Line Tools)를 설치하면 git 이 함께 설치됩니다. 설치 창이 뜨면 끝까지 진행한 뒤 다시 확인하세요.', 'Installing macOS’s Command Line Tools brings git. Finish the installer that opens, then check again.', 'macOS のコマンドラインツールをインストールすると git も入ります。開いたインストーラーを最後まで進めてから、もう一度確認してください。')
-                  : req.gitInstall === 'mingit'
-                    ? w('앱이 MinGit(공식 Git for Windows 의 휴대용 판)을 받아 이 앱 전용으로 설치합니다.', 'The app downloads MinGit (the portable Git for Windows) for its own use.', 'アプリが MinGit（Git for Windows のポータブル版）をこのアプリ専用にダウンロードします。')
-                    : w('배포판의 패키지 관리자로 git 을 설치한 뒤 다시 확인하세요.', 'Install git with your distribution’s package manager, then check again.', 'ディストリビューションのパッケージマネージャーで git をインストールしてから、もう一度確認してください。')}
-              </Text>
-            ) : null}
-            {req?.freeBytes != null ? (
-              <Text type={enoughSpace ? 'supporting' : undefined}>
-                {w(`남은 공간 ${gb(req.freeBytes)} (필요한 공간 약 ${gb(NEEDED_BYTES)})`, `${gb(req.freeBytes)} free (about ${gb(NEEDED_BYTES)} needed)`, `空き容量 ${gb(req.freeBytes)}（必要な容量 約 ${gb(NEEDED_BYTES)}）`)}
-              </Text>
-            ) : null}
-            <Text type="supporting">
-              {w(
-                'Node 와 yarn 은 앱이 공식 배포처에서 받아 이 앱 전용 폴더에 둡니다. 이 컴퓨터에 따로 설치할 필요가 없습니다.',
-                'The app gets Node and yarn from their official sources and keeps them in its own folder. Nothing else needs installing.',
-                'Node と yarn はアプリが公式の配布元から取得し、このアプリ専用のフォルダーに置きます。別途インストールする必要はありません。',
-              )}
-            </Text>
-            <div className="actions">
-              {req && !req.git && req.gitInstall !== 'manual' ? (
-                <Button label={w('git 설치', 'Install git', 'git をインストール')} icon={<Icon icon={Download} />} isLoading={action.busy} onClick={() => void action.run(async () => { await api.sourceInstallGit(); await refresh() })} />
-              ) : null}
-              <Button label={w('다시 확인', 'Check again', 'もう一度確認')} icon={<Icon icon={RefreshCw} />} variant="ghost" isLoading={action.busy} onClick={() => void check()} />
-              <Button label={w('다음', 'Next', '次へ')} icon={<Icon icon={ArrowRight} />} variant="primary" isDisabled={!req?.git || !enoughSpace || action.busy} onClick={() => setStep('github')} />
-            </div>
-            {job?.kind === 'git' ? <JobPanel api={api} job={job} onDone={refresh} /> : null}
-          </>
+  const back = (to: WizardStep) => <Button label={w('이전', 'Back', '戻る')} icon={<Icon icon={ArrowLeft} />} variant="ghost" isDisabled={action.busy} onClick={() => setStep(to)} />
+  const next = (to: WizardStep, isDisabled: boolean) => (
+    <Button label={w('다음', 'Next', '次へ')} icon={<Icon icon={ArrowRight} />} variant="primary" isDisabled={isDisabled} onClick={() => setStep(to)} />
+  )
+  const footer =
+    step === 'check' ? (
+      <div className="actions">
+        {req && !req.git && req.gitInstall !== 'manual' ? (
+          <Button label={w('git 설치', 'Install git', 'git をインストール')} icon={<Icon icon={Download} />} isLoading={action.busy} onClick={() => void action.run(async () => { await api.sourceInstallGit(); await refresh() })} />
         ) : null}
-        {step === 'github' ? (
-          <>
-            <Text>
-              {w(
-                'GitHub 계정이 있나요? 설치에는 필요 없습니다. 나중에 고친 기능을 다른 사람과 나누거나 공식 저장소에 제안할 때 씁니다.',
-                'Do you have a GitHub account? The install does not need one. It is for sharing what you changed, or proposing it to the official repository, later.',
-                'GitHub アカウントはありますか？インストールには不要です。後で直した機能を共有したり、公式リポジトリに提案したりするときに使います。',
-              )}
-            </Text>
-            <RadioList label={w('GitHub 계정', 'GitHub account', 'GitHub アカウント')} isLabelHidden value={github} onChange={(value) => setGithub(value as 'yes' | 'no')}>
-              <RadioListItem value="yes" label={w('있습니다', 'Yes', 'あります')} />
-              <RadioListItem value="no" label={w('없습니다', 'No', 'ありません')} description={w('지금 가입하지 않아도 됩니다.', 'No need to sign up now.', '今は登録しなくてもかまいません。')} />
-            </RadioList>
-            <div className="actions">
-              {github === 'no' ? (
-                <Button label={w('GitHub 가입 페이지 열기', 'Open GitHub sign-up', 'GitHub の登録ページを開く')} icon={<Icon icon={ExternalLink} />} variant="ghost" onClick={() => void action.run(() => api.openLink(SIGNUP_URL))} />
-              ) : null}
-              <Button label={w('이전', 'Back', '戻る')} icon={<Icon icon={ArrowLeft} />} variant="ghost" onClick={() => setStep('check')} />
-              <Button label={w('다음', 'Next', '次へ')} icon={<Icon icon={ArrowRight} />} variant="primary" isDisabled={!github} onClick={() => setStep('place')} />
-            </div>
-          </>
-        ) : null}
-        {step === 'place' ? (
-          <>
-            <SegmentedControl
-              label={w('소스 위치', 'Where the source is', 'ソースの場所')}
-              value={mode}
-              onChange={(value) => {
-                const m = value as 'cloned' | 'linked'
-                setMode(m)
-                setInspection(null)
-                setCreateWorkBranch(false)
-                if (m === 'cloned') setDir(v.source.defaultDir)
-                else setDir('')
-              }}
-            >
-              <SegmentedControlItem value="cloned" label={w('새로 받기', 'Get it new', '新しく取得')} icon={<Icon icon={Download} />} />
-              <SegmentedControlItem value="linked" label={w('이미 받아 둔 저장소 쓰기', 'Use a checkout I have', '取得済みのリポジトリを使う')} icon={<Icon icon={FolderOpen} />} />
-            </SegmentedControl>
-            <Text type="supporting">
-              {mode === 'cloned'
-                ? w(
-                    '이 폴더에 공식 저장소를 받고, my/work 브랜치를 만들어 그 위에서 작업합니다. 빈 폴더이거나 아직 없는 폴더여야 합니다.',
-                    'The official repository is cloned here and work happens on a new my/work branch. The folder must be empty or not exist yet.',
-                    'このフォルダーに公式リポジトリを取得し、my/work ブランチを作ってその上で作業します。空のフォルダーか、まだ存在しないフォルダーである必要があります。',
-                  )
-                : w(
-                    '이미 받아 둔 이 앱의 저장소(포크도 됩니다)를 씁니다. 원격·커밋 안 된 변경·훅은 건드리지 않고, 빌드에 모자란 것만 채웁니다.',
-                    'Uses a checkout of this app’s repository you already have (a fork is fine). Its remotes, uncommitted work and hooks are left alone; only what the build lacks is added.',
-                    '取得済みのこのアプリのリポジトリ（フォークでも可）を使います。リモート・未コミットの変更・フックには触れず、ビルドに足りないものだけを補います。',
-                  )}
-            </Text>
-            <div className="actions">
-              <TextInput label={w('폴더', 'Folder', 'フォルダー')} value={dir} onChange={(value) => { setDir(value); setInspection(null) }} width="100%" />
-            </div>
-            <div className="actions">
-              <Button
-                label={w('폴더 선택', 'Choose folder', 'フォルダーを選択')}
-                icon={<Icon icon={FolderOpen} />}
-                isDisabled={action.busy}
-                onClick={() =>
-                  void action.run(async () => {
-                    const picked = await api.sourcePickFolder()
-                    if (picked) {
-                      setDir(picked)
-                      setInspection(await api.sourceInspect(mode, picked))
-                    }
-                  })
-                }
-              />
-              <Button label={w('확인', 'Check', '確認')} icon={<Icon icon={Search} />} variant="ghost" isDisabled={!dir.trim()} isLoading={action.busy} onClick={() => void inspect()} />
-            </div>
-            {inspection ? <InspectionView inspection={inspection} mode={mode} createWorkBranch={createWorkBranch} setCreateWorkBranch={setCreateWorkBranch} /> : null}
-            <div className="actions">
-              <Button label={w('이전', 'Back', '戻る')} icon={<Icon icon={ArrowLeft} />} variant="ghost" onClick={() => setStep('github')} />
-              <Button
-                label={mode === 'cloned' ? w('받고 빌드하기', 'Get and build', '取得してビルド') : w('빌드하기', 'Build', 'ビルド')}
-                icon={<Icon icon={Hammer} />}
-                variant="primary"
-                isDisabled={!inspection?.ok || (inspection.protectedBranch && !createWorkBranch) || action.busy}
-                onClick={() =>
-                  void action.run(async () => {
-                    await api.sourceBegin({ mode, dir: inspection?.dir ?? dir, github: github === '' ? null : github === 'yes', createWorkBranch })
-                    await refresh()
-                    setStep('build')
-                  })
-                }
-              />
-            </div>
-          </>
-        ) : null}
-        {step === 'build' ? (
-          <>
-            {job ? <JobPanel api={api} job={job} onDone={refresh} /> : null}
-            {state?.installed && !job?.running ? (
-              <>
-                <Banner
-                  status="success"
-                  title={w('빌드가 끝났습니다', 'The build is done', 'ビルドが完了しました')}
-                  description={w(
-                    '소스로 실행하면 지금 데이터를 먼저 백업하고, 서버를 이 소스에서 다시 시작합니다. 언제든 패키지로 돌아갈 수 있습니다.',
-                    'Running from the source backs your data up first and restarts the server from it. You can go back to the package at any time.',
-                    'ソースで実行すると、先にデータをバックアップしてから、サーバーをこのソースで再起動します。いつでもパッケージに戻せます。',
-                  )}
-                />
-                <div className="actions">
-                  <Button
-                    label={w('소스로 실행 전환', 'Switch to the source', 'ソースでの実行に切り替え')}
-                    icon={<Icon icon={Play} />}
-                    variant="primary"
-                    isLoading={action.busy}
-                    onClick={() =>
-                      void action.run(async () => {
-                        await apply('sourceUse', () => api.sourceUse(true))
-                        onClose()
-                      })
-                    }
-                  />
-                  <Button label={w('나중에', 'Later', '後で')} variant="ghost" onClick={onClose} />
-                </div>
-              </>
-            ) : (
-              <Text type="supporting">
-                {w('창을 닫아도 설치는 계속됩니다. 단독버전 화면에서 진행 상황을 볼 수 있습니다.', 'The install goes on if you close this. The Standalone page shows how it is going.', 'このウィンドウを閉じてもインストールは続きます。スタンドアロン版の画面で進捗を確認できます。')}
-              </Text>
-            )}
-          </>
-        ) : null}
+        <Button label={w('다시 확인', 'Check again', 'もう一度確認')} icon={<Icon icon={RefreshCw} />} variant="ghost" isLoading={action.busy} onClick={() => void check()} />
+        {next('github', !req?.git || !enoughSpace || action.busy)}
       </div>
+    ) : step === 'github' ? (
+      <div className="actions">
+        {github === 'no' ? (
+          <Button label={w('GitHub 가입 페이지 열기', 'Open GitHub sign-up', 'GitHub の登録ページを開く')} icon={<Icon icon={ExternalLink} />} variant="ghost" onClick={() => void action.run(() => api.openLink(SIGNUP_URL))} />
+        ) : null}
+        {back('check')}
+        {next('place', !github)}
+      </div>
+    ) : step === 'place' ? (
+      <div className="actions">
+        {back('github')}
+        <Button
+          label={mode === 'cloned' ? w('받고 빌드하기', 'Get and build', '取得してビルド') : w('빌드하기', 'Build', 'ビルド')}
+          icon={<Icon icon={Hammer} />}
+          variant="primary"
+          isDisabled={!inspection?.ok || checking || action.busy}
+          isLoading={action.busy}
+          onClick={() =>
+            void action.run(async () => {
+              await api.sourceBegin({ mode, dir: inspection?.dir ?? dir, github: github === '' ? null : github === 'yes' })
+              await refresh()
+              setStep('build')
+            })
+          }
+        />
+      </div>
+    ) : state?.installed && !job?.running ? (
+      <div className="actions">
+        <Button
+          label={w('소스로 실행 전환', 'Switch to the source', 'ソースでの実行に切り替え')}
+          icon={<Icon icon={Play} />}
+          variant="primary"
+          isLoading={action.busy}
+          onClick={() =>
+            void action.run(async () => {
+              await apply('sourceUse', () => api.sourceUse(true))
+              onClose()
+            })
+          }
+        />
+        <Button label={w('나중에', 'Later', '後で')} variant="ghost" onClick={onClose} />
+      </div>
+    ) : (
+      <div className="actions">
+        <Button label={w('닫기', 'Close', '閉じる')} variant="ghost" onClick={onClose} />
+      </div>
+    )
+  return (
+    <Dialog isOpen width={620} maxHeight="calc(100dvh - 48px)" aria-label={title} onOpenChange={(open) => !open && close()}>
+      <Layout
+        header={<DialogHeader title={title} subtitle={stepNames[step]} onOpenChange={(open) => !open && close()} />}
+        content={
+          <LayoutContent>
+            <div className="stack">
+              <ErrorNotice error={action.error} />
+              {step === 'check' ? (
+                <>
+                  <Text>
+                    {req?.git
+                      ? w(`git ${req.gitVersion ?? ''} 이 있습니다.`, `git ${req.gitVersion ?? ''} is here.`, `git ${req.gitVersion ?? ''} があります。`)
+                      : req
+                        ? w('git 이 없습니다. 소스를 받으려면 git 이 필요합니다.', 'There is no git. Getting the source needs git.', 'git がありません。ソースの取得には git が必要です。')
+                        : w('확인하는 중입니다…', 'Checking…', '確認しています…')}
+                  </Text>
+                  {req && !req.git ? (
+                    <Text type="supporting">
+                      {req.gitInstall === 'xcode'
+                        ? w('macOS 의 명령줄 도구(Command Line Tools)를 설치하면 git 이 함께 설치됩니다. 설치 창이 뜨면 끝까지 진행한 뒤 다시 확인하세요.', 'Installing macOS’s Command Line Tools brings git. Finish the installer that opens, then check again.', 'macOS のコマンドラインツールをインストールすると git も入ります。開いたインストーラーを最後まで進めてから、もう一度確認してください。')
+                        : req.gitInstall === 'mingit'
+                          ? w('앱이 MinGit(공식 Git for Windows 의 휴대용 판)을 받아 이 앱 전용으로 설치합니다.', 'The app downloads MinGit (the portable Git for Windows) for its own use.', 'アプリが MinGit（Git for Windows のポータブル版）をこのアプリ専用にダウンロードします。')
+                          : w('배포판의 패키지 관리자로 git 을 설치한 뒤 다시 확인하세요.', 'Install git with your distribution’s package manager, then check again.', 'ディストリビューションのパッケージマネージャーで git をインストールしてから、もう一度確認してください。')}
+                    </Text>
+                  ) : null}
+                  {req?.freeBytes != null ? (
+                    <Text type={enoughSpace ? 'supporting' : undefined}>
+                      {w(`남은 공간 ${gb(req.freeBytes)} (필요한 공간 약 ${gb(NEEDED_BYTES)})`, `${gb(req.freeBytes)} free (about ${gb(NEEDED_BYTES)} needed)`, `空き容量 ${gb(req.freeBytes)}（必要な容量 約 ${gb(NEEDED_BYTES)}）`)}
+                    </Text>
+                  ) : null}
+                  <Text type="supporting">
+                    {w(
+                      'Node 와 yarn 은 앱이 공식 배포처에서 받아 이 앱 전용 폴더에 둡니다. 이 컴퓨터에 따로 설치할 필요가 없습니다.',
+                      'The app gets Node and yarn from their official sources and keeps them in its own folder. Nothing else needs installing.',
+                      'Node と yarn はアプリが公式の配布元から取得し、このアプリ専用のフォルダーに置きます。別途インストールする必要はありません。',
+                    )}
+                  </Text>
+                  {job?.kind === 'git' ? <JobPanel api={api} job={job} onDone={refresh} /> : null}
+                </>
+              ) : null}
+              {step === 'github' ? (
+                <>
+                  <Text>
+                    {w(
+                      'GitHub 계정이 있나요? 설치에는 필요 없습니다. 나중에 고친 기능을 다른 사람과 나누거나 공식 소스에 제안할 때 씁니다.',
+                      'Do you have a GitHub account? The install does not need one. It is for sharing what you changed, or proposing it to the official source, later.',
+                      'GitHub アカウントはありますか？インストールには不要です。後で直した機能を共有したり、公式のソースに提案したりするときに使います。',
+                    )}
+                  </Text>
+                  <RadioList label={w('GitHub 계정', 'GitHub account', 'GitHub アカウント')} isLabelHidden value={github} onChange={(value) => setGithub(value as 'yes' | 'no')}>
+                    <RadioListItem value="yes" label={w('있습니다', 'Yes', 'あります')} />
+                    <RadioListItem value="no" label={w('없습니다', 'No', 'ありません')} description={w('지금 가입하지 않아도 됩니다.', 'No need to sign up now.', '今は登録しなくてもかまいません。')} />
+                  </RadioList>
+                </>
+              ) : null}
+              {step === 'place' ? (
+                <>
+                  <SegmentedControl
+                    label={w('소스 위치', 'Where the source is', 'ソースの場所')}
+                    value={mode}
+                    onChange={(value) => {
+                      const m = value as 'cloned' | 'linked'
+                      setMode(m)
+                      setDir(m === 'cloned' ? v.source.defaultDir : '')
+                    }}
+                  >
+                    <SegmentedControlItem value="cloned" label={w('새로 받기', 'Get it new', '新しく取得')} icon={<Icon icon={Download} />} />
+                    <SegmentedControlItem value="linked" label={w('이미 받아 둔 소스 쓰기', 'Use source I already have', '取得済みのソースを使う')} icon={<Icon icon={FolderOpen} />} />
+                  </SegmentedControl>
+                  <Text type="supporting">
+                    {mode === 'cloned'
+                      ? w(
+                          '이 폴더에 앱의 소스를 새로 받습니다. 빈 폴더이거나 아직 없는 폴더여야 합니다.',
+                          'The app’s source is downloaded into this folder. It must be empty or not exist yet.',
+                          'このフォルダーにアプリのソースを新しく取得します。空のフォルダーか、まだ存在しないフォルダーである必要があります。',
+                        )
+                      : w(
+                          '이미 받아 둔 이 앱의 소스 폴더를 씁니다. 폴더에 있던 내용과 설정은 그대로 두고, 빌드에 모자란 것만 채웁니다.',
+                          'Uses a folder of this app’s source you already have. What is in it and how it is set up stay as they are; only what the build lacks is added.',
+                          '取得済みのこのアプリのソースフォルダーを使います。フォルダーの内容と設定はそのままにし、ビルドに足りないものだけを補います。',
+                        )}
+                  </Text>
+                  <TextInput label={w('폴더', 'Folder', 'フォルダー')} value={dir} onChange={setDir} width="100%" />
+                  <div className="actions">
+                    <Button
+                      label={w('폴더 선택', 'Choose folder', 'フォルダーを選択')}
+                      icon={<Icon icon={FolderOpen} />}
+                      isDisabled={action.busy}
+                      onClick={() =>
+                        void action.run(async () => {
+                          const picked = await api.sourcePickFolder()
+                          if (picked) setDir(picked)
+                        })
+                      }
+                    />
+                    <Button label={w('다시 검사', 'Check again', 'もう一度確認')} icon={<Icon icon={Search} />} variant="ghost" isDisabled={!dir.trim() || checking} onClick={() => setRecheck((n) => n + 1)} />
+                  </div>
+                  {checking ? (
+                    <Text type="supporting">{w('폴더를 살펴보는 중입니다…', 'Looking at the folder…', 'フォルダーを確認しています…')}</Text>
+                  ) : inspection ? (
+                    <InspectionView inspection={inspection} mode={mode} />
+                  ) : !dir.trim() ? (
+                    <Text type="supporting">{w('폴더를 고르거나 경로를 적어 주세요.', 'Choose a folder or type its path.', 'フォルダーを選ぶか、パスを入力してください。')}</Text>
+                  ) : null}
+                </>
+              ) : null}
+              {step === 'build' ? (
+                <>
+                  {job ? <JobPanel api={api} job={job} onDone={refresh} /> : null}
+                  {state?.installed && !job?.running ? (
+                    <Banner
+                      status="success"
+                      title={w('빌드가 끝났습니다', 'The build is done', 'ビルドが完了しました')}
+                      description={w(
+                        '소스로 실행하면 지금 데이터를 먼저 백업하고, 서버를 이 소스에서 다시 시작합니다. 언제든 패키지로 돌아갈 수 있습니다.',
+                        'Running from the source backs your data up first and restarts the server from it. You can go back to the package at any time.',
+                        'ソースで実行すると、先にデータをバックアップしてから、サーバーをこのソースで再起動します。いつでもパッケージに戻せます。',
+                      )}
+                    />
+                  ) : (
+                    <Text type="supporting">
+                      {w('창을 닫아도 설치는 계속됩니다. 단독버전 화면에서 진행 상황을 볼 수 있습니다.', 'The install goes on if you close this. The Standalone page shows how it is going.', 'このウィンドウを閉じてもインストールは続きます。スタンドアロン版の画面で進捗を確認できます。')}
+                    </Text>
+                  )}
+                </>
+              ) : null}
+            </div>
+          </LayoutContent>
+        }
+        footer={<LayoutFooter hasDivider>{footer}</LayoutFooter>}
+      />
     </Dialog>
   )
 }
 
-function InspectionView({
-  inspection,
-  mode,
-  createWorkBranch,
-  setCreateWorkBranch,
-}: {
-  inspection: SourceInspection
-  mode: 'cloned' | 'linked'
-  createWorkBranch: boolean
-  setCreateWorkBranch: (on: boolean) => void
-}) {
+/** A folder the inspection could not even ask about, shown the way one it refused is. */
+function unusable(dir: string, problem: string): SourceInspection {
+  return { dir, ok: false, problem, branch: null, protectedBranch: false, workBranch: null, newWorkBranch: false, uncommitted: 0, officialRemote: null, addRemote: null, missing: [] }
+}
+
+function InspectionView({ inspection, mode }: { inspection: SourceInspection; mode: 'cloned' | 'linked' }) {
   const w = useWords()
   if (!inspection.ok) {
     return <Banner status="error" title={w('이 폴더는 쓸 수 없습니다', 'This folder cannot be used', 'このフォルダーは使えません')} description={inspection.problem ?? ''} />
   }
   if (mode === 'cloned') {
-    return <Text type="supporting"><Icon icon={Check} /> {w(`${inspection.dir} 에 받습니다.`, `It goes into ${inspection.dir}.`, `${inspection.dir} に取得します。`)}</Text>
+    return (
+      <div className="icon-line">
+        <Icon icon={Check} />
+        <Text type="supporting">{w(`${inspection.dir} 에 받습니다.`, `It goes into ${inspection.dir}.`, `${inspection.dir} に取得します。`)}</Text>
+      </div>
+    )
   }
+  const steps = inspection.missing.length
   return (
     <div className="stack">
+      <div className="icon-line">
+        <Icon icon={Check} />
+        <Text type="supporting">
+          {steps
+            ? w(`이 앱의 소스 폴더입니다. 빌드할 것이 ${steps}단계 남았습니다.`, `This is this app’s source. ${steps} build step(s) to go.`, `このアプリのソースフォルダーです。ビルドする手順が ${steps} 件あります。`)
+            : w('이 앱의 소스 폴더입니다. 빌드할 것이 없습니다.', 'This is this app’s source. Nothing left to build.', 'このアプリのソースフォルダーです。ビルドするものはありません。')}
+        </Text>
+      </div>
       <Text type="supporting">
-        <Icon icon={GitBranch} /> {inspection.branch ?? '—'}
-        {inspection.uncommitted ? w(` · 커밋 안 된 변경 ${inspection.uncommitted}개 (그대로 둡니다)`, ` · ${inspection.uncommitted} uncommitted change(s) (left as they are)`, ` · 未コミットの変更 ${inspection.uncommitted} 件（そのままにします）`) : ''}
+        {inspection.newWorkBranch
+          ? w(
+              '앞으로 고친 내용은 원래 소스와 따로 저장됩니다. 받아 둔 폴더의 내용은 그대로 둡니다.',
+              'What you change from now on is kept apart from the original source. What is in the folder now stays as it is.',
+              'これから直した内容は元のソースとは別に保存されます。フォルダーの今の内容はそのままにします。',
+            )
+          : w(
+              '이 폴더에서 하던 작업에 이어서, 고친 내용을 따로 저장합니다. 받아 둔 폴더의 내용은 그대로 둡니다.',
+              'Changes carry on from the work already going on in this folder, kept apart from the original. What is in the folder now stays as it is.',
+              'このフォルダーで進めていた作業に続けて、直した内容を別に保存します。フォルダーの今の内容はそのままにします。',
+            )}
+        {inspection.uncommitted
+          ? w(` 고치던 파일 ${inspection.uncommitted}개도 그대로 둡니다.`, ` The ${inspection.uncommitted} file(s) being changed stay as they are too.`, ` 編集中のファイル ${inspection.uncommitted} 件もそのままです。`)
+          : ''}
       </Text>
-      <Text type="supporting">
-        {inspection.officialRemote
-          ? w(`공식 저장소 원격: ${inspection.officialRemote}`, `Official repository remote: ${inspection.officialRemote}`, `公式リポジトリのリモート: ${inspection.officialRemote}`)
-          : inspection.addRemote
-            ? w(`공식 저장소를 "${inspection.addRemote}" 원격으로 추가합니다. 있던 원격은 바꾸지 않습니다.`, `The official repository is added as the "${inspection.addRemote}" remote. Existing remotes stay as they are.`, `公式リポジトリを「${inspection.addRemote}」リモートとして追加します。既存のリモートは変更しません。`)
-            : ''}
-      </Text>
-      {inspection.missing.length ? (
-        <Text type="supporting">{w(`빌드할 것: ${inspection.missing.length}단계`, `To build: ${inspection.missing.length} step(s)`, `ビルドするもの: ${inspection.missing.length} 手順`)}</Text>
-      ) : (
-        <Text type="supporting">{w('빌드할 것이 없습니다.', 'Nothing left to build.', 'ビルドするものはありません。')}</Text>
-      )}
-      {inspection.protectedBranch ? (
-        <Switch
-          label={w('my/work 브랜치를 만들어 거기서 작업', 'Make a my/work branch and work there', 'my/work ブランチを作ってそこで作業')}
-          description={w(
-            `지금 ${inspection.branch ?? ''} 브랜치입니다. 에이전트는 main·develop 에 커밋하지 않으므로, 지금 위치에서 작업 브랜치를 만듭니다.`,
-            `It is on ${inspection.branch ?? ''}. Agents never commit to main or develop, so a work branch is made from here.`,
-            `現在 ${inspection.branch ?? ''} ブランチです。エージェントは main・develop にコミットしないため、ここから作業ブランチを作ります。`,
-          )}
-          value={createWorkBranch}
-          onChange={setCreateWorkBranch}
-        />
-      ) : null}
+      <Collapsible defaultIsOpen={false} trigger={w('자세히', 'Details', '詳細')}>
+        <div className="stack">
+          <div className="icon-line">
+            <Icon icon={GitBranch} />
+            <Text type="supporting">
+              {inspection.newWorkBranch
+                ? w(
+                    `지금 ${inspection.branch ?? 'detached HEAD'} → 작업 브랜치 ${inspection.workBranch ?? ''} 로 바꿉니다 (git switch). 에이전트는 main·develop 에 커밋하지 않습니다.`,
+                    `Now on ${inspection.branch ?? 'a detached HEAD'} → work goes on the ${inspection.workBranch ?? ''} branch (git switch). Agents never commit to main or develop.`,
+                    `現在 ${inspection.branch ?? 'detached HEAD'} → 作業ブランチ ${inspection.workBranch ?? ''} に切り替えます (git switch)。エージェントは main・develop にコミットしません。`,
+                  )
+                : w(`작업 브랜치: ${inspection.workBranch ?? ''} (지금 브랜치 그대로)`, `Work branch: ${inspection.workBranch ?? ''} (the current one)`, `作業ブランチ: ${inspection.workBranch ?? ''}（現在のまま）`)}
+            </Text>
+          </div>
+          {inspection.officialRemote || inspection.addRemote ? (
+            <Text type="supporting">
+              {inspection.officialRemote
+                ? w(`공식 저장소 원격: ${inspection.officialRemote}`, `Official repository remote: ${inspection.officialRemote}`, `公式リポジトリのリモート: ${inspection.officialRemote}`)
+                : w(`공식 저장소를 "${inspection.addRemote}" 원격으로 추가합니다. 있던 원격은 바꾸지 않습니다.`, `The official repository is added as the "${inspection.addRemote}" remote. Existing remotes stay as they are.`, `公式リポジトリを「${inspection.addRemote}」リモートとして追加します。既存のリモートは変更しません。`)}
+            </Text>
+          ) : null}
+        </div>
+      </Collapsible>
     </div>
   )
 }
