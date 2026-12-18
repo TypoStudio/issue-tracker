@@ -58,6 +58,8 @@ pub struct StandaloneView {
     /// API tokens an agent outside the app (an MCP client) could be using: the running server's
     /// count, else what it said when it last ran. Any keeps the server up regardless of 자동 종료.
     pub clients: Option<u32>,
+    /// 소스 설치: the folder, its job, what git and the update check last said.
+    pub source: super::source::SourceView,
 }
 
 /// Why an install or deletion failed: its error code and message.
@@ -156,6 +158,7 @@ pub(super) fn view_of(state: &SharedStandalone) -> StandaloneView {
         resources: resources::load(state.layout.root()),
         applied_resources: state.supervisor.ready().and_then(|ready| ready.resources),
         clients: state.supervisor.clients().or_else(|| resources::clients_seen(state.layout.root())),
+        source: super::source::commands::view(state),
     }
 }
 

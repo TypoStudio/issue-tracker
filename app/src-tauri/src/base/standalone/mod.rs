@@ -20,6 +20,7 @@ pub mod package;
 pub mod release;
 pub mod resources;
 pub mod server;
+pub mod source;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -65,6 +66,8 @@ pub struct Standalone {
     /// The tool host for the server's origin (plan P4 §1.3), made once per origin so its MCP
     /// session is initialised once. It holds no credential: every request asks the supervisor.
     tool_host: Mutex<Option<(String, Arc<dyn ToolHost>)>>,
+    /// The source install (소스 설치): its one job, its log, and what the background loop last saw.
+    pub source: Arc<source::Runtime>,
 }
 
 impl Standalone {
@@ -81,6 +84,7 @@ impl Standalone {
             update_checked: Mutex::new(None),
             last_failure: Mutex::new(None),
             tool_host: Mutex::new(None),
+            source: Arc::new(source::Runtime::default()),
         }
     }
 }
@@ -226,6 +230,7 @@ pub fn setup(app: &AppHandle) {
     });
 
     tauri::async_runtime::spawn(watch_unused(app.clone(), state.clone()));
+    tauri::async_runtime::spawn(source::commands::watch(app.clone(), state.clone()));
 
     if !starts_with_the_app(&state.layout) {
         return;
@@ -259,9 +264,10 @@ fn origin_left(running: &mut Option<String>, now: &Status) -> Option<String> {
     left
 }
 
-/// Whether there is a server to start: an installed package, or a source folder in a debug build.
+/// Whether there is a server to start: an installed package, a finished source install switched
+/// on (소스 설치), or a source folder in a debug build.
 pub(crate) fn runnable(layout: &Layout) -> bool {
-    layout.is_installed() || dev_source::chosen(layout).is_some()
+    layout.is_installed() || dev_source::chosen(layout).is_some() || source::active(layout).is_some()
 }
 
 /// Whether launching the app brings the server up: runnable (installed, or a source folder chosen in
@@ -330,6 +336,7 @@ pub fn failure_text(code: &str, message: &str) -> String {
         )
         .to_string(),
         // The data folder has been through a migration this package does not have.
+        "SOURCE_DATA_AHEAD" => message.to_string(),
         "DATA_TOO_NEW" => tr(
             "더 새 버전의 단독버전이 쓴 데이터입니다. 단독버전을 업데이트한 뒤 시작하세요.",
             "This data was written by a newer Standalone version. Update Standalone, then start it.",
@@ -446,6 +453,24 @@ fn build_spec(state: &SharedStandalone) -> Result<ServerSpec, StartError> {
     if let Some(dir) = dev_source::chosen(&layout) {
         return dev_source::spec(&layout, &dir, dev_source::find_node()?);
     }
+    if let Some(mut from) = source::active(&layout) {
+        let spec = source::spec(&layout, &from)?;
+        // The data takes every migration this code carries on its first start: from now on the
+        // package may start on it only if it knows them too.
+        let carried = source::migrations_in(&from.dir.join("api"));
+        let before = from.migrations.len();
+        for m in carried {
+            if !from.migrations.contains(&m) {
+                from.migrations.push(m);
+            }
+        }
+        if from.migrations.len() != before {
+            from.migrations.sort();
+            from.save(&layout).map_err(|e| server_error("IO", e.to_string()))?;
+        }
+        return Ok(spec);
+    }
+    source::commands::package_guard(&layout).map_err(|e| server_error(&e.code, e.message))?;
     let manifest = package::installed_manifest(&layout).map_err(package_error)?;
     package::check_compatible(&manifest, env!("CARGO_PKG_VERSION")).map_err(package_error)?;
     let node = package::entry_path(&layout.package(), &manifest.entry.node).map_err(package_error)?;
@@ -456,6 +481,7 @@ fn build_spec(state: &SharedStandalone) -> Result<ServerSpec, StartError> {
         data_dir: layout.data(),
         port: None,
         resources: Some(resources::load(layout.root())),
+        env: Vec::new(),
     })
 }
 
@@ -481,7 +507,6 @@ async fn after_ready(app: &AppHandle, ready: &Ready) {
             tr(
                 "다른 프로그램이 쓰고 있어서 단독버전 서버의 포트가 바뀌었습니다. 이전 주소로 저장해 둔 링크는 열리지 않을 수 있습니다.",
                 "Another program was using the Standalone server's port, so it moved. Links saved with the old address may not open.",
-        env: Vec::new(),
                 "別のプログラムが使用していたため、スタンドアロン版サーバーのポートが変わりました。以前のアドレスで保存したリンクは開けない場合があります。",
             ),
             ready.origin
