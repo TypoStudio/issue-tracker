@@ -95,7 +95,7 @@ async fn main() {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/start.js");
     let supervisor = Arc::new(Supervisor::new());
     let ready = match supervisor
-        .start(ServerSpec { node, script: script.canonicalize().expect("server/start.js"), data_dir: data.path().to_path_buf(), port: None, resources: None })
+        .start(ServerSpec { node, script: script.canonicalize().expect("server/start.js"), data_dir: data.path().to_path_buf(), port: None, resources: None, env: Vec::new() })
         .await
     {
         Ok(ready) => ready,
