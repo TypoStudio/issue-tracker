@@ -428,6 +428,8 @@ const props = defineProps<{
   /** Create mode only: initial title and plain-text description (quick chat's /write). */
   defaultTitle?: string;
   defaultDescription?: string;
+  /** Create mode only: initial assignees (the new-issue page's `?assignee=me`). */
+  defaultAssigneeIds?: string[];
 }>();
 const emit = defineEmits<{
   close: [];
@@ -471,7 +473,9 @@ const form = ref({
     ? props.issue.assigneeIds
     : props.issue?.assigneeId
       ? [props.issue.assigneeId]
-      : []) as string[],
+      : props.issue
+        ? []
+        : [...(props.defaultAssigneeIds ?? [])]) as string[],
   projectId:
     props.parentIssue?.projectId ??
     props.issue?.projectId ??

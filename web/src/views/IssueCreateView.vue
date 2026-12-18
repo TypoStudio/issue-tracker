@@ -16,6 +16,7 @@
         :default-project-id="defaultProjectId"
         :default-title="queryText('title')"
         :default-description="queryText('description')"
+        :default-assignee-ids="defaultAssigneeIds"
         @close="goList"
         @save="goList"
       />
@@ -29,6 +30,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useIssueStore } from '@/stores/issueStore'
 import { useIssueViewStore } from '@/stores/issueViewStore'
+import { useAuthStore } from '@/stores/authStore'
 import LoadingInline from '@/components/LoadingInline.vue'
 import { actionIcon } from '@/utils/uiIcons'
 
@@ -57,6 +59,13 @@ function queryText(key: 'title' | 'description'): string | undefined {
   const v = route.query[key]
   return typeof v === 'string' && v ? v : undefined
 }
+
+// ?assignee=me makes the signed-in person the assignee (the app's 이슈로 기능 고치기: a personal
+// trigger only fires on its owner's issues).
+const authStore = useAuthStore()
+const defaultAssigneeIds = computed<string[] | undefined>(() =>
+  route.query.assignee === 'me' && authStore.currentUser?.userId ? [authStore.currentUser.userId] : undefined
+)
 
 // Whether this is a CRM (support) project — it can't be decided without the project meta, so the form renders only after metaReady.
 const isCrmProject = computed(
