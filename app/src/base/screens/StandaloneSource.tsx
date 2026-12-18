@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AlertDialog } from '@astryxdesign/core/AlertDialog'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
@@ -57,7 +57,7 @@ function stepLabel(step: SourceStep, w: Words) {
     rootDeps: w('앱·웹 의존성 설치', 'App and web dependencies', 'アプリと Web の依存関係'),
     serverDeps: w('서버 의존성 설치', 'Server dependencies', 'サーバーの依存関係'),
     apiDeps: w('API 의존성 설치', 'API dependencies', 'API の依存関係'),
-    web: w('웹 화면 빌드', 'Building the web pages', 'Web 画面をビルド'),
+    web: w('웹 화면 만들기', 'Building the web pages', 'Web 画面をビルド'),
     check: w('실행 준비 확인', 'Checking it can run', '実行の準備を確認'),
   }[step]
 }
@@ -161,7 +161,7 @@ export function StandaloneSource({
           </>
         ) : null}
         {behind > 0 && state ? (
-          <Collapsible defaultIsOpen={false} trigger={w(`공식 소스의 새 변경 ${behind}개`, `${behind} new change(s) in the official source`, `公式のソースの新しい変更 ${behind} 件`)}>
+          <Fold defaultIsOpen={false} trigger={w(`공식 소스의 새 변경 ${behind}개`, `${behind} new change(s) in the official source`, `公式のソースの新しい変更 ${behind} 件`)}>
             <ul className="stack">
               {state.behindTitles.map((title, i) => (
                 <li key={i}>
@@ -169,7 +169,7 @@ export function StandaloneSource({
                 </li>
               ))}
             </ul>
-          </Collapsible>
+          </Fold>
         ) : null}
         {job && !wizard ? <JobPanel api={api} job={job} onDone={refresh} plain /> : null}
         {state && !state.installed && !job ? (
@@ -186,7 +186,7 @@ export function StandaloneSource({
             {!active ? (
               <Text type="supporting">
                 {w(
-                  '빌드가 끝났습니다. 소스로 전환하면 지금 데이터를 먼저 백업하고 서버를 소스에서 다시 시작합니다.',
+                  '다 만들었습니다. 소스로 전환하면 지금 데이터를 먼저 백업하고 서버를 소스에서 다시 시작합니다.',
                   'The build is done. Switching backs your data up first and restarts the server from the source.',
                   'ビルドが完了しました。ソースに切り替えると、先にデータをバックアップしてからサーバーをソースで再起動します。',
                 )}
@@ -195,7 +195,7 @@ export function StandaloneSource({
             <div className="actions">
               {active ? (
                 <Button
-                  label={w('이슈로 기능 고치기', 'Change a feature with an issue', 'イシューで機能を直す')}
+                  label={w('작업 시작 해보기', 'Start a change', '作業を始めてみる')}
                   icon={<Icon icon={SquarePen} />}
                   variant="primary"
                   isDisabled={working || !running}
@@ -217,13 +217,13 @@ export function StandaloneSource({
                 }
               />
               <Button label={w('폴더 열기', 'Open folder', 'フォルダーを開く')} icon={<Icon icon={FolderOpen} />} onClick={() => void run(api.sourceOpenFolder)} />
-              <Button label={w('다시 빌드', 'Rebuild', '再ビルド')} icon={<Icon icon={Hammer} />} isDisabled={working} onClick={() => void apply('sourceResume', api.sourceResume)} />
+              <Button label={w('다시 만들기', 'Rebuild', '再ビルド')} icon={<Icon icon={Hammer} />} isDisabled={working} onClick={() => void apply('sourceResume', api.sourceResume)} />
               <MoreMenu label={w('더보기', 'More', 'その他')} items={more} />
             </div>
             <Switch
               label={w('자동 반영', 'Apply changes automatically', '自動で反映')}
               description={w(
-                '소스가 바뀌면(에이전트가 고치면) 웹 화면을 다시 빌드하고 서버를 다시 시작합니다.',
+                '소스가 바뀌면(에이전트가 고치면) 웹 화면을 다시 만들고 서버를 다시 시작합니다.',
                 'When the source changes (an agent changed it), the web pages are rebuilt and the server restarts.',
                 'ソースが変わると（エージェントが直すと）、Web 画面を再ビルドしてサーバーを再起動します。',
               )}
@@ -260,7 +260,7 @@ export function StandaloneSource({
                   `まだ保存していないファイル ${s.uncommitted ?? 0} 件を先に保存してから、公式のソースの新しい変更を取り込みます。`,
                 )
               : w(
-                  '소스를 업데이트 전 상태로 돌리고, 업데이트 전에 만든 백업으로 데이터를 복원한 뒤 다시 빌드합니다.',
+                  '소스를 업데이트 전 상태로 돌리고, 업데이트 전에 만든 백업으로 데이터를 복원한 뒤 다시 만듭니다.',
                   'The source goes back to how it was before the update, the data is restored from the backup made then, and it rebuilds.',
                   'ソースを更新前の状態に戻し、更新前に作ったバックアップでデータを復元してから再ビルドします。',
                 )
@@ -289,7 +289,7 @@ export function SourceBackups({ api, v, busy, apply }: { api: AppApi; v: Standal
   const working = busy || !!v.source?.job?.running
   return (
     <>
-      <Collapsible defaultIsOpen={false} trigger={w(`데이터 백업 ${backups.length}개`, `${backups.length} data backup(s)`, `データのバックアップ ${backups.length} 件`)}>
+      <Fold defaultIsOpen={false} trigger={w(`데이터 백업 ${backups.length}개`, `${backups.length} data backup(s)`, `データのバックアップ ${backups.length} 件`)}>
         <div className="stack">
           <Text type="supporting">
             {w(
@@ -308,7 +308,7 @@ export function SourceBackups({ api, v, busy, apply }: { api: AppApi; v: Standal
             </div>
           ))}
         </div>
-      </Collapsible>
+      </Fold>
       <AlertDialog
         isOpen={restore !== null}
         onOpenChange={(open) => !open && setRestore(null)}
@@ -345,9 +345,9 @@ function JobPanel({ api, job, onDone, plain, buttons = true }: { api: AppApi; jo
   const failed = job.error && !job.running && at < total ? at : -1
   const active = failed >= 0 ? failed + 1 : at
   const title = {
-    install: w('받기와 빌드', 'Getting and building', '取得とビルド'),
+    install: w('받기와 만들기', 'Getting and building', '取得とビルド'),
     update: w('소스 업데이트', 'Updating the source', 'ソースの更新'),
-    rebuild: w('다시 빌드', 'Rebuilding', '再ビルド'),
+    rebuild: w('다시 만들기', 'Rebuilding', '再ビルド'),
     revert: w('업데이트 되돌리기', 'Undoing the update', '更新の取り消し'),
     git: w('git 설치', 'Installing git', 'git のインストール'),
     restore: w('백업 복원', 'Restoring a backup', 'バックアップの復元'),
@@ -380,9 +380,9 @@ function JobPanel({ api, job, onDone, plain, buttons = true }: { api: AppApi; jo
         </Stepper>
       ) : null}
       {job.log.length ? (
-        <Collapsible defaultIsOpen={!!job.error} trigger={w('작업 기록', 'Log', '作業ログ')}>
+        <Fold defaultIsOpen={!!job.error} trigger={w('작업 기록', 'Log', '作業ログ')}>
           <pre className="exact-text source-log">{job.log.slice(-200).join('\n')}</pre>
-        </Collapsible>
+        </Fold>
       ) : null}
       {job.error ? <ErrorNotice error={{ code: job.error.code, message: job.error.detail }} /> : null}
       <ErrorNotice error={action.error} />
@@ -421,7 +421,18 @@ function JobPanel({ api, job, onDone, plain, buttons = true }: { api: AppApi; jo
 
 type WizardStep = 'check' | 'github' | 'place' | 'build'
 
-/** 준비물 확인 → GitHub 계정 → 위치 → 받기와 빌드 → 실행 전환. */
+/** A fold on a surface of its own, so its bar reads as one on a white card or dialog. */
+function Fold({ trigger, defaultIsOpen = false, children }: { trigger: ReactNode; defaultIsOpen?: boolean; children?: ReactNode }) {
+  return (
+    <Card variant="muted" padding={3}>
+      <Collapsible defaultIsOpen={defaultIsOpen} trigger={trigger}>
+        {children}
+      </Collapsible>
+    </Card>
+  )
+}
+
+/** 준비물 확인 → GitHub 계정 → 위치 → 받기와 만들기 → 실행 전환. */
 function Wizard({
   api,
   v,
@@ -482,7 +493,7 @@ function Wizard({
     check: w('준비물 확인', 'What it needs', '必要なものの確認'),
     github: w('GitHub 계정', 'GitHub account', 'GitHub アカウント'),
     place: w('위치', 'Location', '場所'),
-    build: w('받기와 빌드', 'Get and build', '取得とビルド'),
+    build: w('받기와 만들기', 'Get and build', '取得とビルド'),
   }
   const order: WizardStep[] = ['check', 'github', 'place', 'build']
   // The wizard's own steps, then 완료 once the build is through.
@@ -514,7 +525,7 @@ function Wizard({
       <div className="actions">
         {back('github')}
         <Button
-          label={mode === 'cloned' ? w('받고 빌드하기', 'Get and build', '取得してビルド') : w('빌드하기', 'Build', 'ビルド')}
+          label={mode === 'cloned' ? w('받고 만들기', 'Get and build', '取得してビルド') : w('만들기', 'Build', 'ビルド')}
           icon={<Icon icon={Hammer} />}
           variant="primary"
           isDisabled={!inspection?.ok || checking || action.busy}
@@ -646,7 +657,7 @@ function Wizard({
                           'このフォルダーにアプリのソースを新しく取得します。空のフォルダーか、まだ存在しないフォルダーである必要があります。',
                         )
                       : w(
-                          '이미 받아 둔 이 앱의 소스 폴더를 씁니다. 폴더에 있던 내용과 설정은 그대로 두고, 빌드에 모자란 것만 채웁니다.',
+                          '이미 받아 둔 이 앱의 소스 폴더를 씁니다. 폴더에 있던 내용과 설정은 그대로 두고, 만드는 데 모자란 것만 채웁니다.',
                           'Uses a folder of this app’s source you already have. What is in it and how it is set up stay as they are; only what the build lacks is added.',
                           '取得済みのこのアプリのソースフォルダーを使います。フォルダーの内容と設定はそのままにし、ビルドに足りないものだけを補います。',
                         )}
@@ -681,7 +692,7 @@ function Wizard({
                   {state?.installed && !job?.running ? (
                     <Banner
                       status="success"
-                      title={w('빌드가 끝났습니다', 'The build is done', 'ビルドが完了しました')}
+                      title={w('다 만들었습니다', 'The build is done', 'ビルドが完了しました')}
                       description={w(
                         '소스로 실행하면 지금 데이터를 먼저 백업하고, 서버를 이 소스에서 다시 시작합니다. 언제든 패키지로 돌아갈 수 있습니다.',
                         'Running from the source backs your data up first and restarts the server from it. You can go back to the package at any time.',
@@ -731,8 +742,8 @@ function InspectionView({ inspection, mode }: { inspection: SourceInspection; mo
         <Icon icon={Check} />
         <Text type="supporting">
           {steps
-            ? w(`이 앱의 소스 폴더입니다. 빌드할 것이 ${steps}단계 남았습니다.`, `This is this app’s source. ${steps} build step(s) to go.`, `このアプリのソースフォルダーです。ビルドする手順が ${steps} 件あります。`)
-            : w('이 앱의 소스 폴더입니다. 빌드할 것이 없습니다.', 'This is this app’s source. Nothing left to build.', 'このアプリのソースフォルダーです。ビルドするものはありません。')}
+            ? w(`이 앱의 소스 폴더입니다. 만들 것이 ${steps}단계 남았습니다.`, `This is this app’s source. ${steps} build step(s) to go.`, `このアプリのソースフォルダーです。ビルドする手順が ${steps} 件あります。`)
+            : w('이 앱의 소스 폴더입니다. 더 만들 것이 없습니다.', 'This is this app’s source. Nothing left to build.', 'このアプリのソースフォルダーです。ビルドするものはありません。')}
         </Text>
       </div>
       <Text type="supporting">
@@ -751,7 +762,7 @@ function InspectionView({ inspection, mode }: { inspection: SourceInspection; mo
           ? w(` 고치던 파일 ${inspection.uncommitted}개도 그대로 둡니다.`, ` The ${inspection.uncommitted} file(s) being changed stay as they are too.`, ` 編集中のファイル ${inspection.uncommitted} 件もそのままです。`)
           : ''}
       </Text>
-      <Collapsible defaultIsOpen={false} trigger={w('자세히', 'Details', '詳細')}>
+      <Fold defaultIsOpen={false} trigger={w('자세히', 'Details', '詳細')}>
         <div className="stack">
           <div className="icon-line">
             <Icon icon={GitBranch} />
@@ -773,7 +784,7 @@ function InspectionView({ inspection, mode }: { inspection: SourceInspection; mo
             </Text>
           ) : null}
         </div>
-      </Collapsible>
+      </Fold>
     </div>
   )
 }
