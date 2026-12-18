@@ -383,6 +383,11 @@ dialog .actions {
 .standalone-work {
   gap: var(--spacing-2);
 }
+/* A source install job's log: long, so it scrolls inside the card. */
+.source-log {
+  max-height: 240px;
+  overflow: auto;
+}
 .standalone-wait {
   display: flex;
   align-items: center;

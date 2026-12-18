@@ -20,6 +20,24 @@
     "allow-standalone-clear-dev-source",
     "allow-standalone-open-server",
     "allow-standalone-reveal-data",
-    "allow-standalone-set-resources"
+    "allow-standalone-set-resources",
+    "allow-standalone-source-check",
+    "allow-standalone-source-install-git",
+    "allow-standalone-source-pick-folder",
+    "allow-standalone-source-inspect",
+    "allow-standalone-source-begin",
+    "allow-standalone-source-resume",
+    "allow-standalone-source-cancel",
+    "allow-standalone-source-dismiss",
+    "allow-standalone-source-use",
+    "allow-standalone-source-restore",
+    "allow-standalone-source-update-check",
+    "allow-standalone-source-update",
+    "allow-standalone-source-update-revert",
+    "allow-standalone-source-conflict-to-agent",
+    "allow-standalone-source-new-issue",
+    "allow-standalone-source-set-auto-reflect",
+    "allow-standalone-source-open-folder",
+    "allow-standalone-source-remove"
   ]
 }

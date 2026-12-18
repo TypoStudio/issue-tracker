@@ -16,6 +16,7 @@ import { TextInput } from '@astryxdesign/core/TextInput'
 import { Code, Download, ExternalLink, FileUp, FolderOpen, Gauge, HardDrive, Hourglass, History, Play, RefreshCw, RotateCcw, Server, Square, Trash2, X } from 'lucide-react'
 import type { AppApi, StandaloneView } from '../platform/api'
 import type { StandaloneResourceLevel, StandaloneResources } from '../platform/dto'
+import { StandaloneSource } from './StandaloneSource'
 import { ErrorNotice, Loading, PageHead, SectionTitle, pick, useAction, useResource, useWords, type UiLang, type Words } from '../ui'
 export function Standalone({ api }: { api: AppApi }) {
   const w = useWords()
@@ -226,6 +227,7 @@ export function Standalone({ api }: { api: AppApi }) {
               })
             }
           />
+          <StandaloneSource api={api} v={v} busy={busy} apply={apply} refresh={resource.refresh} />
           {!!v.release.changelog.length && (
             <section className="stack">
               <SectionTitle icon={History}>{w('변경 사항', 'What changed', '変更内容')}</SectionTitle>

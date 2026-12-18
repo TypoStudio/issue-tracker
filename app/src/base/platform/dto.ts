@@ -120,6 +120,96 @@ export interface StandaloneView {
   appliedResources: StandaloneAppliedResources | null
   /** API tokens an agent outside the app could be using (running, or as last seen). Any keeps the server up. */
   clients: number | null
+  /** 소스 설치: running the server from a checkout of the product's own repository. */
+  source: SourceView
+}
+
+/** One build step of a source install, in the order they run. */
+export type SourceStep = 'clone' | 'prepare' | 'node' | 'yarn' | 'rootDeps' | 'serverDeps' | 'apiDeps' | 'web' | 'check'
+
+export interface SourceState {
+  dir: string
+  /** `cloned`: the app made the folder. `linked`: a checkout the user already had. */
+  mode: 'cloned' | 'linked'
+  workBranch: string
+  upstreamRemote: string
+  done: SourceStep[]
+  installed: boolean
+  /** The server runs from this folder (else from the package). */
+  active: boolean
+  github: boolean | null
+  autoReflect: boolean
+  nodeVersion: string | null
+  builtFrom: string | null
+  migrations: string[]
+  lastFetch: string | null
+  /** Commits on the official main not yet in the work branch, as of `lastFetch`. */
+  behind: number | null
+  behindTitles: string[]
+  /** The last update, while it can still be taken back. */
+  previous: { commit: string; after: string; backup: string | null } | null
+}
+
+export interface SourceJob {
+  /** `install`, `update`, `rebuild`, `revert`, `git`, `restore`, `remove`. */
+  kind: string
+  steps: SourceStep[]
+  step: SourceStep | null
+  done: SourceStep[]
+  /** Bytes of a download: [done, total]. */
+  progress: [number, number] | null
+  log: string[]
+  running: boolean
+  error: StandaloneFailure | null
+  /** An update stopped on a conflict; the merge was taken back. */
+  conflict: boolean
+}
+
+export interface SourceBackup {
+  id: string
+  /** `source`, `update`, `agent`, `restore`, `manual`. */
+  reason: string
+  createdAt: string
+  bytes: number
+}
+
+export interface SourceView {
+  /** This build offers source installs (a product with a source repository). */
+  offered: boolean
+  /** `owner/name` on GitHub. */
+  repo: string
+  state: SourceState | null
+  job: SourceJob | null
+  branch: string | null
+  uncommitted: number | null
+  /** The source expects another app version (a warning, not a refusal). */
+  warning: string | null
+  backups: SourceBackup[]
+  defaultDir: string
+}
+
+export interface SourceRequirements {
+  platform: 'macos' | 'windows' | 'linux'
+  git: string | null
+  gitVersion: string | null
+  /** `xcode`: Apple's Command Line Tools. `mingit`: the app downloads it. `manual`: install it yourself. */
+  gitInstall: 'xcode' | 'mingit' | 'manual'
+  freeBytes: number | null
+}
+
+/** What a folder is, for the wizard's location step. */
+export interface SourceInspection {
+  dir: string
+  ok: boolean
+  problem: string | null
+  branch: string | null
+  /** On main or develop: a work branch has to be made first. */
+  protectedBranch: boolean
+  uncommitted: number
+  officialRemote: string | null
+  /** The name an `upstream` remote would be added under. */
+  addRemote: string | null
+  missing: SourceStep[]
 }
 
 /** How much of this computer the server may use. Connections and cache are read for `custom` only. */

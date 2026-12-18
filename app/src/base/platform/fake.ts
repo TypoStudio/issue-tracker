@@ -131,6 +131,17 @@ export function createFakeApi(
     clients: 0,
     appliedResources: state === 'running' ? { level: 'normal', connections: 4, cacheMb: 64 } : null,
     release: { state: 'available', latestVersion: '0.0.1', downloadSize: null, compatible: true, changelog: [] },
+    source: {
+      offered: true,
+      repo: 'TypoStudio/issue-tracker',
+      state: null,
+      job: null,
+      branch: null,
+      uncommitted: null,
+      warning: null,
+      backups: [],
+      defaultDir: '~/Documents/Simple Issue Tracker Source',
+    },
   }
   // The built-in model: `installing` is mid-download, `running` is serving, `error` has failed,
   // `ready` has it installed, the rest have none. Tests drive it with `setLocalModel`.
@@ -638,6 +649,64 @@ export function createFakeApi(
     standaloneSetResources: async (resources) => {
       standalone.resources = { ...resources }
       record('standaloneSetResources', resources)
+      return copy(standalone)
+    },
+    sourceCheck: async () => ({ platform: 'macos', git: '/usr/bin/git', gitVersion: '2.50.1', gitInstall: 'xcode', freeBytes: 120_000_000_000 }),
+    sourceInstallGit: async () => (record('sourceInstallGit'), copy(standalone)),
+    sourcePickFolder: async () => (record('sourcePickFolder'), '/Users/me/Documents/Source'),
+    sourceInspect: async (mode, dir) => ({
+      dir,
+      ok: true,
+      problem: null,
+      branch: mode === 'linked' ? 'develop' : null,
+      protectedBranch: mode === 'linked',
+      uncommitted: 0,
+      officialRemote: mode === 'linked' ? 'origin' : null,
+      addRemote: null,
+      missing: mode === 'linked' ? ['node', 'yarn', 'rootDeps', 'serverDeps', 'apiDeps', 'web', 'check'] : [],
+    }),
+    sourceBegin: async (input) => {
+      record('sourceBegin', input)
+      const steps = input.mode === 'cloned' ? (['clone', 'prepare', 'node', 'yarn', 'rootDeps', 'serverDeps', 'apiDeps', 'web', 'check'] as const) : (['prepare', 'node', 'check'] as const)
+      standalone.source = {
+        ...standalone.source,
+        state: {
+          dir: input.dir, mode: input.mode, workBranch: 'my/work', upstreamRemote: 'upstream', done: [...steps], installed: true, active: false,
+          github: input.github, autoReflect: false, nodeVersion: '26.15.1', builtFrom: 'abc1234', migrations: [], lastFetch: null, behind: 0, behindTitles: [], previous: null,
+        },
+        job: { kind: 'install', steps: [...steps], step: null, done: [...steps], progress: null, log: ['✓ done'], running: false, error: null, conflict: false },
+        branch: 'my/work',
+        uncommitted: 0,
+      }
+      return copy(standalone)
+    },
+    sourceResume: async () => (record('sourceResume'), copy(standalone)),
+    sourceCancel: async () => void record('sourceCancel'),
+    sourceDismiss: async () => {
+      record('sourceDismiss')
+      standalone.source.job = null
+      return copy(standalone)
+    },
+    sourceUse: async (source) => {
+      record('sourceUse', source)
+      if (standalone.source.state) standalone.source.state.active = source
+      return copy(standalone)
+    },
+    sourceRestore: async (id) => (record('sourceRestore', id), copy(standalone)),
+    sourceUpdateCheck: async () => (record('sourceUpdateCheck'), copy(standalone)),
+    sourceUpdate: async (commitFirst) => (record('sourceUpdate', commitFirst), copy(standalone)),
+    sourceUpdateRevert: async () => (record('sourceUpdateRevert'), copy(standalone)),
+    sourceConflictToAgent: async () => void record('sourceConflictToAgent'),
+    sourceNewIssue: async () => void record('sourceNewIssue'),
+    sourceSetAutoReflect: async (on) => {
+      record('sourceSetAutoReflect', on)
+      if (standalone.source.state) standalone.source.state.autoReflect = on
+      return copy(standalone)
+    },
+    sourceOpenFolder: async () => void record('sourceOpenFolder'),
+    sourceRemove: async () => {
+      record('sourceRemove')
+      standalone.source = { ...standalone.source, state: null, job: null, branch: null, uncommitted: null }
       return copy(standalone)
     },
     localModelStatus: async () => copy(localModel),

@@ -516,6 +516,42 @@ pub fn run() {
             #[cfg(feature = "standalone")]
             standalone::commands::standalone_set_resources,
             #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_check,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_install_git,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_pick_folder,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_inspect,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_begin,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_resume,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_cancel,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_dismiss,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_use,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_restore,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_update_check,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_update,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_update_revert,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_conflict_to_agent,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_new_issue,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_set_auto_reflect,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_open_folder,
+            #[cfg(feature = "standalone")]
+            standalone::source::commands::standalone_source_remove,
+            #[cfg(feature = "standalone")]
             standalone::commands::open_standalone_page,
             #[cfg(feature = "standalone")]
             standalone::commands::standalone_card_state,

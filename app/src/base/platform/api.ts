@@ -9,7 +9,7 @@ import type {
 } from '@ari/agent-ui'
 import type { AgentSide, MiniChatTopic } from '@ari/agent-ui'
 import type { ConfirmView, DeploymentView, SettingsView, UpdateStatusView, LogLine } from './dto'
-import type { LocalModelAdded, LocalModelFound, LocalModelHub, LocalModelStatus, StandaloneResources, StandaloneView } from './dto'
+import type { LocalModelAdded, LocalModelFound, LocalModelHub, LocalModelStatus, SourceInspection, SourceRequirements, StandaloneResources, StandaloneView } from './dto'
 export type { AgentSide, ConfirmView, DeploymentView, SettingsView, UpdateStatusView, LogLine, StandaloneView, LocalModelStatus, LocalModelAdded, LocalModelFound, LocalModelHub, WorkspaceFolderView }
 export const BUNDLED_ORIGIN = 'app://bundled' as const
 export type Dispose = () => void
@@ -224,6 +224,33 @@ export interface AppApi {
   standaloneDeletePackage(): Promise<StandaloneView>
   /** Saves the level for the next start; a running server keeps its own until restarted. */
   standaloneSetResources(resources: StandaloneResources): Promise<StandaloneView>
+  /** 소스 설치: git, disk space and how git would be installed here. */
+  sourceCheck(): Promise<SourceRequirements>
+  /** macOS asks for Apple's Command Line Tools; Windows downloads MinGit (a job). */
+  sourceInstallGit(): Promise<StandaloneView>
+  /** The native folder picker; null when cancelled. */
+  sourcePickFolder(): Promise<string | null>
+  sourceInspect(mode: 'cloned' | 'linked', dir: string): Promise<SourceInspection>
+  sourceBegin(input: { mode: 'cloned' | 'linked'; dir: string; github: boolean | null; createWorkBranch: boolean }): Promise<StandaloneView>
+  /** Runs what is left of the install, or rebuilds what a finished one lacks. */
+  sourceResume(): Promise<StandaloneView>
+  sourceCancel(): Promise<void>
+  /** Closes a finished job's panel. */
+  sourceDismiss(): Promise<StandaloneView>
+  /** Runs the server from the source (`true`) or the package (`false`). */
+  sourceUse(source: boolean): Promise<StandaloneView>
+  sourceRestore(id: string): Promise<StandaloneView>
+  sourceUpdateCheck(): Promise<StandaloneView>
+  sourceUpdate(commitFirst: boolean): Promise<StandaloneView>
+  sourceUpdateRevert(): Promise<StandaloneView>
+  /** Writes the conflict up as an issue for the agent and opens it. */
+  sourceConflictToAgent(): Promise<void>
+  /** Opens the new-issue page of the product's own project. */
+  sourceNewIssue(): Promise<void>
+  sourceSetAutoReflect(on: boolean): Promise<StandaloneView>
+  sourceOpenFolder(): Promise<void>
+  /** Forgets the source install (the folder stays) and goes back to the package. */
+  sourceRemove(): Promise<StandaloneView>
   /**
    * The built-in model's (the settings window; the guide window also has status, download, cancel
    * and use): each answers the status after it.
