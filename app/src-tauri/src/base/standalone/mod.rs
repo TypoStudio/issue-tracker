@@ -181,7 +181,45 @@ pub fn tool_host_for(app: &AppHandle, origin: &str) -> Option<Arc<dyn ToolHost>>
 pub fn tool_host_of(supervisor: &Arc<Supervisor>, origin: &str) -> Option<Arc<dyn ToolHost>> {
     if !supervisor.is_live_origin(origin) { return None; }
     let tokens = McpTokens { supervisor: Arc::clone(supervisor), origin: origin.to_string() };
-    mcp_http::host(origin, Arc::new(tokens)).ok()
+    let inner = mcp_http::host(origin, Arc::new(tokens)).ok()?;
+    Some(Arc::new(StandaloneHost { inner, origin: origin.to_string() }))
+}
+
+/// The running Standalone server's MCP host, answering `low_risk` from that server's own listing
+/// (`toolhost::risk`): the server this app runs is trusted for its tools' risk as for the tools
+/// themselves, so an `auto` conversation runs its low-risk writes unasked here too.
+struct StandaloneHost {
+    inner: Arc<dyn ToolHost>,
+    origin: String,
+}
+
+impl ToolHost for StandaloneHost {
+    fn list<'a>(&'a self, caller: &'a crate::runtime::toolhost::ToolCaller<'a>) -> futures::future::BoxFuture<'a, Result<Vec<crate::runtime::toolhost::ToolSpec>, crate::runtime::toolhost::ToolError>> {
+        self.inner.list(caller)
+    }
+
+    fn preview<'a>(
+        &'a self,
+        caller: &'a crate::runtime::toolhost::ToolCaller<'a>,
+        name: &'a crate::runtime::toolhost::ToolName,
+        args: &'a serde_json::Value,
+    ) -> futures::future::BoxFuture<'a, Option<crate::runtime::toolhost::ToolChange>> {
+        self.inner.preview(caller, name, args)
+    }
+
+    fn low_risk(&self, caller: &crate::runtime::toolhost::ToolCaller<'_>, spec: &crate::runtime::toolhost::ToolSpec, args: &serde_json::Value) -> bool {
+        caller.origin == self.origin && crate::runtime::toolhost::risk::low_risk(spec, args)
+    }
+
+    fn call<'a>(
+        &'a self,
+        gate: &'a crate::runtime::toolhost::GateToken,
+        caller: &'a crate::runtime::toolhost::ToolCaller<'a>,
+        name: &'a crate::runtime::toolhost::ToolName,
+        args: serde_json::Value,
+    ) -> futures::future::BoxFuture<'a, Result<crate::runtime::toolhost::ToolOutcome, crate::runtime::toolhost::ToolError>> {
+        self.inner.call(gate, caller, name, args)
+    }
 }
 
 /// The tool host's credential: a fresh `aud: mcp` token from the supervisor for every request, so

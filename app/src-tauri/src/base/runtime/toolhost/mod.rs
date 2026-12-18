@@ -27,6 +27,7 @@ pub mod app;
 pub mod gate;
 pub(crate) mod limits;
 pub(crate) mod mcp_http;
+pub mod risk;
 pub mod schema;
 pub mod types;
 

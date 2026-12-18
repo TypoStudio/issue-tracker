@@ -128,48 +128,9 @@ impl ToolHost for AccountRoutedHost {
 
 /// Whether the tracker server listed this call as low-risk — the one source of the answer
 /// (`api/src/services/toolScopeService.js`, `intentRisk`; `api/src/mcp/tools.js` puts it in each
-/// tool's `_meta.risk`). The arguments only pick which of the server's levels applies; nothing in
-/// them can make a call low:
-///
-/// - `{ level, highIf? }` — the tool's own level;
-/// - `{ level, intents: { <intent>: { level, highIf? } } }` — `apply_intent`'s: the call takes the
-///   level of the intent its `intent` argument names, and an intent missing from the map is high;
-/// - `highIf: { <param>: [values…] }` — the call is high when the parameter (`params.<param>` for an
-///   intent, else the argument) equals one of the values.
-///
-/// Anything else — no `_meta`, a level other than `"low"`, a `highIf` that is not that shape — is
-/// high, and the write asks.
+/// tool's `_meta.risk`), read as the base reads any server's (`toolhost::risk::low_risk`).
 pub(crate) fn low_risk(spec: &ToolSpec, args: &Value) -> bool {
-    let Some(risk) = spec.meta.get("risk").filter(|r| r.is_object()) else {
-        return false;
-    };
-    match risk.get("intents") {
-        None => low_entry(risk, args),
-        Some(intents) => {
-            let Some(intent) = args.get("intent").and_then(Value::as_str) else {
-                return false;
-            };
-            let Some(entry) = intents.as_object().and_then(|intents| intents.get(intent)) else {
-                return false;
-            };
-            let params = args.get("params").cloned().unwrap_or_else(|| Value::Object(Default::default()));
-            low_entry(entry, &params)
-        }
-    }
-}
-
-/// One `{ level, highIf? }`, for these arguments.
-fn low_entry(entry: &Value, args: &Value) -> bool {
-    if entry.get("level").and_then(Value::as_str) != Some("low") {
-        return false;
-    }
-    match entry.get("highIf") {
-        None => true,
-        Some(Value::Object(high)) => high.iter().all(|(param, values)| {
-            values.as_array().is_some_and(|values| args.get(param).is_none_or(|given| !values.contains(given)))
-        }),
-        Some(_) => false,
-    }
+    crate::runtime::toolhost::risk::low_risk(spec, args)
 }
 
 fn hosts() -> &'static Mutex<HashMap<String, Arc<dyn ToolHost>>> {
