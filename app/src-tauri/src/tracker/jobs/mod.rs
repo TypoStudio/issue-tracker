@@ -170,33 +170,65 @@ pub fn watch_standalone(app: &tauri::AppHandle, ctx: &SharedRuntime) {
     worker.set_bearer_tokens(Arc::clone(&tokens));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let mut polling: Option<String> = None;
+        let mut polling: Option<(String, String)> = None;
+        // When the server last went away: a restart (an update, 자동 반영, a backup before an agent
+        // job) comes back on the same origin within seconds, and a job running meanwhile must not
+        // lose its pass. Only an origin gone past the grace, or a new one, stops the old loop.
+        let mut gone_since: Option<std::time::Instant> = None;
+        let mut synced = crate::tracker::source::Synced::default();
         loop {
             let live = crate::standalone::live_origin(&app);
-            if live != polling {
-                if let Some(old) = polling.take() {
+            let same = live.as_deref() == polling.as_ref().map(|(o, _)| o.as_str());
+            if live.is_none() && polling.is_some() {
+                let since = *gone_since.get_or_insert_with(std::time::Instant::now);
+                if since.elapsed() >= RESTART_GRACE {
+                    if let Some((old, _)) = polling.take() {
+                        worker.stop_for(&old);
+                    }
+                    gone_since = None;
+                }
+            } else if !same {
+                gone_since = None;
+                if let Some((old, _)) = polling.take() {
                     worker.stop_for(&old);
                 }
-                if let Some(origin) = live {
+                if let Some(origin) = live.clone() {
                     match standalone_org(&origin, tokens.as_ref()).await {
                         Some(org_id) => {
                             worker.start_for(triggers::TriggerDeployment {
                                 deployment_id: origin.clone(),
                                 device_id: STANDALONE_CLAIMANT.to_string(),
-                                org_id,
+                                org_id: org_id.clone(),
                                 account_user_id: crate::runtime::origins::LOCAL_ACCOUNT.to_string(),
                                 bearer: true,
                             });
-                            polling = Some(origin);
+                            polling = Some((origin, org_id));
                         }
                         // Asked again on the next look: the server may still be seeding.
                         None => eprintln!("[relay] 단독버전의 조직을 아직 읽지 못했습니다"),
                     }
                 }
+            } else {
+                gone_since = None;
+            }
+            if let (Some((origin, org)), Some(ctx)) = (polling.as_ref(), of_app(&app)) {
+                if live.is_some() {
+                    crate::tracker::source::sync(&app, &ctx, &worker, tokens.as_ref(), origin, org, &mut synced).await;
+                }
             }
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         }
     });
+}
+
+/// How long the Standalone server may be gone before its queue's loop is stopped.
+#[cfg(all(feature = "servers", feature = "standalone"))]
+const RESTART_GRACE: std::time::Duration = std::time::Duration::from_secs(120);
+
+#[cfg(all(feature = "servers", feature = "standalone"))]
+fn of_app(app: &tauri::AppHandle) -> Option<SharedRuntime> {
+    use tauri::Manager;
+    app.try_state::<SharedRuntime>().map(|s| s.inner().clone())
 }
 
 /// The Standalone server's organisation (`GET /api/orgs/me`, its first), for `X-Org-Id`.

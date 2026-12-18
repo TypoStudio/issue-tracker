@@ -388,6 +388,31 @@ pub async fn register_root(
     resolve(ctx, deployment_id, workspace_id)
 }
 
+/// Points the workspace `key` at a folder this app set up itself (소스 설치), without the picker.
+///
+/// The exception to [`register_root`]'s rule, and only for the app's own code: `root` is the folder
+/// the app cloned or the user chose in the app's own install wizard, never a path a page sent.
+/// Still refused when too broad (`picked::refusal`). An existing workspace keeps its defaults;
+/// its root moves to `root`.
+pub async fn register_app_root(
+    ctx: &dyn RuntimeContext,
+    deployment_id: &str,
+    key: &str,
+    root: &Path,
+) -> Result<Workspace, WorkspaceError> {
+    let resolved = root
+        .canonicalize()
+        .map_err(|e| WorkspaceError::Rejected(format!("{}: {e}", root.display())))?;
+    if !resolved.is_dir() || picked::refusal(&resolved, picked::app_data_dir(ctx).as_deref()).is_some() {
+        return Err(WorkspaceError::Rejected(picked::refusal_message(&resolved)));
+    }
+    let workspace = ensure(ctx, deployment_id, key).await?;
+    if workspace.root() != Some(resolved.as_path()) {
+        write_root(ctx, deployment_id, &workspace.workspace_id, Some(&resolved.display().to_string()))?;
+    }
+    resolve(ctx, deployment_id, &workspace.workspace_id)
+}
+
 /// `"<origin label> — 작업 폴더 선택 (<key>)"`. Both parts are the app's: the label is what it
 /// named the origin, and the key matched `^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$` at decode.
 pub fn dialog_title(label: &str, key: &str) -> String {

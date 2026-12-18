@@ -322,7 +322,7 @@ pub async fn run(
     }
     // Same reason as the session transport: a GUI app's minimal PATH cannot resolve the
     // `node`/`npx`/`uvx` binaries the agent needs to start its stdio MCP servers.
-    crate::runtime::shellenv::apply(&mut cmd, &r.env);
+    crate::runtime::shellenv::apply_in(&mut cmd, &r.env, cwd.map(std::path::Path::new));
     for (k, v) in &r.env {
         cmd.env(k, v);
     }

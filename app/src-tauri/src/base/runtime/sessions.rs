@@ -1537,7 +1537,7 @@ fn spawn_child(
     }
     // Before the runner's own overrides: the agent launches stdio MCP servers as `node`,
     // `npx` or `uvx`, none of which resolve under the minimal PATH a GUI app inherits.
-    shellenv::apply(&mut cmd, &cli.env);
+    shellenv::apply_in(&mut cmd, &cli.env, cwd.as_ref().map(std::path::Path::new));
     for (k, v) in &cli.env {
         cmd.env(k, v);
     }

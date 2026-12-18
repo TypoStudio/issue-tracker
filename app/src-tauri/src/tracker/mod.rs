@@ -52,6 +52,8 @@ pub mod relay;
 pub mod remote_attachments;
 #[cfg(feature = "servers")]
 pub mod share;
+#[cfg(all(feature = "servers", feature = "standalone"))]
+pub mod source;
 #[cfg(feature = "servers")]
 pub mod server;
 pub mod templates;
@@ -148,7 +150,10 @@ pub fn start_work(
     let _ = (work, pauses);
     // The Standalone server's own personal-trigger queue, while it runs (T2).
     #[cfg(all(feature = "servers", feature = "standalone"))]
-    jobs::watch_standalone(app, &ctx);
+    {
+        source::install(app);
+        jobs::watch_standalone(app, &ctx);
+    }
 }
 
 /// The app is exiting (`RunEvent::Exit`): every dispatched job is cancelled and its process group

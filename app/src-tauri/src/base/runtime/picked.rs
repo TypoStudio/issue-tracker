@@ -238,7 +238,7 @@ fn refusal_with(path: &Path, home: Option<&Path>, app_data: Option<&Path>) -> Op
 }
 
 /// The refusal as the user reads it. Every one says the same thing: pick the repository itself.
-fn refusal_message(path: &Path) -> String {
+pub fn refusal_message(path: &Path) -> String {
     format!(
         "너무 넓거나 보호된 경로는 작업 폴더로 등록할 수 없습니다: {}\n프로젝트 저장소 디렉터리를 선택하세요.",
         path.display()

@@ -609,7 +609,15 @@ pub struct TriggerWorker {
     /// The tray's 연결 일시 중지 (per server, and all), the table the core refuses new work with.
     /// None until `lib.rs` hands it in, which pauses nothing.
     pauses: Mutex<Option<Arc<PausedDeployments>>>,
+    /// Workspaces that take one job at a time, whatever issue it is on (a source install's folder:
+    /// two agents editing one checkout would trip over each other), and what runs before a job's
+    /// session starts in one of them (a backup of the data the job may change).
+    exclusive: Mutex<HashMap<String, Option<BeforeLaunch>>>,
 }
+
+/// Run before a job starts in an [exclusive](TriggerWorker::set_exclusive) workspace, with its
+/// server: `Err` fails the job with that sentence.
+pub type BeforeLaunch = Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>> + Send + Sync>;
 
 /// One of the [`max_concurrent`] places, held from just before the claim until the job is over.
 struct Slot<'a> {
@@ -707,7 +715,25 @@ impl TriggerWorker {
             active: AtomicUsize::new(0),
             bearer_tokens: Mutex::new(None),
             pauses: Mutex::new(None),
+            exclusive: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Makes `workspace_id` take one job at a time, with `before` run ahead of each.
+    pub fn set_exclusive(&self, workspace_id: &str, before: Option<BeforeLaunch>) {
+        if let Ok(mut held) = self.exclusive.lock() {
+            held.insert(workspace_id.to_string(), before);
+        }
+    }
+
+    pub fn clear_exclusive(&self, workspace_id: &str) {
+        if let Ok(mut held) = self.exclusive.lock() {
+            held.remove(workspace_id);
+        }
+    }
+
+    fn exclusive_of(&self, workspace_id: &str) -> Option<Option<BeforeLaunch>> {
+        self.exclusive.lock().ok()?.get(workspace_id).cloned()
     }
 
     /// The pause table a paused server's queue is left alone by: not listed, and nothing claimed.
@@ -983,9 +1009,14 @@ impl TriggerWorker {
             // on two servers is two different issues. **Tried, not waited for**, and before the
             // claim: a job whose issue is busy is left queued on the server rather than claimed and
             // parked here with its lease running. No work-tree lock — see the module comment.
+            // An exclusive workspace is locked as a whole: one job in it, on any issue.
+            let lock_key = match self.exclusive_of(&mapping.workspace_id) {
+                Some(_) => format!("workspace:{}", mapping.workspace_id),
+                None => job.subject_code.clone().unwrap_or_else(|| job.id.clone()),
+            };
             let issue_lock = self
                 .jobs
-                .issue_lock(deployment_id, job.subject_code.as_deref().unwrap_or(&job.id))
+                .issue_lock(deployment_id, &lock_key)
                 .await;
             let Ok(issue_guard) = issue_lock.try_lock_owned() else {
                 continue;
@@ -1180,6 +1211,13 @@ impl TriggerWorker {
                 return;
             }
         };
+        if let Some(Some(before)) = self.exclusive_of(&mapping.workspace_id) {
+            if let Err(error) = before(deployment_id.to_string()).await {
+                let _ = self.api.report(report(Some("failed"), None, Some(error.clone()))).await;
+                eprintln!("[relay] 트리거 작업 전 준비가 실패했습니다 ({}): {error}", claimed.job.id);
+                return;
+            }
+        }
         let prompt = claimed.job.prompt.replace("{{project.sourcePath}}", &root);
         let spec = LaunchSpec {
             deployment_id: deployment_id.to_string(),

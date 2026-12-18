@@ -281,6 +281,32 @@ pub fn command_for(program: &std::path::Path) -> tokio::process::Command {
     tokio::process::Command::new(program)
 }
 
+/// Answers the PATH for commands run in a folder that has one of its own (a source install's
+/// toolchain first), or `None` for the login PATH. Set once by the add-on that owns such folders.
+pub type FolderPath = Box<dyn Fn(&std::path::Path) -> Option<std::ffi::OsString> + Send + Sync>;
+
+static FOLDER_PATH: std::sync::OnceLock<FolderPath> = std::sync::OnceLock::new();
+
+pub fn set_folder_path(resolver: FolderPath) {
+    let _ = FOLDER_PATH.set(resolver);
+}
+
+/// [`apply`] for a command that runs in `cwd`: a folder with a PATH of its own gets that one.
+pub fn apply_in(
+    cmd: &mut tokio::process::Command,
+    overrides: &std::collections::HashMap<String, String>,
+    cwd: Option<&std::path::Path>,
+) {
+    if overrides.contains_key("PATH") {
+        return;
+    }
+    if let Some(path) = cwd.zip(FOLDER_PATH.get()).and_then(|(dir, resolve)| resolve(dir)) {
+        cmd.env("PATH", path);
+        return;
+    }
+    apply(cmd, overrides);
+}
+
 /// Applies the login PATH to a command, unless the caller already set one explicitly.
 pub fn apply(cmd: &mut tokio::process::Command, overrides: &std::collections::HashMap<String, String>) {
     if overrides.contains_key("PATH") {

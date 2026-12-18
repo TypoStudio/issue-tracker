@@ -147,6 +147,11 @@ pub fn window_token_for<R: tauri::Runtime>(
     Some(token)
 }
 
+/// Where the Standalone add-on keeps its files, when the app has it.
+pub fn layout_of(app: &AppHandle) -> Option<Layout> {
+    standalone(app).map(|s| s.layout.clone())
+}
+
 /// The origin of the server this app is running now, while it runs (not starting or stopping).
 pub fn live_origin(app: &AppHandle) -> Option<String> {
     let state = standalone(app)?;
@@ -231,6 +236,9 @@ pub fn setup(app: &AppHandle) {
 
     tauri::async_runtime::spawn(watch_unused(app.clone(), state.clone()));
     tauri::async_runtime::spawn(source::commands::watch(app.clone(), state.clone()));
+    // An agent working in the source install's folder runs `node`, `npm` and `yarn` from its toolchain.
+    let path_layout = state.layout.clone();
+    crate::runtime::shellenv::set_folder_path(Box::new(move |dir| source::commands::agent_path_for(&path_layout, dir)));
 
     if !starts_with_the_app(&state.layout) {
         return;
