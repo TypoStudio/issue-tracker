@@ -16,7 +16,7 @@ import { TextInput } from '@astryxdesign/core/TextInput'
 import { Code, Download, ExternalLink, FileUp, FolderOpen, Gauge, HardDrive, Hourglass, History, Play, RefreshCw, RotateCcw, Server, Square, Trash2, X } from 'lucide-react'
 import type { AppApi, StandaloneView } from '../platform/api'
 import type { StandaloneResourceLevel, StandaloneResources } from '../platform/dto'
-import { StandaloneSource } from './StandaloneSource'
+import { SourceBackups, StandaloneSource } from './StandaloneSource'
 import { ErrorNotice, Loading, PageHead, SectionTitle, pick, useAction, useResource, useWords, type UiLang, type Words } from '../ui'
 export function Standalone({ api }: { api: AppApi }) {
   const w = useWords()
@@ -26,6 +26,7 @@ export function Standalone({ api }: { api: AppApi }) {
   const cancelAction = useAction()
   const [remove, setRemove] = useState<'data' | 'package' | null>(null)
   const [path, setPath] = useState('')
+  const [sourceWizard, setSourceWizard] = useState(false)
   // The button whose request is still out, to spin while the app answers.
   const [pressed, setPressed] = useState<string | null>(null)
   const v = resource.value
@@ -66,6 +67,16 @@ export function Standalone({ api }: { api: AppApi }) {
   // A package that cannot start for want of something on this computer names where to get it with an
   // https address in its message (the run contract's `error` event), offered here as a button.
   const failureText = typeof failure === 'string' ? failure : failure?.message
+  // 기능 수정 가능하게 설치: offered until a source install exists, beside the install or update button.
+  const sourceOffer =
+    v?.source?.offered && !v.source.state && !v.source.job ? (
+      <Button
+        label={w('기능 수정 가능하게 설치', 'Install so features can be changed', '機能を直せるようにインストール')}
+        icon={<Icon icon={Code} />}
+        isDisabled={busy}
+        onClick={() => setSourceWizard(true)}
+      />
+    ) : null
   const link = failureText?.match(/https:\/\/[^\s"'<>]+/)?.[0].replace(/[.,;:!?)\]]+$/, '')
   return (
     <main className="page standalone-page">
@@ -127,6 +138,7 @@ export function Standalone({ api }: { api: AppApi }) {
               ) : null}
               <div className="actions">
                 {!startable ? (
+                  <>
                   <Button
                     label={w('설치', 'Install', 'インストール')}
                     icon={<Icon icon={Download} />}
@@ -135,6 +147,8 @@ export function Standalone({ api }: { api: AppApi }) {
                     isLoading={spins('install')}
                     onClick={() => void apply('install', api.standaloneInstallLatest)}
                   />
+                  {sourceOffer}
+                  </>
                 ) : running ? (
                   <>
                     <Button
@@ -181,6 +195,7 @@ export function Standalone({ api }: { api: AppApi }) {
                   isLoading={spins('check')}
                   onClick={() => void apply('check', api.standaloneCheckUpdate)}
                 />
+                {startable ? sourceOffer : null}
                 {v.installed && (v.release.state === 'update' || v.release.state === 'available') && (
                   <Button
                     label={w('업데이트 설치', 'Install update', 'アップデートをインストール')}
@@ -213,6 +228,15 @@ export function Standalone({ api }: { api: AppApi }) {
               {!v.release.compatible && (
                 <Text>{w('이 패키지를 실행하려면 앱을 업데이트하십시오.', 'Update the app to run this package.', 'このパッケージを実行するには、アプリをアップデートしてください。')}</Text>
               )}
+              <StandaloneSource
+                api={api}
+                v={v}
+                busy={busy}
+                apply={apply}
+                refresh={resource.refresh}
+                wizard={sourceWizard}
+                closeWizard={() => setSourceWizard(false)}
+              />
             </div>
           </Card>
           <Performance
@@ -227,7 +251,6 @@ export function Standalone({ api }: { api: AppApi }) {
               })
             }
           />
-          <StandaloneSource api={api} v={v} busy={busy} apply={apply} refresh={resource.refresh} />
           {!!v.release.changelog.length && (
             <Card>
               <div className="stack">
@@ -269,6 +292,7 @@ export function Standalone({ api }: { api: AppApi }) {
                     onClick={() => setRemove('data')}
                   />
                 </div>
+                <SourceBackups api={api} v={v} busy={busy} apply={apply} />
               </div>
             </Card>
           {v.devSourceAllowed && (
@@ -285,9 +309,10 @@ export function Standalone({ api }: { api: AppApi }) {
                       'リポジトリのルートフォルダーにある server/start.js を、このコンピューターの node で実行します。データはインストール版とは別のフォルダーに保存されます。変更すると、実行中のサーバーを先に停止します。',
                     )}
                   </Text>
-                  <Text>
-                    <Icon icon={Code} /> {v.devSource ?? w('선택된 폴더가 없습니다 (설치된 패키지로 실행)', 'No folder chosen (runs the installed package)', 'フォルダーが選択されていません（インストール済みのパッケージで実行）')}
-                  </Text>
+                  <div className="icon-line">
+                    <Icon icon={Code} />
+                    <Text>{v.devSource ?? w('선택된 폴더가 없습니다 (설치된 패키지로 실행)', 'No folder chosen (runs the installed package)', 'フォルダーが選択されていません（インストール済みのパッケージで実行）')}</Text>
+                  </div>
                   <div className="actions">
                     <Button
                       label={w('폴더 선택', 'Choose folder', 'フォルダーを選択')}

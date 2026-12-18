@@ -6,11 +6,14 @@ import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
+import { Divider } from '@astryxdesign/core/Divider'
 import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout'
+import { MoreMenu } from '@astryxdesign/core/MoreMenu'
 import { Icon } from '@astryxdesign/core/Icon'
 import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList'
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
+import { Step, Stepper } from '@astryxdesign/core/Stepper'
 import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
@@ -19,7 +22,6 @@ import {
   ArrowRight,
   Bot,
   Check,
-  Code,
   DatabaseBackup,
   Download,
   ExternalLink,
@@ -37,7 +39,7 @@ import {
 } from 'lucide-react'
 import type { AppApi, StandaloneView } from '../platform/api'
 import type { SourceInspection, SourceJob, SourceRequirements, SourceStep } from '../platform/dto'
-import { ErrorNotice, SectionTitle, useAction, useWords, type Words } from '../ui'
+import { ErrorNotice, useAction, useWords, type Words } from '../ui'
 
 /** What a source install needs on disk, about: the clone, the toolchain and the dependencies. */
 const NEEDED_BYTES = 1_500_000_000
@@ -49,7 +51,7 @@ const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`
 function stepLabel(step: SourceStep, w: Words) {
   return {
     clone: w('소스 받기', 'Getting the source', 'ソースを取得'),
-    prepare: w('고친 내용을 따로 저장할 곳 준비', 'Setting up a separate place for your changes', '直した内容を別に保存する場所の準備'),
+    prepare: w('작업 공간 준비', 'Preparing a workspace', '作業場所の準備'),
     node: w('Node 설치', 'Installing Node', 'Node をインストール'),
     yarn: w('yarn 설치', 'Installing yarn', 'yarn をインストール'),
     rootDeps: w('앱·웹 의존성 설치', 'App and web dependencies', 'アプリと Web の依存関係'),
@@ -77,7 +79,9 @@ function reasonLabel(reason: string, w: Words) {
 
 /**
  * 소스 설치: the product's own source checked out and built on this computer, the server run from
- * it, and changes made by writing them down for an agent. Shown on the Standalone page.
+ * it, and changes made by writing them down for an agent. A part of the Standalone page's server
+ * card: what the install is and what can be done with it. The install itself runs in the wizard,
+ * which the card's button opens.
  */
 export function StandaloneSource({
   api,
@@ -85,6 +89,8 @@ export function StandaloneSource({
   busy,
   apply,
   refresh,
+  wizard,
+  closeWizard,
 }: {
   api: AppApi
   v: StandaloneView
@@ -92,11 +98,12 @@ export function StandaloneSource({
   /** Runs a request that answers the page's state, spinning `key`'s button meanwhile. */
   apply: (key: string, fn: () => Promise<StandaloneView>) => Promise<void>
   refresh: () => Promise<void>
+  wizard: boolean
+  closeWizard: () => void
 }) {
   const w = useWords()
   const action = useAction()
-  const [wizard, setWizard] = useState(false)
-  const [confirm, setConfirm] = useState<'remove' | 'commitUpdate' | 'revert' | { restore: string } | null>(null)
+  const [confirm, setConfirm] = useState<'remove' | 'commitUpdate' | 'revert' | null>(null)
   const s = v.source
   if (!s?.offered) return null
   const state = s.state
@@ -108,171 +115,125 @@ export function StandaloneSource({
       await fn()
       await refresh()
     })
-
-  // Not started (or forgotten): the offer.
-  if (!state && !job) {
-    return (
-      <section className="stack">
-        <Card>
-          <div className="stack">
-            <SectionTitle icon={Code}>{w('소스 설치', 'Source install', 'ソースインストール')}</SectionTitle>
-            <Text weight="bold">{w('소스로 설치해서 기능 직접 고치기', 'Install from source and change features yourself', 'ソースからインストールして機能を自分で直す')}</Text>
-            <Text type="supporting">
-              {w(
-                `이 앱의 소스(${s.repo})를 이 컴퓨터에 받아 빌드하고, 단독버전 서버를 그 소스로 실행합니다. 바꾸고 싶은 기능을 이슈로 적어 두면 AI 에이전트가 소스를 고치고, 앱이 다시 빌드해 바로 반영합니다. 약 1.5GB를 쓰고 5~10분 걸립니다.`,
-                `Checks this app's source (${s.repo}) out on this computer, builds it and runs the Standalone server from it. Write down a feature you want changed as an issue and an AI agent changes the source; the app rebuilds and you see it at once. About 1.5 GB and 5–10 minutes.`,
-                `このアプリのソース（${s.repo}）をこのコンピューターに取得してビルドし、スタンドアロン版サーバーをそのソースで実行します。変えたい機能をイシューに書くと AI エージェントがソースを直し、アプリが再ビルドしてすぐに反映します。約 1.5 GB、5〜10 分かかります。`,
-              )}
-            </Text>
-            <div className="actions">
-              <Button label={w('소스 설치', 'Install from source', 'ソースインストール')} icon={<Icon icon={Download} />} isDisabled={working} onClick={() => setWizard(true)} />
-            </div>
-          </div>
-        </Card>
-        {wizard ? <Wizard api={api} v={v} onClose={() => setWizard(false)} refresh={refresh} apply={apply} /> : null}
-      </section>
-    )
-  }
+  // Kept in one place in the tree whatever is shown beside it, so starting the install (which
+  // brings the summary in) does not remount the wizard back to its first step.
+  const dialog = wizard ? <Wizard api={api} v={v} onClose={closeWizard} refresh={refresh} apply={apply} /> : null
+  if (!state && !job) return <>{dialog}{null}</>
 
   const active = !!state?.active
   const behind = state?.behind ?? 0
+  const removeLabel = state?.mode === 'linked' ? w('연결 해제', 'Unlink', '接続を解除') : w('소스 설치 삭제', 'Remove the source install', 'ソースインストールを削除')
+  // The rare ones, kept out of the card's row.
+  const more = [
+    ...(state?.installed ? [{ label: w('다시 빌드', 'Rebuild', '再ビルド'), icon: <Icon icon={Hammer} />, isDisabled: working, onClick: () => void apply('sourceResume', api.sourceResume) }] : []),
+    ...(state?.previous ? [{ label: w('업데이트 되돌리기', 'Undo the update', '更新を取り消す'), icon: <Icon icon={Undo2} />, isDisabled: working, onClick: () => setConfirm('revert') }] : []),
+    ...(active ? [{ label: w('패키지로 돌아가기', 'Go back to the package', 'パッケージに戻す'), icon: <Icon icon={ArrowLeft} />, isDisabled: working, onClick: () => void apply('sourceUse', () => api.sourceUse(false)) }] : []),
+    { type: 'divider' as const },
+    { label: removeLabel, icon: <Icon icon={Trash2} />, variant: 'destructive' as const, isDisabled: working, onClick: () => setConfirm('remove') },
+  ]
   return (
-    <section className="stack">
-      <Card>
-        <div className="stack">
-          <SectionTitle icon={Code}>{w('소스 설치', 'Source install', 'ソースインストール')}</SectionTitle>
-          <ErrorNotice error={action.error} />
-          {s.warning ? <Banner status="warning" title={w('앱 버전과 맞지 않을 수 있습니다', 'It may not match this app version', 'アプリのバージョンと合わない可能性があります')} description={s.warning} /> : null}
-          {job ? <JobPanel api={api} job={job} onDone={refresh} plain /> : null}
-          {state && !state.installed && !job?.running ? (
-            <div className="stack">
-              <div className="stack">
-                <Text>{w('설치가 중간에 멈췄습니다. 이어서 하면 남은 단계만 진행합니다.', 'The install stopped part way. Going on runs only the steps left.', 'インストールが途中で止まりました。続けると残りの手順だけを行います。')}</Text>
-                <div className="actions">
-                  <Button label={w('이어서 설치', 'Go on installing', 'インストールを続ける')} icon={<Icon icon={Play} />} variant="primary" isDisabled={working} onClick={() => void apply('sourceResume', api.sourceResume)} />
-                  <Button label={state.mode === 'linked' ? w('연결 해제', 'Unlink', '接続を解除') : w('소스 설치 삭제', 'Remove the source install', 'ソースインストールを削除')} icon={<Icon icon={Trash2} />} variant="ghost" isDisabled={working} onClick={() => setConfirm('remove')} />
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {state?.installed ? (
-            <div className="stack">
-              <div className="stack">
-                <div className="actions">
-                  <Badge variant={active ? 'success' : 'neutral'} label={active ? w('소스로 실행 중', 'Running from the source', 'ソースで実行中') : w('패키지로 실행 중', 'Running the package', 'パッケージで実行中')} />
-                  {behind > 0 ? <Badge variant="info" label={w(`업데이트 ${behind}개`, `${behind} update(s)`, `更新 ${behind} 件`)} /> : null}
-                </div>
-                <div className="icon-line">
-                  <Icon icon={FolderOpen} />
-                  <Text type="supporting">{state.dir}</Text>
-                </div>
-                <div className="icon-line">
-                  <Icon icon={GitBranch} />
-                  <Text type="supporting">
-                    {w('고친 내용은 원래 소스와 따로 저장됩니다', 'Your changes are kept apart from the original source', '直した内容は元のソースとは別に保存されます')}
-                    {s.uncommitted ? w(` · 아직 저장 전인 파일 ${s.uncommitted}개`, ` · ${s.uncommitted} file(s) not saved yet`, ` · まだ保存していないファイル ${s.uncommitted} 件`) : ''}
-                  </Text>
-                </div>
-                {behind > 0 ? (
-                  <Collapsible defaultIsOpen={false} trigger={w(`공식 소스의 새 변경 ${behind}개`, `${behind} new change(s) in the official source`, `公式のソースの新しい変更 ${behind} 件`)}>
-                    <ul className="stack">
-                      {state.behindTitles.map((title, i) => (
-                        <li key={i}>
-                          <Text type="supporting">{title}</Text>
-                        </li>
-                      ))}
-                    </ul>
-                  </Collapsible>
-                ) : null}
-                {!active ? (
-                  <Text type="supporting">
-                    {w(
-                      '빌드가 끝났습니다. 소스로 전환하면 지금 데이터를 먼저 백업하고 서버를 소스에서 다시 시작합니다.',
-                      'The build is done. Switching backs your data up first and restarts the server from the source.',
-                      'ビルドが完了しました。ソースに切り替えると、先にデータをバックアップしてからサーバーをソースで再起動します。',
-                    )}
-                  </Text>
-                ) : null}
-                <div className="actions">
-                  {active ? (
-                    <Button
-                      label={w('이슈로 기능 고치기', 'Change a feature with an issue', 'イシューで機能を直す')}
-                      icon={<Icon icon={SquarePen} />}
-                      variant="primary"
-                      isDisabled={working || !running}
-                      onClick={() => void run(api.sourceNewIssue)}
-                    />
-                  ) : (
-                    <Button label={w('소스로 실행', 'Run from the source', 'ソースで実行')} icon={<Icon icon={Play} />} variant="primary" isDisabled={working} onClick={() => void apply('sourceUse', () => api.sourceUse(true))} />
-                  )}
-                  <Button
-                    label={behind > 0 ? w('소스 업데이트', 'Update the source', 'ソースを更新') : w('업데이트 확인', 'Check for updates', '更新を確認')}
-                    icon={<Icon icon={behind > 0 ? Download : RefreshCw} />}
-                    isDisabled={working}
-                    onClick={() =>
-                      behind > 0
-                        ? s.uncommitted
-                          ? setConfirm('commitUpdate')
-                          : void apply('sourceUpdate', () => api.sourceUpdate(false))
-                        : void apply('sourceUpdateCheck', api.sourceUpdateCheck)
-                    }
-                  />
-                  <Button label={w('폴더 열기', 'Open folder', 'フォルダーを開く')} icon={<Icon icon={FolderOpen} />} onClick={() => void run(api.sourceOpenFolder)} />
-                  <Button label={w('다시 빌드', 'Rebuild', '再ビルド')} icon={<Icon icon={Hammer} />} variant="ghost" isDisabled={working} onClick={() => void apply('sourceResume', api.sourceResume)} />
-                  {state.previous ? (
-                    <Button label={w('업데이트 되돌리기', 'Undo the update', '更新を取り消す')} icon={<Icon icon={Undo2} />} variant="ghost" isDisabled={working} onClick={() => setConfirm('revert')} />
-                  ) : null}
-                </div>
-                <Switch
-                  label={w('자동 반영', 'Apply changes automatically', '自動で反映')}
-                  description={w(
-                    '소스가 바뀌면(에이전트가 고치면) 웹 화면을 다시 빌드하고 서버를 다시 시작합니다.',
-                    'When the source changes (an agent changed it), the web pages are rebuilt and the server restarts.',
-                    'ソースが変わると（エージェントが直すと）、Web 画面を再ビルドしてサーバーを再起動します。',
-                  )}
-                  value={state.autoReflect}
-                  isDisabled={working}
-                  onChange={(on) => void apply('sourceAutoReflect', () => api.sourceSetAutoReflect(on))}
-                />
-                <div className="actions">
-                  {active ? (
-                    <Button label={w('패키지로 실행하기로 돌아가기', 'Go back to the package', 'パッケージでの実行に戻す')} icon={<Icon icon={ArrowLeft} />} variant="ghost" isDisabled={working} onClick={() => void apply('sourceUse', () => api.sourceUse(false))} />
-                  ) : null}
-                  <Button
-                    label={state.mode === 'linked' ? w('연결 해제', 'Unlink', '接続を解除') : w('소스 설치 삭제', 'Remove the source install', 'ソースインストールを削除')}
-                    icon={<Icon icon={Trash2} />}
-                    variant="ghost"
-                    isDisabled={working}
-                    onClick={() => setConfirm('remove')}
-                  />
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {s.backups.length ? (
-            <Collapsible defaultIsOpen={false} trigger={w(`데이터 백업 ${s.backups.length}개`, `${s.backups.length} data backup(s)`, `データのバックアップ ${s.backups.length} 件`)}>
-              <div className="stack">
-                <Text type="supporting">
-                  {w(
-                    '소스로 전환할 때, 소스를 업데이트할 때, 에이전트가 작업을 시작할 때 데이터를 백업합니다. 최근 몇 개만 남깁니다.',
-                    'Your data is backed up when switching to the source, on each source update and before each agent job. Only the last few are kept.',
-                    'ソースへの切り替え時、ソースの更新時、エージェントの作業開始時にデータをバックアップします。直近のいくつかだけを残します。',
-                  )}
-                </Text>
-                {s.backups.map((b) => (
-                  <div key={b.id} className="actions">
-                    <Icon icon={DatabaseBackup} />
-                    <Text>
-                      {new Date(b.createdAt).toLocaleString()} · {reasonLabel(b.reason, w)} · {mb(b.bytes)}
-                    </Text>
-                    <Button label={w('복원', 'Restore', '復元')} icon={<Icon icon={RotateCcw} />} size="sm" variant="ghost" isDisabled={working} onClick={() => setConfirm({ restore: b.id })} />
-                  </div>
-                ))}
-              </div>
-            </Collapsible>
-          ) : null}
+    <>
+      {dialog}
+      <>
+      <Divider />
+      <div className="stack">
+        <div className="actions">
+          <Badge
+            variant={active ? 'success' : 'neutral'}
+            label={state?.installed ? (active ? w('소스로 실행 중', 'Running from the source', 'ソースで実行中') : w('패키지로 실행 중', 'Running the package', 'パッケージで実行中')) : w('소스 설치 중', 'Installing from source', 'ソースからインストール中')}
+          />
+          {behind > 0 ? <Badge variant="info" label={w(`소스 업데이트 ${behind}개`, `${behind} source update(s)`, `ソースの更新 ${behind} 件`)} /> : null}
         </div>
-      </Card>
+        <ErrorNotice error={action.error} />
+        {s.warning ? <Banner status="warning" title={w('앱 버전과 맞지 않을 수 있습니다', 'It may not match this app version', 'アプリのバージョンと合わない可能性があります')} description={s.warning} /> : null}
+        {state ? (
+          <>
+            <div className="icon-line">
+              <Icon icon={FolderOpen} />
+              <Text type="supporting">{state.dir}</Text>
+            </div>
+            <div className="icon-line">
+              <Icon icon={GitBranch} />
+              <Text type="supporting">
+                {w('고친 내용은 원래 소스와 따로 저장됩니다', 'Your changes are kept apart from the original source', '直した内容は元のソースとは別に保存されます')}
+                {s.uncommitted ? w(` · 아직 저장 전인 파일 ${s.uncommitted}개`, ` · ${s.uncommitted} file(s) not saved yet`, ` · まだ保存していないファイル ${s.uncommitted} 件`) : ''}
+              </Text>
+            </div>
+          </>
+        ) : null}
+        {behind > 0 && state ? (
+          <Collapsible defaultIsOpen={false} trigger={w(`공식 소스의 새 변경 ${behind}개`, `${behind} new change(s) in the official source`, `公式のソースの新しい変更 ${behind} 件`)}>
+            <ul className="stack">
+              {state.behindTitles.map((title, i) => (
+                <li key={i}>
+                  <Text type="supporting">{title}</Text>
+                </li>
+              ))}
+            </ul>
+          </Collapsible>
+        ) : null}
+        {job && !wizard ? <JobPanel api={api} job={job} onDone={refresh} plain /> : null}
+        {state && !state.installed && !job ? (
+          <>
+            <Text>{w('설치가 중간에 멈췄습니다. 이어서 하면 남은 단계만 진행합니다.', 'The install stopped part way. Going on runs only the steps left.', 'インストールが途中で止まりました。続けると残りの手順だけを行います。')}</Text>
+            <div className="actions">
+              <Button label={w('이어서 설치', 'Go on installing', 'インストールを続ける')} icon={<Icon icon={Play} />} variant="primary" isDisabled={working} onClick={() => void apply('sourceResume', api.sourceResume)} />
+              <Button label={removeLabel} icon={<Icon icon={Trash2} />} isDisabled={working} onClick={() => setConfirm('remove')} />
+            </div>
+          </>
+        ) : null}
+        {state?.installed ? (
+          <>
+            {!active ? (
+              <Text type="supporting">
+                {w(
+                  '빌드가 끝났습니다. 소스로 전환하면 지금 데이터를 먼저 백업하고 서버를 소스에서 다시 시작합니다.',
+                  'The build is done. Switching backs your data up first and restarts the server from the source.',
+                  'ビルドが完了しました。ソースに切り替えると、先にデータをバックアップしてからサーバーをソースで再起動します。',
+                )}
+              </Text>
+            ) : null}
+            <div className="actions">
+              {active ? (
+                <Button
+                  label={w('이슈로 기능 고치기', 'Change a feature with an issue', 'イシューで機能を直す')}
+                  icon={<Icon icon={SquarePen} />}
+                  variant="primary"
+                  isDisabled={working || !running}
+                  onClick={() => void run(api.sourceNewIssue)}
+                />
+              ) : (
+                <Button label={w('소스로 실행', 'Run from the source', 'ソースで実行')} icon={<Icon icon={Play} />} variant="primary" isDisabled={working} onClick={() => void apply('sourceUse', () => api.sourceUse(true))} />
+              )}
+              <Button
+                label={behind > 0 ? w('소스 업데이트', 'Update the source', 'ソースを更新') : w('소스 업데이트 확인', 'Check for source updates', 'ソースの更新を確認')}
+                icon={<Icon icon={behind > 0 ? Download : RefreshCw} />}
+                isDisabled={working}
+                onClick={() =>
+                  behind > 0
+                    ? s.uncommitted
+                      ? setConfirm('commitUpdate')
+                      : void apply('sourceUpdate', () => api.sourceUpdate(false))
+                    : void apply('sourceUpdateCheck', api.sourceUpdateCheck)
+                }
+              />
+              <Button label={w('폴더 열기', 'Open folder', 'フォルダーを開く')} icon={<Icon icon={FolderOpen} />} onClick={() => void run(api.sourceOpenFolder)} />
+              <MoreMenu label={w('더보기', 'More', 'その他')} items={more} />
+            </div>
+            <Switch
+              label={w('자동 반영', 'Apply changes automatically', '自動で反映')}
+              description={w(
+                '소스가 바뀌면(에이전트가 고치면) 웹 화면을 다시 빌드하고 서버를 다시 시작합니다.',
+                'When the source changes (an agent changed it), the web pages are rebuilt and the server restarts.',
+                'ソースが変わると（エージェントが直すと）、Web 画面を再ビルドしてサーバーを再起動します。',
+              )}
+              value={state.autoReflect}
+              isDisabled={working}
+              onChange={(on) => void apply('sourceAutoReflect', () => api.sourceSetAutoReflect(on))}
+            />
+          </>
+        ) : null}
+      </div>
       <AlertDialog
         isOpen={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
@@ -283,9 +244,7 @@ export function StandaloneSource({
               : w('소스 설치를 삭제하시겠습니까?', 'Remove the source install?', 'ソースインストールを削除しますか？')
             : confirm === 'commitUpdate'
               ? w('고치던 내용을 저장하고 업데이트하시겠습니까?', 'Save your changes, then update?', '編集中の内容を保存してから更新しますか？')
-              : confirm === 'revert'
-                ? w('업데이트를 되돌리시겠습니까?', 'Undo the update?', '更新を取り消しますか？')
-                : w('이 백업으로 복원하시겠습니까?', 'Restore this backup?', 'このバックアップから復元しますか？')
+              : w('업데이트를 되돌리시겠습니까?', 'Undo the update?', '更新を取り消しますか？')
         }
         description={
           confirm === 'remove'
@@ -300,17 +259,11 @@ export function StandaloneSource({
                   `The ${s.uncommitted ?? 0} file(s) not saved yet are saved first, then the official source’s new changes are brought in.`,
                   `まだ保存していないファイル ${s.uncommitted ?? 0} 件を先に保存してから、公式のソースの新しい変更を取り込みます。`,
                 )
-              : confirm === 'revert'
-                ? w(
-                    '소스를 업데이트 전 상태로 돌리고, 업데이트 전에 만든 백업으로 데이터를 복원한 뒤 다시 빌드합니다.',
-                    'The source goes back to how it was before the update, the data is restored from the backup made then, and it rebuilds.',
-                    'ソースを更新前の状態に戻し、更新前に作ったバックアップでデータを復元してから再ビルドします。',
-                  )
-                : w(
-                    '서버를 멈추고 데이터 폴더를 이 백업으로 바꿉니다. 지금 데이터는 따로 백업해 둡니다.',
-                    'The server stops and the data folder is replaced by this backup. The data there now is backed up first.',
-                    'サーバーを停止し、データフォルダーをこのバックアップに置き換えます。現在のデータは別にバックアップします。',
-                  )
+              : w(
+                  '소스를 업데이트 전 상태로 돌리고, 업데이트 전에 만든 백업으로 데이터를 복원한 뒤 다시 빌드합니다.',
+                  'The source goes back to how it was before the update, the data is restored from the backup made then, and it rebuilds.',
+                  'ソースを更新前の状態に戻し、更新前に作ったバックアップでデータを復元してから再ビルドします。',
+                )
         }
         actionLabel={w('계속', 'Continue', '続ける')}
         cancelLabel={w('취소', 'Cancel', 'キャンセル')}
@@ -320,20 +273,77 @@ export function StandaloneSource({
           if (chosen === 'remove') void apply('sourceRemove', api.sourceRemove)
           else if (chosen === 'commitUpdate') void apply('sourceUpdate', () => api.sourceUpdate(true))
           else if (chosen === 'revert') void apply('sourceUpdateRevert', api.sourceUpdateRevert)
-          else if (chosen) void apply('sourceRestore', () => api.sourceRestore(chosen.restore))
         }}
       />
-    </section>
+      </>
+    </>
+  )
+}
+
+/** The backups a source install made of the data, for the 데이터 관리 card: each can be put back. */
+export function SourceBackups({ api, v, busy, apply }: { api: AppApi; v: StandaloneView; busy: boolean; apply: (key: string, fn: () => Promise<StandaloneView>) => Promise<void> }) {
+  const w = useWords()
+  const [restore, setRestore] = useState<string | null>(null)
+  const backups = v.source?.backups ?? []
+  if (!backups.length) return null
+  const working = busy || !!v.source?.job?.running
+  return (
+    <>
+      <Collapsible defaultIsOpen={false} trigger={w(`데이터 백업 ${backups.length}개`, `${backups.length} data backup(s)`, `データのバックアップ ${backups.length} 件`)}>
+        <div className="stack">
+          <Text type="supporting">
+            {w(
+              '소스로 전환할 때, 소스를 업데이트할 때, 에이전트가 작업을 시작할 때 데이터를 백업합니다. 최근 몇 개만 남깁니다.',
+              'Your data is backed up when switching to the source, on each source update and before each agent job. Only the last few are kept.',
+              'ソースへの切り替え時、ソースの更新時、エージェントの作業開始時にデータをバックアップします。直近のいくつかだけを残します。',
+            )}
+          </Text>
+          {backups.map((b) => (
+            <div key={b.id} className="icon-line">
+              <Icon icon={DatabaseBackup} />
+              <Text>
+                {new Date(b.createdAt).toLocaleString()} · {reasonLabel(b.reason, w)} · {mb(b.bytes)}
+              </Text>
+              <Button label={w('복원', 'Restore', '復元')} icon={<Icon icon={RotateCcw} />} size="sm" variant="ghost" isDisabled={working} onClick={() => setRestore(b.id)} />
+            </div>
+          ))}
+        </div>
+      </Collapsible>
+      <AlertDialog
+        isOpen={restore !== null}
+        onOpenChange={(open) => !open && setRestore(null)}
+        title={w('이 백업으로 복원하시겠습니까?', 'Restore this backup?', 'このバックアップから復元しますか？')}
+        description={w(
+          '서버를 멈추고 데이터 폴더를 이 백업으로 바꿉니다. 지금 데이터는 따로 백업해 둡니다.',
+          'The server stops and the data folder is replaced by this backup. The data there now is backed up first.',
+          'サーバーを停止し、データフォルダーをこのバックアップに置き換えます。現在のデータは別にバックアップします。',
+        )}
+        actionLabel={w('계속', 'Continue', '続ける')}
+        cancelLabel={w('취소', 'Cancel', 'キャンセル')}
+        onAction={() => {
+          const id = restore
+          setRestore(null)
+          if (id) void apply('sourceRestore', () => api.sourceRestore(id))
+        }}
+      />
+    </>
   )
 }
 
 /** A long job (install, update, rebuild): its steps, its log, and what to do when it stops. */
-/** `plain`: inside a card already, so no card of its own. */
-function JobPanel({ api, job, onDone, plain }: { api: AppApi; job: SourceJob; onDone: () => Promise<void>; plain?: boolean }) {
+/** `plain`: inside a card already, so no card of its own. `buttons: false`: the caller (a dialog's
+ * footer) has them. */
+function JobPanel({ api, job, onDone, plain, buttons = true }: { api: AppApi; job: SourceJob; onDone: () => Promise<void>; plain?: boolean; buttons?: boolean }) {
   const w = useWords()
   const action = useAction()
   const total = job.steps.length
   const percent = total ? Math.floor((job.done.filter((s) => job.steps.includes(s)).length / total) * 100) : null
+  // The step being worked on, else the first not done; past the end once all are. A failed step
+  // is passed over, since the stepper draws its error mark only on a step behind the current one.
+  const pending = job.steps.findIndex((s) => !job.done.includes(s))
+  const at = job.step ? job.steps.indexOf(job.step) : pending < 0 ? total : pending
+  const failed = job.error && !job.running && at < total ? at : -1
+  const active = failed >= 0 ? failed + 1 : at
   const title = {
     install: w('받기와 빌드', 'Getting and building', '取得とビルド'),
     update: w('소스 업데이트', 'Updating the source', 'ソースの更新'),
@@ -350,23 +360,24 @@ function JobPanel({ api, job, onDone, plain }: { api: AppApi; job: SourceJob; on
     })
   const panel = (
     <div className="stack standalone-work" role="status">
-      <ProgressBar
-        label={job.step ? `${title} — ${stepLabel(job.step, w)}` : title}
-        value={job.running ? (percent ?? undefined) : 100}
-        isIndeterminate={job.running && percent === null}
-        hasValueLabel={percent !== null}
-      />
+      {total ? (
+        <Text weight="bold">{job.running && percent !== null ? `${title} · ${percent}%` : title}</Text>
+      ) : (
+        <ProgressBar label={title} value={job.running ? undefined : 100} isIndeterminate={job.running} />
+      )}
       {job.progress && job.progress[1] > 0 ? <Text type="supporting">{`${mb(job.progress[0])} / ${mb(job.progress[1])}`}</Text> : null}
       {total ? (
-        <ul className="stack">
-          {job.steps.map((step) => (
-            <li key={step}>
-              <Text type={job.done.includes(step) || job.step === step ? undefined : 'supporting'}>
-                <Icon icon={job.done.includes(step) ? Check : job.step === step ? RefreshCw : ArrowRight} /> {stepLabel(step, w)}
-              </Text>
-            </li>
+        <Stepper
+          activeStep={active}
+          label={title}
+          density="compact"
+          indicatorPosition="on-track"
+          horizontalOptions={{ minimumStepWidth: 96, collapsedVariant: 'withLabel' }}
+        >
+          {job.steps.map((step, i) => (
+            <Step key={step} step={i} label={stepLabel(step, w)} status={i === failed ? 'error' : undefined} />
           ))}
-        </ul>
+        </Stepper>
       ) : null}
       {job.log.length ? (
         <Collapsible defaultIsOpen={!!job.error} trigger={w('작업 기록', 'Log', '作業ログ')}>
@@ -386,6 +397,7 @@ function JobPanel({ api, job, onDone, plain }: { api: AppApi; job: SourceJob; on
           )}
         />
       ) : null}
+      {buttons ? (
       <div className="actions">
         {job.running ? (
           <Button label={w('중지', 'Stop', '中止')} icon={<Icon icon={X} />} isLoading={action.busy} onClick={() => void run(api.sourceCancel)} />
@@ -397,10 +409,11 @@ function JobPanel({ api, job, onDone, plain }: { api: AppApi; job: SourceJob; on
             {job.error && !job.conflict && ['install', 'rebuild'].includes(job.kind) ? (
               <Button label={w('다시 시도', 'Try again', '再試行')} icon={<Icon icon={RotateCcw} />} isLoading={action.busy} onClick={() => void run(api.sourceResume)} />
             ) : null}
-            <Button label={w('닫기', 'Close', '閉じる')} variant="ghost" onClick={() => void run(api.sourceDismiss)} />
+            <Button label={w('닫기', 'Close', '閉じる')} icon={<Icon icon={X} />} onClick={() => void run(api.sourceDismiss)} />
           </>
         )}
       </div>
+      ) : null}
     </div>
   )
   return plain ? panel : <Card>{panel}</Card>
@@ -461,7 +474,7 @@ function Wizard({
   }, [api, step, mode, dir, recheck])
   const job = v.source.job
   const state = v.source.state
-  const title = w('소스 설치', 'Install from source', 'ソースインストール')
+  const title = w('기능 수정 가능하게 설치', 'Install so features can be changed', '機能を直せるようにインストール')
   const close = () => {
     if (!action.busy) onClose()
   }
@@ -511,7 +524,12 @@ function Wizard({
           }
         />
       </div>
-    ) : state?.installed && !job?.running ? (
+    ) : job?.running ? (
+      <div className="actions">
+        <Button label={w('중지', 'Stop', '中止')} icon={<Icon icon={X} />} isLoading={action.busy} onClick={() => void action.run(async () => { await api.sourceCancel(); await refresh() })} />
+        <Button label={w('닫기', 'Close', '閉じる')} onClick={onClose} />
+      </div>
+    ) : state?.installed ? (
       <div className="actions">
         <Button
           label={w('소스로 실행 전환', 'Switch to the source', 'ソースでの実行に切り替え')}
@@ -520,16 +538,20 @@ function Wizard({
           isLoading={action.busy}
           onClick={() =>
             void action.run(async () => {
+              await api.sourceDismiss()
               await apply('sourceUse', () => api.sourceUse(true))
               onClose()
             })
           }
         />
-        <Button label={w('나중에', 'Later', '後で')} variant="ghost" onClick={onClose} />
+        <Button label={w('닫기', 'Close', '閉じる')} onClick={() => void action.run(async () => { await api.sourceDismiss(); await refresh(); onClose() })} />
       </div>
     ) : (
       <div className="actions">
-        <Button label={w('닫기', 'Close', '閉じる')} variant="ghost" onClick={onClose} />
+        {job?.error ? (
+          <Button label={w('다시 시도', 'Try again', '再試行')} icon={<Icon icon={RotateCcw} />} variant="primary" isLoading={action.busy} onClick={() => void action.run(async () => { await api.sourceResume(); await refresh() })} />
+        ) : null}
+        <Button label={w('닫기', 'Close', '閉じる')} onClick={onClose} />
       </div>
     )
   return (
@@ -641,7 +663,7 @@ function Wizard({
               ) : null}
               {step === 'build' ? (
                 <>
-                  {job ? <JobPanel api={api} job={job} onDone={refresh} /> : null}
+                  {job ? <JobPanel api={api} job={job} onDone={refresh} plain buttons={false} /> : null}
                   {state?.installed && !job?.running ? (
                     <Banner
                       status="success"
@@ -653,9 +675,11 @@ function Wizard({
                       )}
                     />
                   ) : (
-                    <Text type="supporting">
-                      {w('창을 닫아도 설치는 계속됩니다. 단독버전 화면에서 진행 상황을 볼 수 있습니다.', 'The install goes on if you close this. The Standalone page shows how it is going.', 'このウィンドウを閉じてもインストールは続きます。スタンドアロン版の画面で進捗を確認できます。')}
-                    </Text>
+                    job?.running ? (
+                      <Text type="supporting">
+                        {w('창을 닫아도 설치는 계속됩니다. 단독버전 화면에서 진행 상황을 볼 수 있습니다.', 'The install goes on if you close this. The Standalone page shows how it is going.', 'このウィンドウを閉じてもインストールは続きます。スタンドアロン版の画面で進捗を確認できます。')}
+                      </Text>
+                    ) : null
                   )}
                 </>
               ) : null}
