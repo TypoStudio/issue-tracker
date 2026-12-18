@@ -125,7 +125,6 @@ export function StandaloneSource({
   const removeLabel = state?.mode === 'linked' ? w('연결 해제', 'Unlink', '接続を解除') : w('소스 설치 삭제', 'Remove the source install', 'ソースインストールを削除')
   // The rare ones, kept out of the card's row.
   const more = [
-    ...(state?.installed ? [{ label: w('다시 빌드', 'Rebuild', '再ビルド'), icon: <Icon icon={Hammer} />, isDisabled: working, onClick: () => void apply('sourceResume', api.sourceResume) }] : []),
     ...(state?.previous ? [{ label: w('업데이트 되돌리기', 'Undo the update', '更新を取り消す'), icon: <Icon icon={Undo2} />, isDisabled: working, onClick: () => setConfirm('revert') }] : []),
     ...(active ? [{ label: w('패키지로 돌아가기', 'Go back to the package', 'パッケージに戻す'), icon: <Icon icon={ArrowLeft} />, isDisabled: working, onClick: () => void apply('sourceUse', () => api.sourceUse(false)) }] : []),
     { type: 'divider' as const },
@@ -218,6 +217,7 @@ export function StandaloneSource({
                 }
               />
               <Button label={w('폴더 열기', 'Open folder', 'フォルダーを開く')} icon={<Icon icon={FolderOpen} />} onClick={() => void run(api.sourceOpenFolder)} />
+              <Button label={w('다시 빌드', 'Rebuild', '再ビルド')} icon={<Icon icon={Hammer} />} isDisabled={working} onClick={() => void apply('sourceResume', api.sourceResume)} />
               <MoreMenu label={w('더보기', 'More', 'その他')} items={more} />
             </div>
             <Switch
@@ -479,11 +479,15 @@ function Wizard({
     if (!action.busy) onClose()
   }
   const stepNames: Record<WizardStep, string> = {
-    check: w('1. 준비물 확인', '1. What it needs', '1. 必要なものの確認'),
-    github: w('2. GitHub 계정', '2. GitHub account', '2. GitHub アカウント'),
-    place: w('3. 위치', '3. Location', '3. 場所'),
-    build: w('4. 받기와 빌드', '4. Get and build', '4. 取得とビルド'),
+    check: w('준비물 확인', 'What it needs', '必要なものの確認'),
+    github: w('GitHub 계정', 'GitHub account', 'GitHub アカウント'),
+    place: w('위치', 'Location', '場所'),
+    build: w('받기와 빌드', 'Get and build', '取得とビルド'),
   }
+  const order: WizardStep[] = ['check', 'github', 'place', 'build']
+  // The wizard's own steps, then 완료 once the build is through.
+  const finished = step === 'build' && !!state?.installed && !job?.running
+  const at = finished ? order.length : order.indexOf(step)
   const enoughSpace = req?.freeBytes == null || req.freeBytes >= NEEDED_BYTES
   const back = (to: WizardStep) => <Button label={w('이전', 'Back', '戻る')} icon={<Icon icon={ArrowLeft} />} variant="ghost" isDisabled={action.busy} onClick={() => setStep(to)} />
   const next = (to: WizardStep, isDisabled: boolean) => (
@@ -557,7 +561,17 @@ function Wizard({
   return (
     <Dialog isOpen width={620} maxHeight="calc(100dvh - 48px)" aria-label={title} onOpenChange={(open) => !open && close()}>
       <Layout
-        header={<DialogHeader title={title} subtitle={stepNames[step]} onOpenChange={(open) => !open && close()} />}
+        header={
+          <div className="wizard-head">
+            <DialogHeader title={title} onOpenChange={(open) => !open && close()} />
+            <Stepper activeStep={at} label={title} density="compact" indicatorPosition="on-track" horizontalOptions={{ minimumStepWidth: 88, collapsedVariant: 'withLabel' }}>
+              {order.map((s, i) => (
+                <Step key={s} step={i} label={stepNames[s]} />
+              ))}
+              <Step step={order.length} label={w('완료', 'Done', '完了')} />
+            </Stepper>
+          </div>
+        }
         content={
           <LayoutContent>
             <div className="stack">
