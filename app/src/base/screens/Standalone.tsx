@@ -229,101 +229,109 @@ export function Standalone({ api }: { api: AppApi }) {
           />
           <StandaloneSource api={api} v={v} busy={busy} apply={apply} refresh={resource.refresh} />
           {!!v.release.changelog.length && (
-            <section className="stack">
-              <SectionTitle icon={History}>{w('변경 사항', 'What changed', '変更内容')}</SectionTitle>
-              {v.release.changelog.map((entry) => (
-                <Card key={entry.version}>
-                  <Heading level={3}>{entry.version}</Heading>
-                  <pre className="exact-text">{pick(lang, entry.ko, entry.en, (entry as { ja?: string }).ja)}</pre>
-                </Card>
-              ))}
-            </section>
-          )}
-          <section className="stack">
-            <SectionTitle icon={HardDrive}>{w('데이터 관리', 'Data', 'データ管理')}</SectionTitle>
-            <Text type="supporting">
-              {w(
-                '단독버전을 제거해도 데이터는 남습니다. 데이터 초기화는 되돌릴 수 없습니다.',
-                'Removing Standalone keeps your data. Resetting data cannot be undone.',
-                'スタンドアロン版を削除してもデータは残ります。データの初期化は元に戻せません。',
-              )}
-            </Text>
-            {v.devSource ? (
-              <Text type="supporting">
-                {w('소스 폴더 실행은 별도의 데이터 폴더를 씁니다', 'A source run uses a data folder of its own', 'ソースフォルダーからの実行では専用のデータフォルダーを使います')}: {v.dataDir}
-              </Text>
-            ) : null}
-            <div className="actions">
-              <Button
-                label={w('데이터 폴더 열기', 'Show data folder', 'データフォルダーを開く')}
-                icon={<Icon icon={FolderOpen} />}
-                onClick={() => void action.run(api.standaloneReveal)}
-              />
-              <Button
-                label={w('데이터 초기화', 'Reset data', 'データを初期化')}
-                icon={<Icon icon={RotateCcw} />}
-                isDisabled={busy || !v.dataExists}
-                onClick={() => setRemove('data')}
-              />
-            </div>
-          </section>
-          {v.devSourceAllowed && (
-            <Collapsible
-              defaultIsOpen={!!v.devSource}
-              trigger={w('소스 폴더로 실행 (개발용)', 'Run from a source folder (development)', 'ソースフォルダーから実行（開発用）')}
-            >
+            <Card>
               <div className="stack">
+                <SectionTitle icon={History}>{w('변경 사항', 'What changed', '変更内容')}</SectionTitle>
+                {v.release.changelog.map((entry) => (
+                  <div key={entry.version} className="stack">
+                    <Heading level={3}>{entry.version}</Heading>
+                    <pre className="exact-text">{pick(lang, entry.ko, entry.en, (entry as { ja?: string }).ja)}</pre>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+            <Card>
+              <div className="stack">
+                <SectionTitle icon={HardDrive}>{w('데이터 관리', 'Data', 'データ管理')}</SectionTitle>
                 <Text type="supporting">
                   {w(
-                    '저장소 루트 폴더의 server/start.js 를 이 컴퓨터의 node 로 실행합니다. 데이터는 설치본과 다른 폴더에 저장됩니다. 바꾸면 실행 중인 서버를 먼저 정지합니다.',
-                    'Runs server/start.js in a repository root with this computer’s node. Its data is kept apart from the installed package’s. Changing it stops the running server first.',
-                    'リポジトリのルートフォルダーにある server/start.js を、このコンピューターの node で実行します。データはインストール版とは別のフォルダーに保存されます。変更すると、実行中のサーバーを先に停止します。',
+                    '단독버전을 제거해도 데이터는 남습니다. 데이터 초기화는 되돌릴 수 없습니다.',
+                    'Removing Standalone keeps your data. Resetting data cannot be undone.',
+                    'スタンドアロン版を削除してもデータは残ります。データの初期化は元に戻せません。',
                   )}
                 </Text>
-                <Text>
-                  <Icon icon={Code} /> {v.devSource ?? w('선택된 폴더가 없습니다 (설치된 패키지로 실행)', 'No folder chosen (runs the installed package)', 'フォルダーが選択されていません（インストール済みのパッケージで実行）')}
-                </Text>
+                {v.devSource ? (
+                  <Text type="supporting">
+                    {w('소스 폴더 실행은 별도의 데이터 폴더를 씁니다', 'A source run uses a data folder of its own', 'ソースフォルダーからの実行では専用のデータフォルダーを使います')}: {v.dataDir}
+                  </Text>
+                ) : null}
                 <div className="actions">
                   <Button
-                    label={w('폴더 선택', 'Choose folder', 'フォルダーを選択')}
+                    label={w('데이터 폴더 열기', 'Show data folder', 'データフォルダーを開く')}
                     icon={<Icon icon={FolderOpen} />}
-                    isDisabled={busy}
-                    isLoading={spins('devSource')}
-                    onClick={() => void apply('devSource', api.standalonePickDevSource)}
+                    onClick={() => void action.run(api.standaloneReveal)}
                   />
                   <Button
-                    label={w('해제', 'Clear', '解除')}
-                    icon={<Icon icon={X} />}
-                    variant="ghost"
-                    isDisabled={busy || !v.devSource}
-                    isLoading={spins('devSourceClear')}
-                    onClick={() => void apply('devSourceClear', api.standaloneClearDevSource)}
+                    label={w('데이터 초기화', 'Reset data', 'データを初期化')}
+                    icon={<Icon icon={RotateCcw} />}
+                    isDisabled={busy || !v.dataExists}
+                    onClick={() => setRemove('data')}
                   />
                 </div>
               </div>
-            </Collapsible>
+            </Card>
+          {v.devSourceAllowed && (
+            <Card>
+              <Collapsible
+                defaultIsOpen={!!v.devSource}
+                trigger={w('소스 폴더로 실행 (개발용)', 'Run from a source folder (development)', 'ソースフォルダーから実行（開発用）')}
+              >
+                <div className="stack">
+                  <Text type="supporting">
+                    {w(
+                      '저장소 루트 폴더의 server/start.js 를 이 컴퓨터의 node 로 실행합니다. 데이터는 설치본과 다른 폴더에 저장됩니다. 바꾸면 실행 중인 서버를 먼저 정지합니다.',
+                      'Runs server/start.js in a repository root with this computer’s node. Its data is kept apart from the installed package’s. Changing it stops the running server first.',
+                      'リポジトリのルートフォルダーにある server/start.js を、このコンピューターの node で実行します。データはインストール版とは別のフォルダーに保存されます。変更すると、実行中のサーバーを先に停止します。',
+                    )}
+                  </Text>
+                  <Text>
+                    <Icon icon={Code} /> {v.devSource ?? w('선택된 폴더가 없습니다 (설치된 패키지로 실행)', 'No folder chosen (runs the installed package)', 'フォルダーが選択されていません（インストール済みのパッケージで実行）')}
+                  </Text>
+                  <div className="actions">
+                    <Button
+                      label={w('폴더 선택', 'Choose folder', 'フォルダーを選択')}
+                      icon={<Icon icon={FolderOpen} />}
+                      isDisabled={busy}
+                      isLoading={spins('devSource')}
+                      onClick={() => void apply('devSource', api.standalonePickDevSource)}
+                    />
+                    <Button
+                      label={w('해제', 'Clear', '解除')}
+                      icon={<Icon icon={X} />}
+                      variant="ghost"
+                      isDisabled={busy || !v.devSource}
+                      isLoading={spins('devSourceClear')}
+                      onClick={() => void apply('devSourceClear', api.standaloneClearDevSource)}
+                    />
+                  </div>
+                </div>
+              </Collapsible>
+            </Card>
           )}
           {v.localInstall && (
-            <Collapsible
-              defaultIsOpen={false}
-              trigger={w('로컬 패키지 설치 (개발용)', 'Install local package (development)', 'ローカルパッケージをインストール（開発用）')}
-            >
-              <div className="stack">
-                <TextInput
-                  label={w('패키지 파일 경로', 'Package file path', 'パッケージファイルのパス')}
-                  value={path}
-                  onChange={setPath}
-                  width="100%"
-                />
-                <Button
-                  label={w('로컬 파일 설치', 'Install local file', 'ローカルファイルをインストール')}
-                  icon={<Icon icon={FileUp} />}
-                  isDisabled={busy || !path.trim()}
-                  isLoading={spins('local')}
-                  onClick={() => void apply('local', () => api.standaloneInstallLocal(path))}
-                />
-              </div>
-            </Collapsible>
+            <Card>
+              <Collapsible
+                defaultIsOpen={false}
+                trigger={w('로컬 패키지 설치 (개발용)', 'Install local package (development)', 'ローカルパッケージをインストール（開発用）')}
+              >
+                <div className="stack">
+                  <TextInput
+                    label={w('패키지 파일 경로', 'Package file path', 'パッケージファイルのパス')}
+                    value={path}
+                    onChange={setPath}
+                    width="100%"
+                  />
+                  <Button
+                    label={w('로컬 파일 설치', 'Install local file', 'ローカルファイルをインストール')}
+                    icon={<Icon icon={FileUp} />}
+                    isDisabled={busy || !path.trim()}
+                    isLoading={spins('local')}
+                    onClick={() => void apply('local', () => api.standaloneInstallLocal(path))}
+                  />
+                </div>
+              </Collapsible>
+            </Card>
           )}
         </>
       ) : null}
@@ -380,147 +388,153 @@ function Performance({
     (applied.level !== r.level ||
       (r.level === 'custom' && (applied.connections !== r.connections || applied.cacheMb !== r.cacheMb)))
   return (
-    <section className="stack">
-      <SectionTitle icon={Gauge}>{w('성능', 'Performance', 'パフォーマンス')}</SectionTitle>
-      <RadioList
-        label={w('단독버전이 쓰는 시스템 자원', 'System resources Standalone uses', 'スタンドアロン版が使うシステムリソース')}
-        isLabelHidden
-        value={r.level}
-        isDisabled={busy}
-        onChange={(level) => save({ ...r, level: level as StandaloneResourceLevel })}
-      >
-        <RadioListItem
-          value="saver"
-          label={w('절약', 'Saver', '節約')}
-          description={w(
-            '시스템 자원을 조금만 씁니다. 대신 느려질 수 있습니다.',
-            'Uses as little of the system as it can. It may be slower.',
-            'システムリソースの使用を抑えます。その分、遅くなることがあります。',
-          )}
-        />
-        <RadioListItem
-          value="normal"
-          label={w('보통 (권장)', 'Normal (recommended)', '標準（推奨）')}
-          description={w(
-            '이 컴퓨터의 메모리에 맞춰 자동으로 정합니다.',
-            'Set automatically for this computer’s memory.',
-            'このコンピューターのメモリに合わせて自動で設定します。',
-          )}
-        />
-        <RadioListItem
-          value="max"
-          label={w('최고 성능', 'Best performance', '最高性能')}
-          description={w('메모리를 더 써서 빠르게 동작합니다.', 'Uses more memory to run faster.', 'メモリを多く使って高速に動作します。')}
-        />
-        <RadioListItem
-          value="custom"
-          label={w('직접 조절', 'Custom', 'カスタム')}
-          description={w(
-            '데이터베이스 연결 수와 캐시 크기를 직접 정합니다.',
-            'Set the database connections and cache size yourself.',
-            'データベースの接続数とキャッシュサイズを自分で設定します。',
-          )}
-        />
-      </RadioList>
-      {r.level === 'custom' && (
-        <div className="actions">
-          <NumberInput
-            label={w('최대 연결 수', 'Most connections', '最大接続数')}
-            description={w('2~10개. 많을수록 동시에 빨리 처리하지만 연결마다 메모리를 씁니다.', '2–10. More handles more at once; each uses memory.', '2〜10。多いほど同時に速く処理できますが、接続ごとにメモリを使います。')}
-            value={r.connections}
-            min={2}
-            max={10}
-            isIntegerOnly
-            hasNumberSteppers
-            isDisabled={busy}
-            onChange={(connections) => save({ ...r, connections })}
-          />
-          <NumberInput
-            label={w('데이터베이스 캐시', 'Database cache', 'データベースキャッシュ')}
-            description={w('16~512MB. 클수록 빠르지만 그만큼 메모리를 씁니다.', '16–512 MB. Larger is faster and uses that much memory.', '16〜512 MB。大きいほど速くなりますが、その分メモリを使います。')}
-            value={r.cacheMb}
-            min={16}
-            max={512}
-            step={16}
-            units="MB"
-            isIntegerOnly
-            hasNumberSteppers
-            isDisabled={busy}
-            onChange={(cacheMb) => save({ ...r, cacheMb })}
-          />
-        </div>
-      )}
-      {running && applied ? (
-        <Text type="supporting">
-          {w(
-            `지금: 연결 최대 ${applied.connections}개 · 데이터베이스 캐시 ${applied.cacheMb}MB`,
-            `Now: up to ${applied.connections} connections · ${applied.cacheMb} MB database cache`,
-            `現在：最大接続数 ${applied.connections} · データベースキャッシュ ${applied.cacheMb} MB`,
-          )}
-        </Text>
-      ) : null}
-      {running && !applied ? (
-        <Text type="supporting">
-          {w(
-            '설치된 단독버전은 이 설정을 아직 쓰지 않습니다. 단독버전을 업데이트하면 적용됩니다.',
-            'The installed Standalone does not use this setting yet. Update Standalone to apply it.',
-            'インストール済みのスタンドアロン版は、この設定にまだ対応していません。スタンドアロン版をアップデートすると適用されます。',
-          )}
-        </Text>
-      ) : null}
-      <SectionTitle icon={Hourglass} level={3}>
-        {w('사용하지 않을 때', 'When not in use', '使用していないとき')}
-      </SectionTitle>
-      <Text type="supporting">
-        {w(
-          '단독버전 창을 모두 닫고 이 시간이 지나면 서버를 끕니다. 다시 열면 몇 초 안에 켜집니다. 다른 에이전트(MCP)용 API 토큰이 있으면 항상 켜 둡니다.',
-          'The server stops once every Standalone window has been closed this long. It starts again in a few seconds when opened. With API tokens for other agents (MCP), it keeps running.',
-          'スタンドアロン版のウィンドウをすべて閉じてからこの時間が経つと、サーバーを停止します。再び開くと数秒で起動します。ほかのエージェント（MCP）用の API トークンがある場合は、常に起動したままにします。',
-        )}
-      </Text>
-      <RadioList
-        label={w('사용하지 않을 때', 'When not in use', '使用していないとき')}
-        isLabelHidden
-        orientation="horizontal"
-        value={String(r.autoStopMinutes)}
-        isDisabled={busy}
-        onChange={(minutes) => save({ ...r, autoStopMinutes: Number(minutes) })}
-      >
-        <RadioListItem value="10" label={w('10분 뒤 끄기', 'Stop after 10 min', '10 分後に停止')} />
-        <RadioListItem value="30" label={w('30분 뒤 끄기', 'Stop after 30 min', '30 分後に停止')} />
-        <RadioListItem value="60" label={w('1시간 뒤 끄기', 'Stop after 1 hour', '1 時間後に停止')} />
-        <RadioListItem value="0" label={w('항상 켜 두기', 'Keep running', '常に起動しておく')} />
-      </RadioList>
-      {r.autoStopMinutes !== 0 && (v.clients ?? 0) > 0 ? (
-        <Text type="supporting">
-          {w(
-            `다른 에이전트용 API 토큰이 ${v.clients}개 있어서 항상 켜 둡니다. MCP로 연결한 에이전트는 꺼진 서버를 켤 수 없기 때문입니다. 쓰지 않는 토큰을 지우면 자동으로 꺼집니다.`,
-            `${v.clients} API token(s) for other agents exist, so the server keeps running: an agent connected over MCP cannot start a stopped server. Delete unused tokens to let it stop.`,
-            `ほかのエージェント用の API トークンが ${v.clients} 個あるため、常に起動したままにします。MCP で接続したエージェントは、停止したサーバーを起動できないためです。使っていないトークンを削除すると自動で停止します。`,
-          )}
-        </Text>
-      ) : null}
-      {pending ? (
+    <>
+      <Card>
         <div className="stack">
-          <Text>
+          <SectionTitle icon={Gauge}>{w('성능', 'Performance', 'パフォーマンス')}</SectionTitle>
+          <RadioList
+            label={w('단독버전이 쓰는 시스템 자원', 'System resources Standalone uses', 'スタンドアロン版が使うシステムリソース')}
+            isLabelHidden
+            value={r.level}
+            isDisabled={busy}
+            onChange={(level) => save({ ...r, level: level as StandaloneResourceLevel })}
+          >
+            <RadioListItem
+              value="saver"
+              label={w('절약', 'Saver', '節約')}
+              description={w(
+                '시스템 자원을 조금만 씁니다. 대신 느려질 수 있습니다.',
+                'Uses as little of the system as it can. It may be slower.',
+                'システムリソースの使用を抑えます。その分、遅くなることがあります。',
+              )}
+            />
+            <RadioListItem
+              value="normal"
+              label={w('보통 (권장)', 'Normal (recommended)', '標準（推奨）')}
+              description={w(
+                '이 컴퓨터의 메모리에 맞춰 자동으로 정합니다.',
+                'Set automatically for this computer’s memory.',
+                'このコンピューターのメモリに合わせて自動で設定します。',
+              )}
+            />
+            <RadioListItem
+              value="max"
+              label={w('최고 성능', 'Best performance', '最高性能')}
+              description={w('메모리를 더 써서 빠르게 동작합니다.', 'Uses more memory to run faster.', 'メモリを多く使って高速に動作します。')}
+            />
+            <RadioListItem
+              value="custom"
+              label={w('직접 조절', 'Custom', 'カスタム')}
+              description={w(
+                '데이터베이스 연결 수와 캐시 크기를 직접 정합니다.',
+                'Set the database connections and cache size yourself.',
+                'データベースの接続数とキャッシュサイズを自分で設定します。',
+              )}
+            />
+          </RadioList>
+          {r.level === 'custom' && (
+            <div className="actions">
+              <NumberInput
+                label={w('최대 연결 수', 'Most connections', '最大接続数')}
+                description={w('2~10개. 많을수록 동시에 빨리 처리하지만 연결마다 메모리를 씁니다.', '2–10. More handles more at once; each uses memory.', '2〜10。多いほど同時に速く処理できますが、接続ごとにメモリを使います。')}
+                value={r.connections}
+                min={2}
+                max={10}
+                isIntegerOnly
+                hasNumberSteppers
+                isDisabled={busy}
+                onChange={(connections) => save({ ...r, connections })}
+              />
+              <NumberInput
+                label={w('데이터베이스 캐시', 'Database cache', 'データベースキャッシュ')}
+                description={w('16~512MB. 클수록 빠르지만 그만큼 메모리를 씁니다.', '16–512 MB. Larger is faster and uses that much memory.', '16〜512 MB。大きいほど速くなりますが、その分メモリを使います。')}
+                value={r.cacheMb}
+                min={16}
+                max={512}
+                step={16}
+                units="MB"
+                isIntegerOnly
+                hasNumberSteppers
+                isDisabled={busy}
+                onChange={(cacheMb) => save({ ...r, cacheMb })}
+              />
+            </div>
+          )}
+          {running && applied ? (
+            <Text type="supporting">
+              {w(
+                `지금: 연결 최대 ${applied.connections}개 · 데이터베이스 캐시 ${applied.cacheMb}MB`,
+                `Now: up to ${applied.connections} connections · ${applied.cacheMb} MB database cache`,
+                `現在：最大接続数 ${applied.connections} · データベースキャッシュ ${applied.cacheMb} MB`,
+              )}
+            </Text>
+          ) : null}
+          {running && !applied ? (
+            <Text type="supporting">
+              {w(
+                '설치된 단독버전은 이 설정을 아직 쓰지 않습니다. 단독버전을 업데이트하면 적용됩니다.',
+                'The installed Standalone does not use this setting yet. Update Standalone to apply it.',
+                'インストール済みのスタンドアロン版は、この設定にまだ対応していません。スタンドアロン版をアップデートすると適用されます。',
+              )}
+            </Text>
+          ) : null}
+          {pending ? (
+            <div className="stack">
+              <Text>
+                {w(
+                  '바꾼 설정은 서버를 다시 시작하면 적용됩니다. 열려 있는 단독버전 창은 잠시 연결이 끊깁니다.',
+                  'The new setting applies when the server restarts. Open Standalone windows lose their connection for a moment.',
+                  '変更した設定は、サーバーを再起動すると適用されます。開いているスタンドアロン版のウィンドウは一時的に接続が切れます。',
+                )}
+              </Text>
+              <div className="actions">
+                <Button
+                  label={w('다시 시작해서 적용', 'Restart to apply', '再起動して適用')}
+                  icon={<Icon icon={RotateCcw} />}
+                  isDisabled={busy}
+                  isLoading={restarting}
+                  onClick={restart}
+                />
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+      <Card>
+        <div className="stack">
+          <SectionTitle icon={Hourglass}>{w('사용하지 않을 때', 'When not in use', '使用していないとき')}</SectionTitle>
+          <Text type="supporting">
             {w(
-              '바꾼 설정은 서버를 다시 시작하면 적용됩니다. 열려 있는 단독버전 창은 잠시 연결이 끊깁니다.',
-              'The new setting applies when the server restarts. Open Standalone windows lose their connection for a moment.',
-              '変更した設定は、サーバーを再起動すると適用されます。開いているスタンドアロン版のウィンドウは一時的に接続が切れます。',
+              '단독버전 창을 모두 닫고 이 시간이 지나면 서버를 끕니다. 다시 열면 몇 초 안에 켜집니다. 다른 에이전트(MCP)용 API 토큰이 있으면 항상 켜 둡니다.',
+              'The server stops once every Standalone window has been closed this long. It starts again in a few seconds when opened. With API tokens for other agents (MCP), it keeps running.',
+              'スタンドアロン版のウィンドウをすべて閉じてからこの時間が経つと、サーバーを停止します。再び開くと数秒で起動します。ほかのエージェント（MCP）用の API トークンがある場合は、常に起動したままにします。',
             )}
           </Text>
-          <div className="actions">
-            <Button
-              label={w('다시 시작해서 적용', 'Restart to apply', '再起動して適用')}
-              icon={<Icon icon={RotateCcw} />}
-              isDisabled={busy}
-              isLoading={restarting}
-              onClick={restart}
-            />
-          </div>
+          <RadioList
+            label={w('사용하지 않을 때', 'When not in use', '使用していないとき')}
+            isLabelHidden
+            orientation="horizontal"
+            value={String(r.autoStopMinutes)}
+            isDisabled={busy}
+            onChange={(minutes) => save({ ...r, autoStopMinutes: Number(minutes) })}
+          >
+            <RadioListItem value="10" label={w('10분 뒤 끄기', 'Stop after 10 min', '10 分後に停止')} />
+            <RadioListItem value="30" label={w('30분 뒤 끄기', 'Stop after 30 min', '30 分後に停止')} />
+            <RadioListItem value="60" label={w('1시간 뒤 끄기', 'Stop after 1 hour', '1 時間後に停止')} />
+            <RadioListItem value="0" label={w('항상 켜 두기', 'Keep running', '常に起動しておく')} />
+          </RadioList>
+          {r.autoStopMinutes !== 0 && (v.clients ?? 0) > 0 ? (
+            <Text type="supporting">
+              {w(
+                `다른 에이전트용 API 토큰이 ${v.clients}개 있어서 항상 켜 둡니다. MCP로 연결한 에이전트는 꺼진 서버를 켤 수 없기 때문입니다. 쓰지 않는 토큰을 지우면 자동으로 꺼집니다.`,
+                `${v.clients} API token(s) for other agents exist, so the server keeps running: an agent connected over MCP cannot start a stopped server. Delete unused tokens to let it stop.`,
+                `ほかのエージェント用の API トークンが ${v.clients} 個あるため、常に起動したままにします。MCP で接続したエージェントは、停止したサーバーを起動できないためです。使っていないトークンを削除すると自動で停止します。`,
+              )}
+            </Text>
+          ) : null}
         </div>
-      ) : null}
-    </section>
+      </Card>
+    </>
   )
 }
 
