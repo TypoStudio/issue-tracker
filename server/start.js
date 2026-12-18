@@ -146,6 +146,8 @@ function readConfig() {
     orgName: env.STANDALONE_ORG_NAME || "내 컴퓨터",
     adminEmail: (env.STANDALONE_ADMIN_EMAIL || "").trim(),
     orgLang: env.STANDALONE_ORG_LANG || "",
+    // The app runs this server from a source install (소스 설치), not from its package.
+    sourceRun: env.STANDALONE_SOURCE_RUN === "1",
   };
 }
 function configError(message) { return Object.assign(new Error(message), { exitCode: EXIT.CONFIG, code: "CONFIG" }); }
@@ -649,6 +651,28 @@ async function addStarterProjects(apiRequire, config, state, save, user, reportP
   }
 }
 
+// The first source run on a data folder (STANDALONE_SOURCE_RUN=1) adds the product's own project
+// (IST), its workflow statuses and a guide issue to the admin's org. Recorded in server.json as
+// `sourceProject`, so it happens once: a project the user deleted or renamed does not come back,
+// and a package start never does it. A failure is logged and retried on the next source start.
+async function addSourceProject(apiRequire, config, state, save, user) {
+  if (!config.sourceRun || state.sourceProject) return;
+  const org = ownMembership(user);
+  if (!org) return;
+  try {
+    const own = await apiRequire("./src/repositories").getRepos().orgRepo.getOrg(org.orgId);
+    const r = await apiRequire("./src/services/seedFirstUserService").seedSourceProject({
+      orgId: org.orgId, userId: user.UserID, displayName: user.name || user.UserID,
+      lang: orgLangOf(apiRequire, config) || (own && own.emailLang) || "",
+    });
+    state.sourceProject = new Date().toISOString();
+    save();
+    log("INFO", `[standalone] source project: created ${r.created.join(", ") || "-"}; statuses ${r.statusesAdded.join(", ") || "-"}`);
+  } catch (e) {
+    log("WARN", "[standalone] source project not finished, retrying on the next source start:", e);
+  }
+}
+
 // Data made by a package before the agent install guide (0.1.1 and older) gets it once; an org flag
 // makes every later start a single read per org. A failure is logged and the server starts anyway.
 async function addAgentInstallGuide(apiRequire) {
@@ -773,6 +797,7 @@ async function main() {
     await addStarterProjects(apiRequire, config, state, save, user, !seedReported);
     await addSystemOrg(apiRequire, user.UserID, org && org.orgId, state.starterProjects === "pending");
     await addAgentInstallGuide(apiRequire);
+    await addSourceProject(apiRequire, config, state, save, user);
 
     const { createLocalS3 } = require("./local-s3");
     const app = express();

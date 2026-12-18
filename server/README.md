@@ -56,6 +56,7 @@ Windows 에서 패키지의 `pg_ctl`·`initdb` 를 실제로 실행해 VC++ 런�
 | `STANDALONE_ADMIN_EMAIL` | 아니오 | 첫 실행 때 만드는 로컬 관리자의 이메일이자 계정 ID. 기본 `me@standalone.local`. 형식이 틀리면 `CONFIG` 로 끝난다 |
 | `STANDALONE_ORG_LANG` | 아니오 | 첫 실행 때 조직 언어(`ko`·`en`, `org.emailLang`). 기본은 설정하지 않음 |
 | `STANDALONE_RESOURCES` | 아니오 | 성능 단계. `saver`(절약: 연결 2·캐시 16MB) · `normal`(기본, 메모리 8GB 미만 2·16MB / 16GB 미만 3·32MB / 그 이상 4·64MB) · `max`(연결 8·캐시 128MB·병렬 쿼리) · `custom`. 정한 값은 `ready.resources` 로 알린다 |
+| `STANDALONE_SOURCE_RUN` | 아니오 | `1` 이면 앱의 소스 설치(저장소 체크아웃)로 실행 중이다. 데이터 폴더마다 한 번, 관리자 조직에 제품 프로젝트(`IST`)와 그 상태(`agent_work`·`share_wait`·`shared`·`applied`)·안내 이슈를 만든다(`server.json` 의 `sourceProject`) |
 | `STANDALONE_DB_CONNECTIONS` · `STANDALONE_DB_CACHE_MB` | 아니오 | `custom` 일 때만. 연결 2~10, 캐시 16~512MB(범위 밖은 끝값). 기본 4 · 32 |
 | `RELAY_AGENT_ENABLED` | 아니오 | api 의 같은 이름 플래그를 그대로 넘긴다. 기본 `false`, 정확히 `true` 일 때만 켜진다. 옛 앱은 앱 창 에이전트 연결 때문에 항상 `true` 로 넘긴다(Ari Base 앱은 넘기지 않는다) |
 

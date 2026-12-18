@@ -420,10 +420,97 @@ async function seedStarterProjects({ orgId, userId, displayName, lang }) {
   return { created };
 }
 
+// A source install (the app's 소스 설치, STANDALONE_SOURCE_RUN=1) gets one more project: the
+// product's own (IST), where the user writes down what they want changed and a personal trigger
+// hands it to an agent working in the source folder. Its workflow needs statuses the defaults lack;
+// statuses are org-wide, so they are added to the org, and only when the key is not there yet.
+const SOURCE_PROJECT = {
+  prefix: "IST",
+  color: "#7048e8",
+  name: { ko: "이슈트래커", en: "Issue Tracker" },
+  // planned (할 일) → agent_work → review (검토) → share_wait → shared → applied
+  statuses: [
+    { key: "agent_work", label: { ko: "에이전트 작업", en: "Agent working" }, color: "#8e44ad", category: "doing" },
+    { key: "share_wait", label: { ko: "공유 대기", en: "Ready to share" }, color: "#0ca678", category: "doing" },
+    { key: "shared", label: { ko: "공유됨", en: "Shared" }, color: "#15aabf", category: "doing" },
+    { key: "applied", label: { ko: "반영됨", en: "Applied" }, color: "#2b8a3e", category: "done" },
+  ],
+  issue: {
+    ko: {
+      title: "바꾸고 싶은 기능을 이슈로 적어 보세요",
+      description: "이 프로젝트(IST)는 **이 앱 자체의 소스**를 고치는 곳입니다. 소스 설치로 실행 중이라, 여기 적은 이슈를 에이전트가 이 컴퓨터의 소스 폴더에서 직접 고칩니다.\n\n### 이렇게 씁니다\n1. 바꾸고 싶은 점을 **새 이슈**로 적습니다 (무엇을, 왜). 담당자는 나로 둡니다\n2. 상태를 **에이전트 작업**으로 옮기면 에이전트가 작업을 시작합니다\n3. 에이전트가 커밋하고 **리뷰 중**으로 옮기면, 바뀐 화면을 확인합니다\n4. 다른 사람과 나누고 싶으면 **공유 대기** → **공유됨**, 공식 저장소에 들어가면 **반영됨**\n\n### 알아 둘 것\n- 작업은 소스 폴더의 작업 브랜치에 커밋으로 남고, 어디에도 올리지(push) 않습니다\n- 에이전트가 일하기 전마다 데이터를 백업합니다. 단독버전 화면의 소스 실행 카드에서 되돌릴 수 있습니다\n- 공식 저장소의 새 내용은 같은 카드의 **소스 업데이트**로 받습니다",
+      tags: ["소스 설치"],
+    },
+    en: {
+      title: "Write down a feature you want changed",
+      description: "This project (IST) is where **this app's own source** gets changed. You are running from a source install, so an agent fixes the issues written here in the source folder on this computer.\n\n### How to use it\n1. Write what you want changed as a **new issue** (what, and why). Keep yourself as the assignee\n2. Move it to **Agent working** and an agent starts on it\n3. When the agent has committed and moved it to **Review**, check the changed screens\n4. To share it with others, **Ready to share** → **Shared**; once it is in the official repository, **Applied**\n\n### Good to know\n- The work stays as commits on the source folder's work branch and is never pushed anywhere\n- The data is backed up before every agent job; the source run card on the Standalone page can put it back\n- New work from the official repository comes in with **Update source** on the same card",
+      tags: ["source install"],
+    },
+  },
+};
+
+// Idempotent: adds the statuses that are missing, finds IST among the org's projects (archived
+// included) or makes it, and gives a project with no issues its guide issue, assigned to the user
+// (personal triggers fire only on issues assigned to their owner). Whether to run at all — once per
+// data folder, never again after the user deletes the project — is server/start.js's decision.
+async function seedSourceProject({ orgId, userId, displayName, lang }) {
+  if (!orgId) throw new Error("seedSourceProject: orgId is required");
+  const { getRepos } = require("../repositories");
+  const configSvc = require("./configService");
+  const locale = contentLang(lang);
+  const created = [];
+  const statusesAdded = [];
+
+  const statuses = await configSvc.getStatuses(orgId);
+  let order = statuses.reduce((max, s) => Math.max(max, Number(s.order) || 0), 0);
+  for (const st of SOURCE_PROJECT.statuses) {
+    if (statuses.some((s) => s.key === st.key)) continue;
+    order += 1;
+    await configSvc.putStatus(orgId, { key: st.key, label: st.label[locale], color: st.color, order, category: st.category });
+    statusesAdded.push(st.key);
+  }
+
+  const existing = await getRepos().orgRepo.getProjectsByOrgId(orgId);
+  let project = existing.find((p) => String(p.prefix || "").toUpperCase() === SOURCE_PROJECT.prefix);
+  if (!project) {
+    project = await issueSvc.createProject({
+      name: SOURCE_PROJECT.name[locale],
+      prefix: SOURCE_PROJECT.prefix,
+      color: SOURCE_PROJECT.color,
+      teamId: "",
+      webhookUrl: "",
+      orgId,
+      createdBy: userId,
+      createdByName: displayName || userId,
+    });
+    created.push(SOURCE_PROJECT.prefix);
+  }
+  const issues = await issueSvc.getIssuesByProject(project.id, { slim: true });
+  if (!issues.length) {
+    const text = SOURCE_PROJECT.issue[locale];
+    await issueSvc.createIssue(project.id, {
+      code: `${SOURCE_PROJECT.prefix}-1`,
+      title: text.title,
+      description: text.description,
+      type: "task",
+      status: "planned",
+      priority: "medium",
+      assigneeId: userId,
+      assigneeIds: [userId],
+      tags: text.tags,
+      estimatePoints: 1,
+    }, displayName || userId, { userId, type: "human" });
+  }
+  console.log(`[seedSource] org=${orgId} created=${created.join(",") || "-"} statuses=${statusesAdded.join(",") || "-"}`);
+  return { created, statusesAdded, projectId: project.id };
+}
+
 module.exports = {
   seedFirstUserWorkspace,
   seedSampleProject,
   seedStarterProjects,
+  seedSourceProject,
+  SOURCE_PROJECT,
   isSampleProject,
   SAMPLE_PROJECT,
   SAMPLE_PROJECT_NAMES,
