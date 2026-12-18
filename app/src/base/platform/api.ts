@@ -231,7 +231,7 @@ export interface AppApi {
   /** The native folder picker; null when cancelled. */
   sourcePickFolder(): Promise<string | null>
   sourceInspect(mode: 'cloned' | 'linked', dir: string): Promise<SourceInspection>
-  sourceBegin(input: { mode: 'cloned' | 'linked'; dir: string; github: boolean | null; createWorkBranch: boolean }): Promise<StandaloneView>
+  sourceBegin(input: { mode: 'cloned' | 'linked'; dir: string; github: boolean | null }): Promise<StandaloneView>
   /** Runs what is left of the install, or rebuilds what a finished one lacks. */
   sourceResume(): Promise<StandaloneView>
   sourceCancel(): Promise<void>

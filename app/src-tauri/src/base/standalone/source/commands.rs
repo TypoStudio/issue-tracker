@@ -250,9 +250,15 @@ pub struct Inspection {
     pub ok: bool,
     /// Why not, when not.
     pub problem: Option<String>,
-    /// A linked folder: its branch, and whether that is one a work branch must not be.
+    /// A linked folder: its branch (none when detached), and whether that is one work must not
+    /// happen on.
     pub branch: Option<String>,
     pub protected_branch: bool,
+    /// The branch the work will happen on: the folder's own, or one the app makes from where the
+    /// folder is when that is main, develop or a detached HEAD.
+    pub work_branch: Option<String>,
+    /// Whether `work_branch` is made (or switched to) at install rather than the folder's own.
+    pub new_work_branch: bool,
     pub uncommitted: u32,
     /// The remote that points at the official repository, when one does.
     pub official_remote: Option<String>,
@@ -298,13 +304,13 @@ fn inspect_linked(git: Option<&Git>, dir: &Path) -> Inspection {
         out
     };
     if !dir.join("server").join("start.js").is_file() || !dir.join("api").is_dir() {
-        return refuse(out, tr("이 제품의 저장소가 아닙니다 (server/start.js 가 없습니다)", "Not this product's repository (no server/start.js)", "この製品のリポジトリではありません (server/start.js がありません)"));
+        return refuse(out, tr("이 앱의 소스 폴더가 아닙니다", "This is not this app's source folder", "このアプリのソースフォルダーではありません"));
     }
     let Some(git) = git else {
         return refuse(out, tr("git 이 없습니다", "git is missing", "git がありません"));
     };
     if git.run(&["rev-parse", "--show-toplevel"]).map(|top| PathBuf::from(top.trim())).ok().and_then(|t| t.canonicalize().ok()) != dir.canonicalize().ok() {
-        return refuse(out, tr("저장소의 맨 위 폴더를 고르세요", "Choose the repository's top folder", "リポジトリの最上位フォルダーを選んでください"));
+        return refuse(out, tr("소스의 맨 위 폴더를 고르세요", "Choose the source's top folder", "ソースの最上位フォルダーを選んでください"));
     }
     let remotes = git.remotes();
     out.official_remote = git::official_remote(&remotes, super::SOURCE_REPO).map(str::to_string);
@@ -312,21 +318,40 @@ fn inspect_linked(git: Option<&Git>, dir: &Path) -> Inspection {
         if !remotes.iter().any(|(_, url)| looks_like_fork(url)) {
             return refuse(
                 out,
-                tr("공식 저장소나 그 포크를 가리키는 원격이 없습니다", "No remote points at the official repository or a fork of it", "公式リポジトリまたはそのフォークを指すリモートがありません"),
+                tr(
+                    "이 앱의 공식 소스에서 받은 폴더가 아닙니다",
+                    "This folder was not got from this app's official source",
+                    "このアプリの公式ソースから取得したフォルダーではありません",
+                ),
             );
         }
         out.add_remote = Some(git::free_remote_name(&remotes, UPSTREAM));
     }
     let look = git.look();
     out.protected_branch = look.branch.as_deref().is_some_and(|b| super::PROTECTED_BRANCHES.contains(&b));
+    let work_branch = work_branch_for(git, &look);
+    out.new_work_branch = look.branch.as_deref() != Some(work_branch.as_str());
+    out.work_branch = Some(work_branch);
     out.branch = look.branch;
     out.uncommitted = look.uncommitted;
-    if out.branch.is_none() {
-        return refuse(out, tr("브랜치에 있지 않습니다 (detached HEAD). 브랜치로 바꾼 뒤 다시 고르세요", "Not on a branch (detached HEAD). Switch to one and choose again", "ブランチ上にありません (detached HEAD)。ブランチに切り替えてから選び直してください"));
-    }
     out.missing = steps::install_plan(Mode::Linked, Missing::of(dir));
     out.ok = true;
     out
+}
+
+/// The branch a linked folder's work happens on. The folder's own branch, unless that is main,
+/// develop or none (a detached HEAD): agents never work there, so the app makes `my/work` from where
+/// the folder is (`git switch -c` keeps uncommitted changes as they are). An existing `my/work` is
+/// switched to only from a clean folder, since switching could not carry the changes; otherwise the
+/// next free `my/work-N` is made.
+fn work_branch_for(git: &Git, look: &git::Look) -> String {
+    if let Some(branch) = look.branch.as_deref().filter(|b| !super::PROTECTED_BRANCHES.contains(b)) {
+        return branch.to_string();
+    }
+    (1..)
+        .map(|n| if n == 1 { WORK_BRANCH.to_string() } else { format!("{WORK_BRANCH}-{n}") })
+        .find(|name| !git.has_branch(name) || look.uncommitted == 0)
+        .expect("an unbounded range")
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -361,9 +386,6 @@ pub struct BeginInput {
     pub mode: Mode,
     pub dir: String,
     pub github: Option<bool>,
-    /// A linked folder on main or develop: make `my/work` from where it is and work there.
-    #[serde(default)]
-    pub create_work_branch: bool,
 }
 
 /// Starts an install: saves what was chosen and runs the steps in the background.
@@ -385,14 +407,8 @@ pub async fn standalone_source_begin(app: AppHandle, input: BeginInput) -> Resul
     if !inspection.ok {
         return Err(IpcError::new("SOURCE_FOLDER", inspection.problem.unwrap_or_default()));
     }
-    if input.mode == Mode::Linked && inspection.protected_branch && !input.create_work_branch {
-        return Err(IpcError::new(
-            "SOURCE_PROTECTED_BRANCH",
-            tr("main 이나 develop 에서는 작업하지 않습니다. 작업 브랜치를 만들어 주세요", "Work does not happen on main or develop. Let a work branch be made", "main や develop では作業しません。作業ブランチを作ってください").to_string(),
-        ));
-    }
-    let work_branch = match (input.mode, inspection.branch) {
-        (Mode::Linked, Some(branch)) if !input.create_work_branch => branch,
+    let work_branch = match (input.mode, inspection.work_branch) {
+        (Mode::Linked, Some(branch)) => branch,
         _ => WORK_BRANCH.to_string(),
     };
     let source = SourceState {
@@ -473,8 +489,8 @@ async fn run_steps(state: &SharedStandalone, plan: &[Step]) -> Result<(), Fail> 
 
 pub fn step_label(step: Step) -> &'static str {
     match step {
-        Step::Clone => tr("저장소 받기 (git clone)", "Getting the repository (git clone)", "リポジトリの取得 (git clone)"),
-        Step::Prepare => tr("작업 브랜치와 원격 준비", "Preparing the work branch and remotes", "作業ブランチとリモートの準備"),
+        Step::Clone => tr("소스 받기", "Getting the source", "ソースの取得"),
+        Step::Prepare => tr("고친 내용을 따로 저장할 곳 준비", "Setting up a separate place for your changes", "直した内容を別に保存する場所の準備"),
         Step::Node => tr("Node 받기", "Getting Node", "Node の取得"),
         Step::Yarn => tr("yarn 설치", "Installing yarn", "yarn のインストール"),
         Step::RootDeps => tr("의존성 설치 (yarn install)", "Installing dependencies (yarn install)", "依存関係のインストール (yarn install)"),
@@ -857,7 +873,7 @@ async fn update(app: &AppHandle, state: &SharedStandalone, commit_first: bool) -
             "SOURCE_BRANCH",
             format!(
                 "{} ({} → {})",
-                tr("작업 브랜치에 있지 않습니다", "Not on the work branch", "作業ブランチ上にありません"),
+                tr("소스 폴더가 앱이 준비한 작업 상태가 아닙니다", "The source folder is not where the app set it up to work", "ソースフォルダーがアプリの準備した作業状態ではありません"),
                 look.branch.unwrap_or_default(),
                 source.work_branch
             ),
@@ -867,7 +883,7 @@ async fn update(app: &AppHandle, state: &SharedStandalone, commit_first: bool) -
         if !commit_first {
             return Err(fail(
                 "SOURCE_UNCOMMITTED",
-                tr("커밋하지 않은 변경이 있습니다. 커밋하고 업데이트하세요", "There are uncommitted changes. Commit them and update", "コミットしていない変更があります。コミットしてから更新してください"),
+                tr("아직 저장 전인 변경이 있습니다. 저장하고 업데이트하세요", "There are changes not saved yet. Save them, then update", "まだ保存していない変更があります。保存してから更新してください"),
             ));
         }
         git.run(&["add", "-A"]).map_err(|e| fail("GIT_FAILED", e))?;
@@ -940,7 +956,7 @@ pub async fn standalone_source_update_revert(app: AppHandle) -> Result<Standalon
     if git.head().as_deref() != Some(previous.after.as_str()) {
         return Err(IpcError::new(
             "REVERT_MOVED",
-            tr("업데이트 뒤에 커밋이 더 있어 되돌릴 수 없습니다", "There are commits after the update, so it cannot be taken back", "更新の後にコミットがあるため、取り消せません").to_string(),
+            tr("업데이트 뒤에 저장한 변경이 있어 되돌릴 수 없습니다", "Changes were saved after the update, so it cannot be taken back", "更新の後に保存した変更があるため、取り消せません").to_string(),
         ));
     }
     let claim = state.source.claim("revert", Vec::new()).ok_or_else(busy)?;
@@ -1223,6 +1239,62 @@ mod tests {
         git.run(&["remote", "add", "upstream", &format!("https://github.com/{}.git", super::super::SOURCE_REPO)]).unwrap();
         let found = inspect_linked(Some(&git), &dir);
         assert_eq!((found.official_remote.as_deref(), found.add_remote), (Some("upstream"), None));
+    }
+
+    /// main, develop and a detached HEAD get a branch of the app's own, made from where the folder
+    /// is; another branch is kept. A `my/work` that exists is reused only from a clean folder, and
+    /// making the branch leaves uncommitted changes as they are.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_checkout_gets_a_work_branch_of_its_own_from_main_or_develop() {
+        if !super::super::offered() {
+            return;
+        }
+        let Some(exe) = toolchain::find_git(None) else {
+            return;
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap();
+        std::fs::create_dir_all(dir.join("server")).unwrap();
+        std::fs::create_dir_all(dir.join("api")).unwrap();
+        std::fs::write(dir.join("server/start.js"), "one").unwrap();
+        let git = Git { exe, dir: dir.clone(), path_env: std::env::var_os("PATH").unwrap_or_default() };
+        let commit = |message: &str| {
+            git.run(&["add", "-A"]).unwrap();
+            git.run(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message]).unwrap();
+        };
+        git.run(&["init", "-q", "-b", "main"]).unwrap();
+        git.run(&["remote", "add", "origin", &format!("https://github.com/{}.git", super::super::SOURCE_REPO)]).unwrap();
+        commit("one");
+        let found = |what: &str| {
+            let found = inspect_linked(Some(&git), &dir);
+            assert!(found.ok, "{what}: {found:?}");
+            (found.work_branch.unwrap(), found.new_work_branch)
+        };
+
+        assert_eq!(found("clean main"), (WORK_BRANCH.to_string(), true));
+        git.run(&["switch", "-q", "-c", "develop"]).unwrap();
+        std::fs::write(dir.join("server/start.js"), "two").unwrap();
+        assert_eq!(found("dirty develop"), (WORK_BRANCH.to_string(), true));
+        git.run(&["branch", WORK_BRANCH]).unwrap();
+        assert_eq!(found("dirty, my/work taken"), (format!("{WORK_BRANCH}-2"), true));
+        git.run(&["branch", &format!("{WORK_BRANCH}-2")]).unwrap();
+        assert_eq!(found("dirty, my/work-2 taken too"), (format!("{WORK_BRANCH}-3"), true));
+
+        // What `prepare` does with it: the changes ride along onto the new branch, untouched.
+        let (branch, _) = found("dirty develop");
+        git.run(&["switch", "-q", "-c", &branch]).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("server/start.js")).unwrap(), "two");
+        assert_eq!(git.look().uncommitted, 1);
+        assert_eq!(found("its own branch"), (branch.clone(), false));
+
+        git.run(&["switch", "-q", "develop"]).unwrap();
+        commit("two");
+        assert_eq!(found("clean develop, my/work there"), (WORK_BRANCH.to_string(), true));
+        git.run(&["switch", "-q", "-c", "feature/x"]).unwrap();
+        assert_eq!(found("another branch"), ("feature/x".to_string(), false));
+        git.run(&["switch", "-q", "--detach"]).unwrap();
+        assert_eq!(found("detached"), (WORK_BRANCH.to_string(), true));
     }
 
     #[test]

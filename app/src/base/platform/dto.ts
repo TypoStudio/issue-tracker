@@ -203,8 +203,12 @@ export interface SourceInspection {
   ok: boolean
   problem: string | null
   branch: string | null
-  /** On main or develop: a work branch has to be made first. */
+  /** On main or develop (or no branch): work goes on a branch the app makes. */
   protectedBranch: boolean
+  /** The branch the work happens on: the folder's own, or one the app makes or reuses. */
+  workBranch: string | null
+  /** Whether `workBranch` is not the folder's current branch. */
+  newWorkBranch: boolean
   uncommitted: number
   officialRemote: string | null
   /** The name an `upstream` remote would be added under. */
