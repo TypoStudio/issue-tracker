@@ -266,7 +266,8 @@ pub async fn install_node(
         .await
         .and_then(|r| r.error_for_status())
         .map_err(|e| ToolError::Download(DownloadError::Network(e.to_string())))?;
-    let bytes = head.content_length().filter(|n| *n > 0 && *n <= MAX_NODE_BYTES).ok_or(ToolError::Download(DownloadError::TooLarge))?;
+    // The header itself: a HEAD response has no body, so reqwest's `content_length()` answers 0.
+    let bytes = declared_length(head.headers()).filter(|n| *n > 0 && *n <= MAX_NODE_BYTES).ok_or(ToolError::Download(DownloadError::TooLarge))?;
     let downloads = tools.root().join("downloads");
     fs::create_dir_all(&downloads).map_err(|e| ToolError::Unpack(e.to_string()))?;
     let archive = downloads.join(&file);
@@ -280,6 +281,11 @@ pub async fn install_node(
         .await
         .map_err(|e| ToolError::Unpack(e.to_string()))?;
     result.map_err(|e| ToolError::Unpack(e.to_string()))
+}
+
+/// The `Content-Length` a response declares.
+fn declared_length(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers.get(reqwest::header::CONTENT_LENGTH)?.to_str().ok()?.trim().parse().ok()
 }
 
 /// Downloads and unpacks the pinned MinGit (Windows only).
@@ -437,6 +443,14 @@ pub fn ask_for_command_line_tools() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_declared_length_is_read_from_the_header() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        assert_eq!(declared_length(&headers), None);
+        headers.insert(reqwest::header::CONTENT_LENGTH, "58495756".parse().unwrap());
+        assert_eq!(declared_length(&headers), Some(58_495_756));
+    }
 
     #[test]
     fn the_archive_is_named_as_nodejs_org_names_it() {
