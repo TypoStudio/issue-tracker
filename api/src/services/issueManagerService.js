@@ -2938,13 +2938,42 @@ async function deleteTypeOption(key, orgId) {
 // Default status and issue-type options for an org. Seeded once at org creation and reused by the settings screen's "add defaults" button.
 // (Keep the keys and colors in sync with the frontend defaults in web/src/stores/issueStore.ts.)
 const DEFAULT_STATUS_OPTIONS = [
-  { key: "backlog", label: { ko: "백로그", en: "Backlog" }, color: "#8490a5" },
-  { key: "planned", label: { ko: "계획됨", en: "Planned" }, color: "#2d8cf0" },
-  { key: "in_progress", label: { ko: "진행 중", en: "In Progress" }, color: "#336dfc" },
-  { key: "review", label: { ko: "리뷰 중", en: "Review" }, color: "#f5a623" },
-  { key: "done", label: { ko: "완료", en: "Done" }, color: "#22a352" },
-  { key: "blocked", label: { ko: "블로커", en: "Blocked" }, color: "#e53535" },
+  { key: "backlog", label: { ko: "백로그", en: "Backlog" }, color: "#8490a5", category: "todo" },
+  { key: "planned", label: { ko: "계획됨", en: "Planned" }, color: "#2d8cf0", category: "todo" },
+  { key: "in_progress", label: { ko: "진행 중", en: "In Progress" }, color: "#336dfc", category: "doing" },
+  { key: "review", label: { ko: "리뷰 중", en: "Review" }, color: "#f5a623", category: "doing" },
+  { key: "done", label: { ko: "완료", en: "Done" }, color: "#22a352", category: "done" },
+  { key: "blocked", label: { ko: "블로커", en: "Blocked" }, color: "#e53535", category: "doing" },
 ];
+
+// The category of a status this product seeds, by key: the defaults above, triage, and the source
+// install's workflow (seedFirstUserService SOURCE_PROJECT). Fills options stored without one.
+const KNOWN_STATUS_CATEGORY = {
+  triage: "todo",
+  ...Object.fromEntries(DEFAULT_STATUS_OPTIONS.map((d) => [d.key, d.category])),
+  agent_work: "doing", share_wait: "doing", shared: "doing", applied: "done",
+};
+
+// The category an option stored without one should get: by its key when this product seeded it,
+// else by its label (LABEL_CATEGORY). null when it has one already or nothing says which.
+function missingStatusCategory(opt) {
+  if (!opt || !opt.key || opt.category) return null;
+  return KNOWN_STATUS_CATEGORY[opt.key] || LABEL_CATEGORY[opt.label] || null;
+}
+
+// Fills the category of the org's status options that have none and whose key or label says which
+// (missingStatusCategory). A category that is set, even to something else, is never changed, so
+// running it again changes nothing. Answers the keys it filled.
+async function fillMissingStatusCategories(orgId) {
+  const filled = [];
+  for (const opt of await _config().getStatuses(orgId)) {
+    const category = missingStatusCategory(opt);
+    if (!category) continue;
+    await _config().putStatus(orgId, { key: opt.key, label: opt.label, color: opt.color, order: opt.order, category, pausesSla: opt.pausesSla });
+    filled.push(opt.key);
+  }
+  return filled;
+}
 const DEFAULT_RESOLUTION_OPTIONS = [
   { key: "fixed", label: { ko: "수정완료", en: "Fixed" }, color: "#22a352" },
   { key: "done", label: { ko: "처리완료", en: "Done" }, color: "#2d8cf0" },
@@ -3004,7 +3033,7 @@ async function seedDefaultConfig(orgId, lang, kind = "all") {
   if (kind === "all" || kind === "status") {
     for (let i = 0; i < DEFAULT_STATUS_OPTIONS.length; i++) {
       const d = DEFAULT_STATUS_OPTIONS[i];
-      await putStatusOption(d.key, d.label[L], d.color, i, undefined, orgId);
+      await putStatusOption(d.key, d.label[L], d.color, i, d.category, orgId);
     }
   }
   if (kind === "all" || kind === "type") {
@@ -3172,7 +3201,7 @@ module.exports = {
   getTriageIssues,
   createRelease, getReleasesByProject, getRelease, getAllReleases, updateRelease, deleteRelease, completeRelease, startRelease,
   getStatusOptions, putStatusOption, deleteStatusOption, categoryResolver,
-  getTypeOptions, putTypeOption, deleteTypeOption, seedDefaultConfig, resolveOrgLang, forgetOrgLang,
+  getTypeOptions, putTypeOption, deleteTypeOption, seedDefaultConfig, missingStatusCategory, fillMissingStatusCategories, resolveOrgLang, forgetOrgLang,
   getResolutionOptions, putResolutionOption, deleteResolutionOption,
   getTaxonomies, getTaxonomy, putTaxonomy, deleteTaxonomy, seedCrmDefaults,
   computeCrmStats,

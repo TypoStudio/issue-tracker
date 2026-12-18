@@ -687,6 +687,21 @@ async function addAgentInstallGuide(apiRequire) {
   }
 }
 
+// Status options stored without a category (the defaults were seeded without one before) get the
+// one their key or label says; a set category is left as it is, so later starts only read. A
+// failure is logged and the server starts anyway.
+async function fillStatusCategories(apiRequire) {
+  try {
+    const { fillMissingStatusCategories } = apiRequire("./src/services/issueManagerService");
+    for (const o of await apiRequire("./src/services/orgService").listActiveOrgs()) {
+      const filled = await fillMissingStatusCategories(o.id).catch((e) => log("WARN", `[standalone] status categories ${o.id} failed:`, e));
+      if (filled && filled.length) log("INFO", `[standalone] status categories ${o.id}: filled ${filled.join(", ")}`);
+    }
+  } catch (e) {
+    log("WARN", "[standalone] status categories skipped:", e);
+  }
+}
+
 // The hidden system org ("_": guide project, privacy policy and terms docs) for data made by a
 // package before it existed. Idempotent — a fresh install already has it from the first signup, and
 // every later start only reads. A failure is logged and the server starts anyway.
@@ -798,6 +813,7 @@ async function main() {
     await addSystemOrg(apiRequire, user.UserID, org && org.orgId, state.starterProjects === "pending");
     await addAgentInstallGuide(apiRequire);
     await addSourceProject(apiRequire, config, state, save, user);
+    await fillStatusCategories(apiRequire);
 
     const { createLocalS3 } = require("./local-s3");
     const app = express();
