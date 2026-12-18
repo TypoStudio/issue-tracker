@@ -9,7 +9,7 @@
   },
   "standalone": {
     "runContract": 1,
-    "nodeVersion": "26.13.0",
+    "nodeVersion": "26.15.1",
     "appVersionRange": ">=0.3.7 <1.0.0"
   },
   "dependencies": {

@@ -19,12 +19,12 @@
 # Package layout and the run contract: server/README.md.
 set -euo pipefail
 
-NODE_VERSION=26.13.0
-# Pinned from https://nodejs.org/dist/v26.13.0/SHASUMS256.txt (2026-11-09); also re-checked
+NODE_VERSION=26.15.1
+# Pinned from https://nodejs.org/dist/v26.15.1/SHASUMS256.txt (2026-12-18, CVE-2026-143945 fix); also re-checked
 # against the live SHASUMS256.txt on every download.
-NODE_SHA256_arm64=6f5b3187d9df9fc007e881167905bc7d69ad26450ddc377c83d63256a2495b6e
-NODE_SHA256_x64=8bd636bc981a92e1ab930c02340eece2076eb1aaf94d14e421cdeeddc1292298
-NODE_SHA256_WIN_x64=dcc60d59a0746999f99064a01c020445d54d84228c691cdbf25b49ac3b59150a
+NODE_SHA256_arm64=6c0bb15defe2f5ce840456c1fbb47a9e53a5783ae6a6da0014b73bb81f0d2d20
+NODE_SHA256_x64=ebe87985d5839d0a8e44eadaab59b7beb8c06e5f76edd492c3f00c4859311fc9
+NODE_SHA256_WIN_x64=d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e
 
 ARCHES=(arm64 x64)
 PLATFORM=darwin

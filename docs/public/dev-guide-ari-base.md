@@ -258,7 +258,7 @@ Run commands from the repository root (except where noted).
 | Tool | Version | Source |
 |---|---|---|
 | macOS | Xcode command line tools. The configured minimum macOS is 10.15 | Tauri docs |
-| Node | 22.18 or later (it runs TS files directly). The standalone package ships with a pinned 26.13.0 | The header of `app/scripts/test-boot.mjs`, `server/package.json` `standalone.nodeVersion`. There is no `engines` or `.nvmrc` |
+| Node | 22.18 or later (it runs TS files directly). The standalone package ships with a pinned 26.15.1 | The header of `app/scripts/test-boot.mjs`, `server/package.json` `standalone.nodeVersion`. There is no `engines` or `.nvmrc` |
 | yarn | classic 1.x (`yarn.lock` is lockfile v1) | `yarn.lock` |
 | Rust | 1.90 or later. Release builds need two targets, `aarch64-apple-darwin` and `x86_64-apple-darwin` | `app/src-tauri/Cargo.toml` `rust-version`. There is no `rust-toolchain` file |
 | Tauri CLI | `@tauri-apps/cli` ^2.12 — installed as a devDependency of `app` | `app/package.json` |
