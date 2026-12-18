@@ -298,6 +298,13 @@ fn brand() -> serde_json::Value {
     let tabbing_id = get("tabbingId", any);
     let update_repo = get("updateRepo", repo);
     let standalone_repo = get("standaloneRepo", repo);
+    // The product's own source repository, which 소스 설치 clones (`owner/name`). Optional: without
+    // it the app offers no source install.
+    let source_repo = match brand.get("sourceRepo") {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(v)) if repo(v) => v.clone(),
+        _ => panic!("brand.json: \"sourceRepo\" is malformed (owner/name, or leave it out)"),
+    };
     let upgrade_code = get("msiUpgradeCode", |v| {
         let lens: Vec<usize> = v.split('-').map(str::len).collect();
         lens == [8, 4, 4, 4, 12] && v.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
@@ -398,6 +405,8 @@ fn brand() -> serde_json::Value {
         ("BRAND_TABBING_ID", tabbing_id),
         ("BRAND_UPDATE_REPO", update_repo),
         ("BRAND_STANDALONE_REPO", standalone_repo),
+        // Empty when the product offers no source install.
+        ("BRAND_SOURCE_REPO", source_repo),
         // Comma-separated, empty when no provider is offered.
         ("BRAND_MANAGED_LOGIN", managed_login.join(",")),
         // `<scheme>://`, empty when `deepLinkScheme` is null: then the app has no deep links.

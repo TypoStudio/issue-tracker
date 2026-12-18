@@ -666,6 +666,7 @@ async fn an_http_conversation_calls_add_note_on_the_real_server() {
             data_dir: data.path().to_path_buf(),
             port: None,
             resources: None,
+            env: Vec::new(),
         })
         .await
         .expect("the server starts");

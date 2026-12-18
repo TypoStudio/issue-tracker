@@ -294,7 +294,7 @@ pub fn platform_here() -> (&'static str, &'static str) {
 }
 
 /// A semver range as the build script writes it (`>=0.1.0 <1.0.0`), which `semver` wants with commas.
-fn in_range(version: &str, range: &str) -> bool {
+pub(crate) fn in_range(version: &str, range: &str) -> bool {
     let comparators = range.split_whitespace().collect::<Vec<_>>().join(", ");
     match (
         semver::Version::parse(version),

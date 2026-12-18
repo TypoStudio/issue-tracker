@@ -643,7 +643,7 @@ mod tests {
         let origin = "http://127.0.0.1:23457".to_string();
         assert!(renew_login(&supervisor, label, origin.clone()).is_err(), "nothing running");
 
-        let spec = super::super::server::ServerSpec { node: "/bin/sh".into(), script, data_dir: dir.path().join("data"), port: None, resources: None };
+        let spec = super::super::server::ServerSpec { node: "/bin/sh".into(), script, data_dir: dir.path().join("data"), port: None, resources: None, env: Vec::new() };
         supervisor.start(spec).await.unwrap();
         assert!(renew_login(&supervisor, label, "http://127.0.0.1:1".into()).is_err(), "another origin");
         assert_eq!(window_login::window_token_record(label), None, "and nothing filed for it");

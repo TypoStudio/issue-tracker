@@ -306,6 +306,7 @@ fn fake_standalone(dir: &std::path::Path, port: u16) -> ServerSpec {
         data_dir: dir.join("data"),
         port: None,
         resources: None,
+        env: Vec::new(),
     }
 }
 

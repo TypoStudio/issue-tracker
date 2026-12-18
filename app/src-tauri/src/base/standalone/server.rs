@@ -44,6 +44,9 @@ pub struct ServerSpec {
     pub port: Option<u16>,
     /// The level the 단독버전 page set. None (tests' stand-in scripts) passes neither flags nor env.
     pub resources: Option<super::resources::Resources>,
+    /// More variables for the child, after the contract's own: a source install's run says so
+    /// (`STANDALONE_SOURCE_RUN`). Empty for the package.
+    pub env: Vec<(String, String)>,
 }
 
 /// The `ready` event, in the fields the app uses.
@@ -361,6 +364,7 @@ impl Supervisor {
         if let Some(resources) = spec.resources {
             command.envs(resources.env());
         }
+        command.envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
         // A console window for a server the user never asked to see.
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
@@ -596,6 +600,7 @@ mod tests {
             data_dir: dir.join("data"),
             port: None,
             resources: None,
+            env: Vec::new(),
         }
     }
 

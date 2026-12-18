@@ -145,7 +145,7 @@ pub fn check(dir: &Path) -> Result<(), StartError> {
 
 /// The API base the web build was made with, when a `.well-known` file of it says (`api.baseUrl`):
 /// a build for another server would send every request elsewhere.
-fn web_api_base(dir: &Path) -> Option<String> {
+pub(crate) fn web_api_base(dir: &Path) -> Option<String> {
     let entries = fs::read_dir(dir.join("web").join("dist").join(".well-known")).ok()?;
     entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).find_map(|path| {
         let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
@@ -246,6 +246,7 @@ pub fn spec(layout: &Layout, dir: &Path, node: PathBuf) -> Result<ServerSpec, St
         port: None,
         // The page's performance level applies to a source run as it does to the package.
         resources: Some(super::resources::load(layout.root())),
+        env: Vec::new(),
     })
 }
 

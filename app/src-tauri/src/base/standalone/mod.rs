@@ -481,6 +481,7 @@ async fn after_ready(app: &AppHandle, ready: &Ready) {
             tr(
                 "다른 프로그램이 쓰고 있어서 단독버전 서버의 포트가 바뀌었습니다. 이전 주소로 저장해 둔 링크는 열리지 않을 수 있습니다.",
                 "Another program was using the Standalone server's port, so it moved. Links saved with the old address may not open.",
+        env: Vec::new(),
                 "別のプログラムが使用していたため、スタンドアロン版サーバーのポートが変わりました。以前のアドレスで保存したリンクは開けない場合があります。",
             ),
             ready.origin
@@ -641,7 +642,7 @@ mod tests {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let supervisor = Arc::new(Supervisor::new());
         supervisor
-            .start(ServerSpec { node: "/bin/sh".into(), script, data_dir: dir.path().join("data"), port: None, resources: None })
+            .start(ServerSpec { node: "/bin/sh".into(), script, data_dir: dir.path().join("data"), port: None, resources: None, env: Vec::new() })
             .await
             .unwrap();
 

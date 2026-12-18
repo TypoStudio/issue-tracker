@@ -64,6 +64,7 @@ fn spec(data: &Path) -> ServerSpec {
         data_dir: data.to_path_buf(),
         port: None,
         resources: None,
+        env: Vec::new(),
     }
 }
 
@@ -285,6 +286,7 @@ async fn a_built_package_verifies_installs_and_runs() {
         data_dir: layout.data(),
         port: None,
         resources: None,
+        env: Vec::new(),
     };
     let sup = Arc::new(Supervisor::new());
     let ready = sup.start(spec).await.expect("start from the install");
