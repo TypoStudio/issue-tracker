@@ -1175,6 +1175,23 @@ function AddAccountDialog({
     </Dialog>
   )
 }
+/**
+ * Release notes as the page shows them: the reader's `### <lang>` section when the notes have one
+ * per language (English when theirs is missing), else all of it, with `**` emphasis taken out.
+ */
+function notesFor(text: string, lang: string): string {
+  const sections = text.split(/^###[ \t]+/m).slice(1)
+  const section = (code: string) => sections.find((s) => (s.split('\n', 1)[0] ?? '').trim().toLowerCase() === code)
+  const mine = section(lang) ?? section('en')
+  const body = mine ? (mine.includes('\n') ? mine.slice(mine.indexOf('\n') + 1) : '') : text
+  return body.replace(/\*\*/g, '').trim()
+}
+/** The day a release was published, in the reader's language, or null when unknown. */
+function publishedOn(date: string | null | undefined, lang: string): string | null {
+  if (!date) return null
+  const day = new Date(date)
+  return Number.isNaN(day.getTime()) ? null : day.toLocaleDateString(lang)
+}
 function Updates({ api }: { api: AppApi }) {
   const w = useWords()
   const lang = useLang()
@@ -1207,6 +1224,12 @@ function Updates({ api }: { api: AppApi }) {
           <div className="stack">
             <SectionTitle icon={Download}>{w('앱 업데이트', 'App update', 'アプリのアップデート')}</SectionTitle>
             <Text>{w('현재 버전', 'Current version', '現在のバージョン')} {withBuild(v.appVersion, v.buildId)}</Text>
+            {v.app.state === 'available' && (
+              <Text>
+                {w('새 버전', 'New version', '新しいバージョン')} {v.app.version}
+                {publishedOn(v.app.date, lang) && ` (${publishedOn(v.app.date, lang)})`}
+              </Text>
+            )}
             <Text role="status">{status}</Text>
             {v.checkedAt && <Text type="supporting">{new Date(v.checkedAt).toLocaleString(lang)}</Text>}
             <ErrorNotice error={v.app.state === 'failed' ? v.app.error : v.ui.state === 'failed' ? v.ui.error : null} />
@@ -1227,7 +1250,7 @@ function Updates({ api }: { api: AppApi }) {
                 <Button label={w('업데이트 적용', 'Apply update', 'アップデートを適用')} icon={<Icon icon={Download} />} isDisabled={busy} onClick={() => setAsk(true)} />
               )}
             </div>
-            {'changes' in v.app && v.app.changes && <pre className="exact-text">{v.app.changes}</pre>}
+            {v.app.state === 'available' && v.app.changes?.trim() && <pre className="exact-text">{notesFor(v.app.changes, lang)}</pre>}
           </div>
         </Card>
       ) : null}

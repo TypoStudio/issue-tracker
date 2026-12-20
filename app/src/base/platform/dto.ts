@@ -50,7 +50,8 @@ export interface ConfirmView {
 
 export type AppUpdateState =
   | { state: 'notChecked' | 'latest' | 'notPublished' | 'installing' }
-  | { state: 'available'; version: string; changes: string | null; source: string }
+  /** `date` is when it was published (RFC 3339); absent from apps older than 0.3.17. */
+  | { state: 'available'; version: string; changes: string | null; date?: string | null; source: string }
   | { state: 'failed'; error: string }
 
 export type UiUpdateState =

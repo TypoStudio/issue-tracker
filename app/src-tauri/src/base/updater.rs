@@ -81,6 +81,8 @@ pub struct UpdateInfo {
     pub current_version: String,
     pub version: String,
     pub changes: Option<String>,
+    /// When the build was published, as the manifest's `pub_date` (RFC 3339) gives it.
+    pub date: Option<String>,
 }
 
 /// What a check found.
@@ -214,10 +216,17 @@ async fn find_update<R: Runtime>(app: &AppHandle<R>) -> Result<CheckOutcome, Str
             current_version,
             version: update.version.clone(),
             changes: update.body.clone(),
+            date: published_at(&update.raw_json),
         })),
         Ok(None) => Ok(CheckOutcome::UpToDate),
         Err(e) => outcome_of_error(e),
     }
+}
+
+/// The manifest's `pub_date`, kept as the text it was published with so the page formats it.
+fn published_at(manifest: &serde_json::Value) -> Option<String> {
+    let date = manifest.get("pub_date")?.as_str()?.trim();
+    (!date.is_empty()).then(|| date.to_string())
 }
 
 /// Where an app update stands, for the 업데이트 section.
@@ -232,6 +241,8 @@ pub enum AppUpdate {
         version: String,
         /// What changed, as the settings page reads it.
         changes: Option<String>,
+        /// When it was published (RFC 3339), if the manifest says.
+        date: Option<String>,
         source: String,
     },
     Installing,
@@ -339,6 +350,7 @@ fn app_update_of(found: &Result<CheckOutcome, String>) -> AppUpdate {
         Ok(CheckOutcome::Available(info)) => AppUpdate::Available {
             version: info.version.clone(),
             changes: info.changes.clone(),
+            date: info.date.clone(),
             source: info.source.clone(),
         },
         Ok(CheckOutcome::UpToDate) => AppUpdate::Latest,
@@ -595,6 +607,14 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
+    fn the_publish_date_comes_from_the_manifest() {
+        let date = |v: serde_json::Value| published_at(&v);
+        assert_eq!(date(serde_json::json!({ "pub_date": "2026-12-20T13:41:02Z" })).as_deref(), Some("2026-12-20T13:41:02Z"));
+        assert_eq!(date(serde_json::json!({ "pub_date": "" })), None);
+        assert_eq!(date(serde_json::json!({ "version": "0.3.16" })), None);
+    }
+
+    #[test]
     fn by_default_the_app_asks_github() {
         assert_eq!(
             manifest_urls(&base_for("")),
@@ -726,7 +746,7 @@ mod tests {
     }
 
     fn available() -> AppUpdate {
-        AppUpdate::Available { version: "0.4.0".into(), changes: None, source: "https://x".into() }
+        AppUpdate::Available { version: "0.4.0".into(), changes: None, date: None, source: "https://x".into() }
     }
 
     #[test]

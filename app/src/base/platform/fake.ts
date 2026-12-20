@@ -360,7 +360,7 @@ export function createFakeApi(
       updates = {
         ...updates,
         checkedAt: new Date().toISOString(),
-        app: { state: 'available', version: '0.0.1', changes: null, source: 'Preview' },
+        app: { state: 'available', version: '0.0.1', changes: '## Preview 0.0.1\n\n### ko\n- 검색이 빨라졌습니다.\n\n### en\n- **Faster** search.', date: '2026-12-20T13:41:02Z', source: 'Preview' },
         ui: { state: 'ready', build: 1 },
       }
     },

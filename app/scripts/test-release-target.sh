@@ -174,7 +174,7 @@ plistlib.dump({"CFBundleExecutable": "some-cargo-package", "CFBundleIdentifier":
   echo x > "$in/${product}_${dver}_universal.dmg"
   echo x > "$in/${product}_0.3.3_x64-setup.exe"
   echo sig > "$in/${product}_0.3.3_x64-setup.exe.sig"
-  echo x > "$in/notes.md"
+  printf '## Acme Notes 0.3.3\n\n### en\n- Faster search\n' > "$in/notes.md"
 }
 
 publish() { # <tree> <artifact dir> [productName for the file names] [extra args...]
@@ -193,6 +193,7 @@ contains "  titled with brand.json's productName" "$OUTPUT" "--title Acme Notes 
 check "  staging assets named after brand.json's slug" "$(ls "$DIR/out/v0.3.3" | tr '\n' ' ')" \
   "acme-notes_0.3.3_macOS_universal.app.tar.gz acme-notes_0.3.3_macOS_universal.dmg latest-darwin.json latest.json "
 contains "  and the manifests point there" "$(cat "$DIR/out/v0.3.3/latest.json")" "https://github.com/Acme/acme-desktop/releases/latest/download/acme-notes_0.3.3_macOS_universal.app.tar.gz"
+check "  carrying the release notes without their title" "$(jq -r .notes "$DIR/out/v0.3.3/latest-darwin.json")" "$(printf '### en\n- Faster search')"
 check "  for both Mac targets and nothing else" "$(jq -r '.platforms | keys | join(" ")' "$DIR/out/v0.3.3/latest.json")" "darwin-aarch64 darwin-x86_64"
 check "  and no repository is named but that one" "$(grep -c -- '--repo ' <<<"$OUTPUT")" "$(grep -c -- '--repo github.com/Acme/acme-desktop ' <<<"$OUTPUT")"
 check "  and a dry run calls nothing" "$(cat "$DIR/calls")" ""

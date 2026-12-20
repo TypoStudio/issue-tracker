@@ -121,7 +121,7 @@ fi
 MANIFESTS=("$STAGE/latest-darwin.json" "$STAGE/latest.json")
 [ -z "$EXE" ] || MANIFESTS+=("$STAGE/latest-windows.json")
 
-STAGE="$STAGE" VERSION="$VERSION" \
+STAGE="$STAGE" VERSION="$VERSION" NOTES="$NOTES" \
 MAC_URL="$BASE/$TAR_NAME" MAC_SIG="$(cat "$MAC_TAR.sig")" \
 WIN_URL="$WIN_URL" WIN_SIG="$WIN_SIG" python3 <<'PY'
 import datetime, json, os
@@ -130,8 +130,16 @@ env = os.environ
 now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 mac = {"signature": env["MAC_SIG"], "url": env["MAC_URL"]}
 
+# The app shows the manifest's notes beside the new version, so they carry the release notes too,
+# less a leading "## <product> <version>" title that the page already says.
+with open(env["NOTES"], encoding="utf-8") as f:
+    lines = f.read().strip().splitlines()
+if lines and lines[0].startswith("## "):
+    lines = lines[1:]
+notes = "\n".join(lines).strip()
+
 def save(name, platforms):
-    manifest = {"version": env["VERSION"], "notes": "", "pub_date": now, "platforms": platforms}
+    manifest = {"version": env["VERSION"], "notes": notes, "pub_date": now, "platforms": platforms}
     with open(f"{env['STAGE']}/{name}", "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
