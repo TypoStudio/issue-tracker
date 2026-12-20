@@ -3,6 +3,20 @@
 버전마다 `## <버전>` 하나, 그 아래 `### ko` 와 `### en`. 최신 버전이 위에 온다. `build-package.sh` 가 이 파일에서 최근 몇 개
 버전을 manifest 의 `notes` 에 넣고, 앱은 그대로 글자로 보여 준다. 사용자에게 보이는 글이므로 쓰는 사람의 말로 적는다.
 
+## 0.1.17
+
+### ko
+- 함께 들어 있는 Node 를 26.15.1 로 올렸습니다. 이전 Node 에 있던 심각한 보안 취약점(CVE-2026-143945)이 고쳐졌습니다.
+- 서버가 쓰는 라이브러리(메일 발송, 파일 업로드, 외부 요청 등)를 보안 수정이 들어간 버전으로 올렸습니다.
+- 조직의 기본 상태가 설정 화면에서 분류(할 일·진행 중·완료) 없이 빈칸으로 보이던 문제를 고쳤습니다. 이미 있는 조직도 서버를 켤 때 채워집니다.
+- 앱의 '소스 설치'로 단독버전을 소스에서 돌릴 수 있습니다. 처음 켤 때 IST 프로젝트와 안내 이슈를 만들어 둡니다(앱 0.3.16 이상).
+
+### en
+- The bundled Node is now 26.15.1, which fixes a serious security flaw in the earlier Node (CVE-2026-143945).
+- The libraries the server uses (sending mail, file uploads, outgoing requests and more) are updated to versions with security fixes.
+- An organization's default statuses no longer show a blank category (to do, in progress, done) in settings. Existing organizations are filled in when the server starts.
+- The app's "source install" can run Standalone from its source. On its first run it sets up the IST project and a guide issue (app 0.3.16 or later).
+
 ## 0.1.16
 
 ### ko
