@@ -27,12 +27,9 @@ function requireOrgAdmin(req, res, next) {
 // Attachments for one report — screenshots the widget took and files the reporter picked, on one
 // field. The controller enforces its own per-file cap; the count matches what the attachment
 // handler allows on an issue.
-const multer = require("multer");
+const { memoryUpload } = require("../utils/memoryUpload");
 const MAX_WIDGET_FILES = 5;
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { files: MAX_WIDGET_FILES, fileSize: fileSvc.SYSTEM_MAX_UPLOAD_MB * 1024 * 1024 },
-});
+const upload = memoryUpload({ files: MAX_WIDGET_FILES, fileSize: fileSvc.SYSTEM_MAX_UPLOAD_MB * 1024 * 1024 });
 
 // Unauthenticated: the panel loads before there is a session and needs to know which organisation
 // and project it belongs to. IP rate-limited in app.js, like the other public surface.

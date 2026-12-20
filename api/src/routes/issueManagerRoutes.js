@@ -25,8 +25,8 @@ const fileSvc = require("../services/fileService");
 // In-memory multipart parsing for direct attachment uploads (form-data → S3).
 // Per-file size policy is enforced in the controller (resolveMaxFileSize); here we
 // only cap the file count to match the presigned path.
-const multer = require("multer");
-const upload = multer({ storage: multer.memoryStorage(), limits: { files: fileSvc.MAX_FILES, fileSize: fileSvc.SYSTEM_MAX_UPLOAD_MB * 1024 * 1024 } });
+const { memoryUpload } = require("../utils/memoryUpload");
+const upload = memoryUpload({ files: fileSvc.MAX_FILES, fileSize: fileSvc.SYSTEM_MAX_UPLOAD_MB * 1024 * 1024 });
 
 // RLY-3-7: the relay app's own credential, on the three job routes and nowhere else.
 //
