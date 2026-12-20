@@ -734,13 +734,19 @@ a configured server model or the desktop app, the AI entry point is not offered.
   the app downloads a package (`server/`: API + embedded Postgres + web) and runs
   it on `127.0.0.1`. There is no login screen, and issues, documents and attachments stay
   on that computer.
+- **Source install:** the Standalone page can also build and run Standalone from a checkout of this
+  repository (cloned for you, or a folder you already have). Issues moved to the agent's status in its
+  IST project are handed to an agent working in that checkout, and updates merge the official `main`
+  (`app/src-tauri/src/base/standalone/source/`, `app/src-tauri/src/tracker/source.rs`)
 - **Agent auto-detection:** finds installed coding-agent CLIs (Claude Code, Codex CLI, Gemini CLI, Aider,
   Cursor Agent, GitHub Copilot CLI, and others) and local model servers (Ollama, LM Studio, llama.cpp,
   Jan, LocalAI) and registers them as runners (`app/src-tauri/src/base/runtime/runners.rs`). Custom
   runners can be added
 - **Built-in local models:** downloads a GGUF chat model from a catalog or Hugging Face
   and runs it as a local server; a GGUF file already on the computer can be used too
-  (`base/localmodel/`)
+  (`base/localmodel/`). It searches all of Hugging Face, runs LoRA adapters, and in a chat with a work
+  folder it reads, searches and edits that folder's files under the chat's permission mode
+  (`base/runtime/toolhost/folder.rs`)
 - **Approval prompts:** when an agent asks for a tool permission, the app stores the request and the
   web app allows or denies it. It waits until answered, and write/exec tools cannot be approved from a
   browser until they have been allowed on this computer

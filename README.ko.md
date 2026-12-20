@@ -631,11 +631,17 @@ ItWidget.mask('.customer-phone, .ssn')        // 마크업을 못 고칠 때 선
 - **단독버전(Standalone)** 은 서버 없이 쓰기 위한 앱의 추가기능입니다. 앱이 패키지(`server/`:
   API + 내장 Postgres + 웹)를 내려받아 `127.0.0.1` 에서 실행합니다. 로그인 화면이 없고, 이슈·문서·첨부는
   그 컴퓨터에만 저장됩니다.
+- **소스 설치:** 단독버전 화면에서 이 저장소의 체크아웃(앱이 받아 오거나 이미 있는 폴더)으로 단독버전을 빌드해
+  실행할 수도 있습니다. IST 프로젝트에서 에이전트 작업 상태로 옮긴 이슈는 그 체크아웃에서 일하는 에이전트에게
+  넘어가고, 업데이트는 공식 `main` 을 병합합니다(`app/src-tauri/src/base/standalone/source/`,
+  `app/src-tauri/src/tracker/source.rs`)
 - **에이전트 자동 탐지:** 설치된 코딩 에이전트 CLI(Claude Code, Codex CLI, Gemini CLI, Aider, Cursor Agent,
   GitHub Copilot CLI 등)와 로컬 모델 서버(Ollama, LM Studio, llama.cpp, Jan, LocalAI)를 찾아 실행기로
   등록한다(`app/src-tauri/src/base/runtime/runners.rs`). 직접 지정하는 실행기도 추가할 수 있다
 - **내장 로컬 모델:** 카탈로그 또는 Hugging Face 의 GGUF 채팅 모델을 내려받아 앱이 로컬 서버로
-  띄운다. 이 컴퓨터에 이미 있는 GGUF 파일도 쓸 수 있다(`base/localmodel/`)
+  띄운다. 이 컴퓨터에 이미 있는 GGUF 파일도 쓸 수 있다(`base/localmodel/`). Hugging Face 전체에서 검색하고
+  LoRA 어댑터를 쓸 수 있으며, 작업 폴더를 고른 대화에서는 대화의 권한 모드에 따라 그 폴더의 파일을 읽고 찾고
+  고친다(`base/runtime/toolhost/folder.rs`)
 - **승인 요청:** 에이전트가 도구 권한을 요청하면 앱이 요청을 저장해 두고 웹 앱에서 허용·거부한다.
   응답이 올 때까지 대기하며, 쓰기·실행 도구는 이 컴퓨터에서 먼저 허용하지 않으면 브라우저에서 승인할 수 없다
 - **자동 판단 모드:** 대화 모드를 **자동 판단**·**묻지 않음**으로 두면 필드 변경·댓글·이슈 생성·작업 시작 같은

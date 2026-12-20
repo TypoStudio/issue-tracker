@@ -710,13 +710,19 @@ ItWidget.mask('.customer-phone, .ssn')        // hide by selector when you canno
   アプリがパッケージ（`server/`: API + 組み込み Postgres + Web）をダウンロードし、
   `127.0.0.1` で実行します。ログイン画面はなく、課題、ドキュメント、添付ファイルは
   そのコンピューターに保存されたままです。
+- **ソースインストール:** スタンドアロン版の画面から、このリポジトリのチェックアウト（アプリが取得するか、既存の
+  フォルダー）でスタンドアロン版をビルドして実行することもできます。IST プロジェクトでエージェント作業の状態に
+  移した課題は、そのチェックアウトで作業するエージェントに渡され、更新は公式の `main` をマージします
+  （`app/src-tauri/src/base/standalone/source/`、`app/src-tauri/src/tracker/source.rs`）
 - **エージェントの自動検出:** インストール済みのコーディングエージェント CLI（Claude Code、Codex CLI、Gemini CLI、Aider、
   Cursor Agent、GitHub Copilot CLI など）とローカルモデルサーバー（Ollama、LM Studio、llama.cpp、
   Jan、LocalAI）を見つけ、ランナーとして登録します（`app/src-tauri/src/base/runtime/runners.rs`）。
   カスタムランナーも追加できます
 - **組み込みローカルモデル:** カタログまたは Hugging Face から GGUF チャットモデルをダウンロードし、
   ローカルサーバーとして実行します。コンピューター上にすでにある GGUF ファイルも使えます
-  （`base/localmodel/`）
+  （`base/localmodel/`）。Hugging Face 全体を検索でき、LoRA アダプターも使えます。作業フォルダーを
+  選んだチャットでは、チャットの権限モードに従ってそのフォルダーのファイルを読み、検索し、編集します
+  （`base/runtime/toolhost/folder.rs`）
 - **承認プロンプト:** エージェントがツールの権限を求めると、アプリがそのリクエストを保存し、
   Web アプリで許可または拒否します。回答があるまで待機し、書き込み/実行系のツールは、このコンピューターで
   許可されるまでブラウザーから承認できません
