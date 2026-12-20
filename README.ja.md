@@ -146,7 +146,7 @@ cp deploy.example.env deploy.acme.env   # fill in AWS_PROFILE, region, stage
 - インストール後は、アプリがアップデートを確認し、各ダウンロードの署名を検証してからインストールします。
 - 機能とインストール手順は、各リポジトリの README（[デスクトップアプリ](https://github.com/TypoStudio/issue-tracker-desktop#readme)、[スタンドアロン版](https://github.com/TypoStudio/issue-tracker-standalone#readme)）と [Windows インストールガイド](guides/install-windows.ko.md)（韓国語）にあります。スタンドアロン版の README には、サーバー版と比べてスタンドアロン版にない機能も記載されています。
 - 自分でビルドしてリリースするには、`app/README-release.md`（アプリ）と `server/README.md`（スタンドアロン版パッケージ）を参照してください。
-- 開発環境なしでリリース版アプリから機能を変更するには、アプリのスタンドアロン版画面で **Install so features can be changed** を使います（アプリ 0.3.16 以降）。アプリがこのリポジトリを取得し、Node・yarn・git をインストールしてビルドし、あなたのコピーをスタンドアロン版として実行します。変更したい内容を IST プロジェクトに課題として登録すると、このコンピューターのコーディングエージェントが変更します。
+- 開発環境なしでリリース版アプリから機能を変更するには、アプリのスタンドアロン版画面で **機能を直せるようにインストール** を使います（アプリ 0.3.16 以降）。アプリがこのリポジトリを取得し、Node・yarn・git をインストールしてビルドし、あなたのコピーをスタンドアロン版として実行します。変更したい内容を IST プロジェクトに課題として登録すると、このコンピューターのコーディングエージェントが変更します。
 - デスクトップアプリは [Ari Base](https://github.com/TypoStudio/ari-base) のフォークで、そのエージェント機能は Ari Base のソースをこのリポジトリにマージしたものです。アプリをビルドまたは変更する前に、[デスクトップアプリと Ari Base](#デスクトップアプリと-ari-base) を読んでください。
 
 ## AI エージェントを接続する
@@ -711,12 +711,12 @@ ItWidget.mask('.customer-phone, .ssn')        // hide by selector when you canno
   アプリがパッケージ（`server/`: API + 組み込み Postgres + Web）をダウンロードし、
   `127.0.0.1` で実行します。ログイン画面はなく、課題、ドキュメント、添付ファイルは
   そのコンピューターに保存されたままです。
-- **機能を自分で変更する（ソースインストール）:** スタンドアロン版の画面の **Install so features can be changed** は、
+- **機能を自分で変更する（ソースインストール）:** スタンドアロン版の画面の **機能を直せるようにインストール** は、
   リリースパッケージの代わりにこのリポジトリのチェックアウトからスタンドアロン版をビルドして実行します。アプリが
   リポジトリを取得して専用の作業ブランチを作るか、既存のフォルダーを接続します。IST プロジェクトが用意され、そこで
   **Agent working** の状態に移した課題は、そのチェックアウトで作業するコーディングエージェントに渡されます。作業の前には
-  毎回データをバックアップします。**Update the source** は公式の `main` をマージし（変更は元のソースと分けて保存され、
-  更新は元に戻せます）、**Go back to the package** でリリースに戻ります
+  毎回データをバックアップします。**ソースを更新** は公式の `main` をマージし（変更は元のソースと分けて保存され、
+  更新は元に戻せます）、**パッケージに戻す** でリリースに戻ります
   （`app/src-tauri/src/base/standalone/source/`、`app/src-tauri/src/tracker/source.rs`）
 - **エージェントの自動検出:** インストール済みのコーディングエージェント CLI（Claude Code、Codex CLI、Gemini CLI、Aider、
   Cursor Agent、GitHub Copilot CLI など）とローカルモデルサーバー（Ollama、LM Studio、llama.cpp、
