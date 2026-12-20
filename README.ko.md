@@ -131,6 +131,7 @@ cp deploy.example.env deploy.acme.env   # AWS_PROFILE, 리전, 스테이지 기�
 - 설치한 뒤에는 앱이 업데이트를 확인하고, 내려받은 파일의 서명을 확인한 뒤 설치합니다.
 - 기능과 설치 방법은 각 저장소의 README([데스크톱 앱](https://github.com/TypoStudio/issue-tracker-desktop#readme), [단독버전](https://github.com/TypoStudio/issue-tracker-standalone#readme))와 [Windows 설치 안내](guides/install-windows.ko.md)에 있습니다. 서버 버전과 비교해 단독버전에 없는 기능도 단독버전 README 에 적혀 있습니다.
 - 직접 빌드하고 배포하는 절차는 `app/README-release.md`(앱)와 `server/README.md`(단독버전 패키지)에 있습니다.
+- 개발 환경 없이 릴리스 앱에서 기능을 고치려면 앱의 단독버전 화면에서 **기능 수정 가능하게 설치**를 쓰세요(앱 0.3.16 이상). 앱이 이 저장소를 받고 Node·yarn·git 을 설치해 빌드한 뒤, 내 사본을 단독버전으로 실행합니다. 고칠 내용을 IST 프로젝트에 이슈로 올리면 이 컴퓨터의 코딩 에이전트가 고칩니다.
 - 데스크톱 앱은 [Ari Base](https://github.com/TypoStudio/ari-base)의 포크이고, 에이전트 관련 기능은 Ari Base 소스를 가져와 반영한 것입니다. 앱을 빌드하거나 고치기 전에 [데스크톱 앱과 Ari Base](#데스크톱-앱과-ari-base)를 읽으세요.
 
 ## AI 에이전트 연결
@@ -631,10 +632,12 @@ ItWidget.mask('.customer-phone, .ssn')        // 마크업을 못 고칠 때 선
 - **단독버전(Standalone)** 은 서버 없이 쓰기 위한 앱의 추가기능입니다. 앱이 패키지(`server/`:
   API + 내장 Postgres + 웹)를 내려받아 `127.0.0.1` 에서 실행합니다. 로그인 화면이 없고, 이슈·문서·첨부는
   그 컴퓨터에만 저장됩니다.
-- **소스 설치:** 단독버전 화면에서 이 저장소의 체크아웃(앱이 받아 오거나 이미 있는 폴더)으로 단독버전을 빌드해
-  실행할 수도 있습니다. IST 프로젝트에서 에이전트 작업 상태로 옮긴 이슈는 그 체크아웃에서 일하는 에이전트에게
-  넘어가고, 업데이트는 공식 `main` 을 병합합니다(`app/src-tauri/src/base/standalone/source/`,
-  `app/src-tauri/src/tracker/source.rs`)
+- **직접 기능 고치기(소스 설치):** 단독버전 화면의 **기능 수정 가능하게 설치**는 릴리스 패키지 대신 이 저장소의
+  체크아웃으로 단독버전을 빌드해 실행합니다. 앱이 저장소를 받아 전용 작업 브랜치를 만들거나, 이미 있는 폴더를
+  연결합니다. IST 프로젝트를 만들어 두고, 그 프로젝트에서 **에이전트 작업** 상태로 옮긴 이슈는 그 체크아웃에서 일하는
+  코딩 에이전트에게 넘어갑니다. 작업마다 먼저 데이터를 백업합니다. **소스 업데이트**는 공식 `main` 을 병합하고(고친
+  내용은 원래 소스와 따로 저장되고, 업데이트는 되돌릴 수 있습니다), **패키지로 돌아가기**로 릴리스로 돌아갑니다
+  (`app/src-tauri/src/base/standalone/source/`, `app/src-tauri/src/tracker/source.rs`)
 - **에이전트 자동 탐지:** 설치된 코딩 에이전트 CLI(Claude Code, Codex CLI, Gemini CLI, Aider, Cursor Agent,
   GitHub Copilot CLI 등)와 로컬 모델 서버(Ollama, LM Studio, llama.cpp, Jan, LocalAI)를 찾아 실행기로
   등록한다(`app/src-tauri/src/base/runtime/runners.rs`). 직접 지정하는 실행기도 추가할 수 있다

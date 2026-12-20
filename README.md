@@ -146,6 +146,7 @@ Installers and packages are not released from this repository but from the two r
 - Once installed, the app checks for updates and verifies each download's signature before installing it.
 - Features and install steps are in each repository's README ([desktop app](https://github.com/TypoStudio/issue-tracker-desktop#readme), [Standalone](https://github.com/TypoStudio/issue-tracker-standalone#readme)) and the [Windows install guide](guides/install-windows.ko.md) (Korean). The Standalone README also lists what Standalone leaves out compared with the server edition.
 - To build and release them yourself, see `app/README-release.md` (app) and `server/README.md` (Standalone package).
+- To change the tracker's features from the released app, with no development setup of your own, use **Install so features can be changed** on the app's Standalone page (app 0.3.16 or later): the app gets this repository, installs Node, yarn and git, builds it, and runs your copy as Standalone. Ask for a change as an issue in its IST project and a coding agent on this computer makes it. Details are under [Desktop app — Simple Issue Tracker](#desktop-app--simple-issue-tracker).
 - The desktop app is a fork of [Ari Base](https://github.com/TypoStudio/ari-base), and its agent features are the Ari Base source merged into this repository. Before building or changing the app, read [Desktop app and Ari Base](#desktop-app-and-ari-base).
 
 ## Connect an AI agent
@@ -734,10 +735,13 @@ a configured server model or the desktop app, the AI entry point is not offered.
   the app downloads a package (`server/`: API + embedded Postgres + web) and runs
   it on `127.0.0.1`. There is no login screen, and issues, documents and attachments stay
   on that computer.
-- **Source install:** the Standalone page can also build and run Standalone from a checkout of this
-  repository (cloned for you, or a folder you already have). Issues moved to the agent's status in its
-  IST project are handed to an agent working in that checkout, and updates merge the official `main`
-  (`app/src-tauri/src/base/standalone/source/`, `app/src-tauri/src/tracker/source.rs`)
+- **Changing features yourself (source install):** **Install so features can be changed** on the
+  Standalone page builds and runs Standalone from a checkout of this repository instead of the released
+  package — cloned for you onto a work branch of its own, or a folder you already have. It sets up the
+  IST project; an issue moved to **Agent working** there is handed to a coding agent working in that
+  checkout, and the data is backed up before each job. **Update the source** merges the official `main`
+  (your changes are kept apart from it, and an update can be undone), and **Go back to the package**
+  returns to the release (`app/src-tauri/src/base/standalone/source/`, `app/src-tauri/src/tracker/source.rs`)
 - **Agent auto-detection:** finds installed coding-agent CLIs (Claude Code, Codex CLI, Gemini CLI, Aider,
   Cursor Agent, GitHub Copilot CLI, and others) and local model servers (Ollama, LM Studio, llama.cpp,
   Jan, LocalAI) and registers them as runners (`app/src-tauri/src/base/runtime/runners.rs`). Custom
