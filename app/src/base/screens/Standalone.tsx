@@ -365,14 +365,14 @@ export function Standalone({ api }: { api: AppApi }) {
         onOpenChange={(open) => !open && setRemove(null)}
         title={
           remove === 'data'
-            ? w('모든 서버 데이터를 지우시겠습니까?', 'Delete all server data?', 'すべてのサーバーデータを削除しますか？')
+            ? w('모든 서버 데이터를 삭제하시겠습니까?', 'Delete all server data?', 'すべてのサーバーデータを削除しますか？')
             : w('단독버전을 제거하시겠습니까?', 'Remove Standalone?', 'スタンドアロン版を削除しますか？')
         }
         description={
           remove === 'data'
             ? w('서버가 정지되고 데이터가 영구 삭제됩니다.', 'The server stops and its data is permanently deleted.', 'サーバーが停止し、データは完全に削除されます。')
             : w(
-                '이 컴퓨터에서 단독버전 서버를 지웁니다. 데이터는 보관되며 다시 설치하면 사용할 수 있습니다.',
+                '이 컴퓨터에서 단독버전 서버를 제거합니다. 데이터는 보관되며 다시 설치하면 사용할 수 있습니다.',
                 'The Standalone server is removed from this computer. Your data stays and will be available after reinstalling.',
                 'このコンピューターからスタンドアロン版サーバーを削除します。データは保持され、再インストールすると使えます。',
               )
@@ -588,7 +588,7 @@ function workOf(v: StandaloneView, w: Words, lang: UiLang): Work | null {
     // Before the first byte (asking the release) and after the last (putting the package in place).
     if (!p) return { title: w('설치를 준비하는 중입니다', 'Preparing the install', 'インストールを準備しています'), percent: null, wait }
     const title = {
-      downloading: w('내려받는 중입니다', 'Downloading', 'ダウンロードしています'),
+      downloading: w('다운로드하는 중입니다', 'Downloading', 'ダウンロードしています'),
       verifying: w('서명을 확인하는 중입니다', 'Verifying signature', '署名を確認しています'),
       unpacking: w('압축을 푸는 중입니다', 'Unpacking', '展開しています'),
     }[p.phase]

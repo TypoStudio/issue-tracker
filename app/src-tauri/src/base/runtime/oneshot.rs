@@ -724,7 +724,7 @@ impl RuntimeModelRunner {
             "" => runner.models.first().map(String::as_str).ok_or_else(|| {
                 TurnFailure::new(
                     reject::MODEL_NOT_ALLOWED,
-                    "이 에이전트에 고른 모델이 없습니다. 설정의 모델 선택에서 모델을 고르거나, 대화에서 모델을 고른 뒤 다시 보내십시오.",
+                    "이 에이전트에 선택한 모델이 없습니다. 설정의 모델 선택에서 모델을 선택하거나, 대화에서 모델을 선택한 뒤 다시 보내십시오.",
                 )
             })?,
             named => named,
@@ -749,14 +749,34 @@ impl RuntimeModelRunner {
         let parts = super::instructions::parts_for(self.ctx.as_ref(), origin, conversation).map_err(|e| {
             TurnFailure::new(reject::STORAGE_UNAVAILABLE, format!("대화 지시를 읽지 못해 묻지 않았습니다: {e}"))
         })?;
+        let window_key = format!("{}\u{1f}{model}", runner.id);
+        // A conversation in a work folder the person chose, on a model that takes tools, works there
+        // with the gate's folder tools (`toolhost::folder`): the coding budget, and a short guide
+        // after the app's own parts. The folder is the one `answer` derived for this turn; the
+        // gate derives it again at every list and call. Never the app's default folder.
+        let folder = turn
+            .workspace_id
+            .as_ref()
+            .and(turn.cwd.as_deref())
+            .filter(|_| support.offers())
+            .map(std::path::Path::new);
+        let mut system = system_text(parts.extra_prompt.as_deref(), parts.instructions.as_deref());
+        if let Some(folder) = folder {
+            system.push_str("\n\n");
+            // Plan mode as the turn began; the gate still reads the mode at every list and call.
+            let read_only = turn.mode == super::toolhost::gate::PLAN_MODE;
+            system.push_str(&super::toolhost::folder::coding_guide(folder, read_only));
+        }
         let loop_turn = LoopTurn {
             origin,
             conversation_id: &conversation_id,
             turn_id: &turn.turn_id,
             model,
-            system: system_text(parts.extra_prompt.as_deref(), parts.instructions.as_deref()),
+            system,
             max_output_tokens: toolloop::max_output_tokens(runner),
             offer_tools: support.offers(),
+            window_key: &window_key,
+            coding: folder.is_some(),
         };
         let dialect = HttpDialect::of_runner(runner).with_silence(self.silence);
         let mut events = LoopOut { out, ctx: self.ctx.as_ref(), origin, conversation };
@@ -789,8 +809,10 @@ impl RuntimeModelRunner {
             LoopEnd::OutOfTime => Err(TurnFailure::new(reject::MODEL_ERROR, "이 턴이 30분을 넘어 멈췄습니다.")),
             // A server that refuses the first request that offered tools, on an account whose tools
             // were only switched on (§2.2), has none.
+            // A refusal for size is not that (`fit::overflow`).
             LoopEnd::Failed { error: ModelError::Status { status: 400, message }, step: 1, tools_offered: true }
-                if support == toolloop::ToolSupport::OptIn =>
+                if support == toolloop::ToolSupport::OptIn
+                    && super::fit::overflow(&ModelError::Status { status: 400, message: message.clone() }).is_none() =>
             {
                 Err(TurnFailure::new(
                     reject::TOOLS_UNSUPPORTED,

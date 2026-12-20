@@ -126,7 +126,7 @@ export function Chat({ api }: { api: AppApi }) {
         />
       )}
       <AlertDialog isOpen={folderChange !== null} onOpenChange={(open) => !open && setFolderChange(null)}
-        title={w('새 대화에서 폴더를 바꾸시겠습니까?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
+        title={w('새 대화에서 폴더를 변경하시겠습니까?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
         description={w('기존 대화는 그대로 보관됩니다.', 'The existing conversation will be kept.', '既存の会話はそのまま保存されます。')}
         actionLabel={w('계속', 'Continue', '続ける')} cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => { const choice = folderChange; setFolderChange(null); if (choice) changeFolder(choice) }} />

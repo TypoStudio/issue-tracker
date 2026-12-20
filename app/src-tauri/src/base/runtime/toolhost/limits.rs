@@ -1,7 +1,8 @@
 //! The tool loop's and the gate's limits (P4 plan §2.5), as numbers and as a state machine with
 //! no clock of its own: every function that needs the time is handed an `Instant`.
 //!
-//! - [`TurnBudget`] — steps per turn, calls per step and per turn, invalid calls in a row.
+//! - [`TurnBudget`] — steps per turn, calls per step and per turn, invalid calls in a row, the
+//!   same failure in a row.
 //! - [`TurnClock`] — the 30-minute turn, with the time spent waiting for a person left out, and
 //!   the 300-second model silence.
 //! - [`check_arguments`] and [`clip`] — the argument and result sizes of gate steps 4 and 9.
@@ -19,8 +20,18 @@ use super::types::ToolOutcome;
 pub(crate) const STEPS_PER_TURN: u32 = 12;
 pub(crate) const CALLS_PER_STEP: u32 = 8;
 pub(crate) const CALLS_PER_TURN: u32 = 24;
+/// A turn in a conversation with a chosen work folder (the folder tools): coding is many small
+/// looks — list, search, read a part — then an edit and a run of the checks, so it needs more
+/// steps and calls than a turn over a feature's tools. The per-step cap stays.
+pub(crate) const CODING_STEPS_PER_TURN: u32 = 40;
+pub(crate) const CODING_CALLS_PER_STEP: u32 = 8;
+pub(crate) const CODING_CALLS_PER_TURN: u32 = 100;
 /// Unknown name, arguments that are not one JSON object, or arguments outside the schema.
 pub(crate) const INVALID_IN_A_ROW: u32 = 3;
+/// A tool that answered with the same failure — same tool, same text — this many times in a row: the
+/// model is repeating a call that cannot work, so the turn closes instead of running to its twelve
+/// steps.
+pub(crate) const SAME_FAILURE_IN_A_ROW: u32 = 3;
 
 pub(crate) const ARGUMENT_BYTES: usize = 64 * 1024;
 pub(crate) const ARGUMENT_DEPTH: usize = 32;
@@ -52,8 +63,8 @@ pub(crate) const HISTORY_BYTES: usize = 2 * 1024 * 1024;
 /// What the loop sends as the last user-side text of a turn whose budget is spent, on the one
 /// closing request that offers no tools. The plan asks for "a fixed closing line" without
 /// wording it; this is the wording.
-pub(crate) const CLOSING_LINE: &str =
-    "No more tool calls can be made in this turn. Answer the user now with what you have.";
+pub(crate) const CLOSING_LINE: &str = "No more tool calls can be made in this turn, and a tool call written as text is not run. \
+     Answer the user now, in their language, with what you have: what you did, and what failed and why.";
 
 /// Every sentence the model reads instead of a tool's answer. Plan §1.5 and §2.3–2.4.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,6 +78,8 @@ pub(crate) enum Refusal {
     /// The validator's first error. `name` is a listed tool's.
     InvalidArguments { name: String, error: String },
     NotAllowed,
+    /// A folder write in a conversation in plan mode, where the work folder is read-only.
+    PlanMode,
     ConversationEnded,
     TimedOut,
     Cancelled,
@@ -93,6 +106,9 @@ impl Refusal {
                 format!("Invalid arguments: {error}. Call {name} again with arguments that match its inputSchema.")
             }
             Refusal::NotAllowed => "The user did not allow this call.".into(),
+            Refusal::PlanMode => {
+                "Plan mode: the work folder is read-only. Describe the change instead; the person can switch the mode.".into()
+            }
             Refusal::ConversationEnded => "The conversation ended.".into(),
             Refusal::TimedOut => "The tool did not answer in time.".into(),
             Refusal::Cancelled => "Cancelled.".into(),
@@ -161,22 +177,50 @@ pub(crate) enum Spent {
     Steps,
     Calls,
     InvalidCalls,
+    SameFailure,
 }
 
 /// The counts of one turn. The loop asks it before each step and each call, and tells it how
 /// each call went.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct TurnBudget {
     steps: u32,
     calls_in_step: u32,
     calls: u32,
     invalid_in_a_row: u32,
+    /// The last failure a tool answered — its name and text — and how many times in a row.
+    last_failure: Option<(String, String)>,
+    same_failure_in_a_row: u32,
     spent: Option<Spent>,
+    /// The caps: steps a turn, calls a step, calls a turn.
+    max_steps: u32,
+    max_calls_in_step: u32,
+    max_calls: u32,
 }
 
 impl TurnBudget {
     pub(crate) fn new() -> Self {
-        Self::default()
+        Self::with_caps(STEPS_PER_TURN, CALLS_PER_STEP, CALLS_PER_TURN)
+    }
+
+    /// The budget of a coding turn (`CODING_*`).
+    pub(crate) fn coding() -> Self {
+        Self::with_caps(CODING_STEPS_PER_TURN, CODING_CALLS_PER_STEP, CODING_CALLS_PER_TURN)
+    }
+
+    fn with_caps(max_steps: u32, max_calls_in_step: u32, max_calls: u32) -> Self {
+        Self {
+            steps: 0,
+            calls_in_step: 0,
+            calls: 0,
+            invalid_in_a_row: 0,
+            last_failure: None,
+            same_failure_in_a_row: 0,
+            spent: None,
+            max_steps,
+            max_calls_in_step,
+            max_calls,
+        }
     }
 
     /// Before a model request that may offer tools. `Err` means: make the closing request instead.
@@ -184,7 +228,7 @@ impl TurnBudget {
         if let Some(spent) = self.spent {
             return Err(spent);
         }
-        if self.steps == STEPS_PER_TURN {
+        if self.steps == self.max_steps {
             self.spent = Some(Spent::Steps);
             return Err(Spent::Steps);
         }
@@ -196,8 +240,8 @@ impl TurnBudget {
     /// Before handing one of the model's calls to the gate. `Err` is the result the loop gives
     /// that call instead — never a silent drop, so every call still has a result.
     pub(crate) fn admit_call(&mut self) -> Result<(), Refusal> {
-        if self.spent.is_some() || self.calls_in_step == CALLS_PER_STEP || self.calls == CALLS_PER_TURN {
-            if self.calls == CALLS_PER_TURN {
+        if self.spent.is_some() || self.calls_in_step == self.max_calls_in_step || self.calls == self.max_calls {
+            if self.calls == self.max_calls {
                 self.spent.get_or_insert(Spent::Calls);
             }
             return Err(Refusal::BudgetSpent);
@@ -216,6 +260,25 @@ impl TurnBudget {
             }
         } else {
             self.invalid_in_a_row = 0;
+        }
+    }
+
+    /// After a tool answered an admitted call. [`SAME_FAILURE_IN_A_ROW`] answers that fail with
+    /// the same text from the same tool spend the budget; any other answer starts the count again.
+    pub(crate) fn record_answer(&mut self, name: &str, ok: bool, text: &str) {
+        if ok {
+            self.last_failure = None;
+            self.same_failure_in_a_row = 0;
+            return;
+        }
+        if self.last_failure.as_ref().is_some_and(|(n, t)| n == name && t == text) {
+            self.same_failure_in_a_row += 1;
+        } else {
+            self.last_failure = Some((name.to_string(), text.to_string()));
+            self.same_failure_in_a_row = 1;
+        }
+        if self.same_failure_in_a_row == SAME_FAILURE_IN_A_ROW {
+            self.spent.get_or_insert(Spent::SameFailure);
         }
     }
 
@@ -316,6 +379,48 @@ mod tests {
         assert_eq!(budget.admit_call(), Err(Refusal::BudgetSpent));
         assert_eq!(budget.spent(), Some(Spent::Calls));
         assert_eq!(budget.begin_step(), Err(Spent::Calls));
+    }
+
+    #[test]
+    fn the_same_failure_three_times_in_a_row_spends_the_turn_and_anything_else_resets_the_count() {
+        let mut budget = TurnBudget::new();
+        budget.record_answer("ui_ask", false, "needs options");
+        budget.record_answer("ui_ask", false, "needs options");
+        budget.record_answer("ui_ask", true, "answered");
+        budget.record_answer("ui_ask", false, "needs options");
+        budget.record_answer("ui_ask", false, "needs an action");
+        budget.record_answer("other", false, "needs an action");
+        budget.record_answer("ui_ask", false, "needs an action");
+        assert_eq!(budget.spent(), None, "a success, another text or another tool starts again");
+        budget.record_answer("ui_ask", false, "needs an action");
+        budget.record_answer("ui_ask", false, "needs an action");
+        assert_eq!(budget.spent(), Some(Spent::SameFailure));
+        assert_eq!(budget.begin_step(), Err(Spent::SameFailure));
+    }
+
+    #[test]
+    fn a_coding_turn_has_forty_steps_and_a_hundred_calls() {
+        let mut budget = TurnBudget::coding();
+        for step in 1..=CODING_STEPS_PER_TURN {
+            assert_eq!(budget.begin_step(), Ok(step));
+            for _ in 0..(if step <= 12 { CODING_CALLS_PER_STEP } else { 0 }) {
+                assert_eq!(budget.admit_call(), Ok(()), "step {step}");
+                budget.record(None);
+            }
+            if step <= 12 {
+                assert_eq!(budget.admit_call(), Err(Refusal::BudgetSpent), "eight a step");
+            }
+        }
+        // 12 × 8 = 96 calls so far: four more, then the turn's are spent.
+        assert_eq!(budget.begin_step(), Err(Spent::Steps));
+        let mut budget = TurnBudget::coding();
+        for _ in 0..13 {
+            budget.begin_step().unwrap();
+            for _ in 0..CODING_CALLS_PER_STEP {
+                let _ = budget.admit_call();
+            }
+        }
+        assert_eq!(budget.spent(), Some(Spent::Calls), "a hundred calls in all");
     }
 
     #[test]

@@ -141,7 +141,7 @@ export function Guide({ api }: { api: AppApi }) {
                       </Text>
                     </div>
                     {offer.needsKey ? (
-                      <Button label={w('설정에서 키 넣기', 'Add its key in Settings', '設定でキーを入力')} isDisabled={busy} onClick={toSettings} />
+                      <Button label={w('설정에서 키 입력', 'Add its key in Settings', '設定でキーを入力')} isDisabled={busy} onClick={toSettings} />
                     ) : (
                       <Button
                         variant="primary"
@@ -312,12 +312,12 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
           <ProgressBar
             label={
               p.checking
-                ? w('받아 둔 부분을 확인하는 중', 'Checking what was already downloaded', 'ダウンロード済みの部分を確認中')
+                ? w('다운로드한 부분을 확인하는 중', 'Checking what was already downloaded', 'ダウンロード済みの部分を確認中')
                 : p.what === 'engine'
-                  ? w('AI 엔진을 받는 중', 'Downloading the AI engine', 'AIエンジンをダウンロード中')
+                  ? w('AI 엔진 다운로드 중', 'Downloading the AI engine', 'AIエンジンをダウンロード中')
                   : startedLabel.current
-                    ? w(`AI 모델을 받는 중: ${startedLabel.current}`, `Downloading the model: ${startedLabel.current}`, `AIモデルをダウンロード中: ${startedLabel.current}`)
-                    : w('AI 모델을 받는 중', 'Downloading the model', 'AIモデルをダウンロード中')
+                    ? w(`AI 모델 다운로드 중: ${startedLabel.current}`, `Downloading the model: ${startedLabel.current}`, `AIモデルをダウンロード中: ${startedLabel.current}`)
+                    : w('AI 모델 다운로드 중', 'Downloading the model', 'AIモデルをダウンロード中')
             }
             value={p.received}
             max={Math.max(p.total, 1)}
@@ -348,7 +348,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
               label={v.phase.state === 'running' ? w('실행 중', 'Running', '実行中') : v.phase.state === 'starting' ? w('시작 중', 'Starting', '起動中') : w('준비됨', 'Ready', '準備完了')}
             />
           </Text>
-          <Text>{w('이 컴퓨터에 받아 둔 내장 모델로 바로 대화할 수 있습니다.', 'The built-in model is on this computer, ready to talk.', 'このコンピューターにダウンロード済みの内蔵モデルですぐに会話できます。')}</Text>
+          <Text>{w('이 컴퓨터에 다운로드한 내장 모델로 바로 대화할 수 있습니다.', 'The built-in model is on this computer, ready to talk.', 'このコンピューターにダウンロード済みの内蔵モデルですぐに会話できます。')}</Text>
           {caveat}
           <div className="actions">
             <Button variant="primary" label={w('사용하기', 'Use this', '使用する')} tooltip={sel.label} isDisabled={disabled} onClick={useBuiltIn} />
@@ -368,13 +368,13 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
           {failed}
           <Text role="status">
             {w(
-              `${paused.label} 받기를 ${gb(paused.received)} / ${gb(paused.total)} 에서 멈췄습니다. 이어서 받으면 받던 곳부터 이어집니다.`,
+              `${paused.label} 다운로드를 ${gb(paused.received)} / ${gb(paused.total)} 에서 일시중지했습니다. 이어서 다운로드하면 멈춘 곳부터 이어집니다.`,
               `The download of ${paused.label} stopped at ${gb(paused.received)} of ${gb(paused.total)}. Continuing picks up where it stopped.`,
               `${paused.label} のダウンロードは ${gb(paused.received)} / ${gb(paused.total)} で停止しました。再開すると、停止した位置から続きをダウンロードします。`,
             )}
           </Text>
           <div className="actions">
-            <Button variant="primary" label={w('이어서 받기', 'Continue', '再開')} icon={<Icon icon={Play} />} isDisabled={disabled} onClick={() => download(paused.id, paused.label)} />
+            <Button variant="primary" label={w('이어서 다운로드', 'Continue', '再開')} icon={<Icon icon={Play} />} isDisabled={disabled} onClick={() => download(paused.id, paused.label)} />
           </div>
         </>
       )
@@ -396,7 +396,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
     const missing = v.selected?.missing && (
       <Text>
         {w(
-          `전에 고른 모델(${v.selected.label})의 파일이 없어졌거나 바뀌었습니다.`,
+          `전에 선택한 모델(${v.selected.label})의 파일이 없어졌거나 바뀌었습니다.`,
           `The model chosen before (${v.selected.label}) is gone: its file was removed or has changed.`,
           `以前選んだモデル（${v.selected.label}）のファイルが削除されたか、変更されています。`,
         )}
@@ -412,10 +412,10 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
           <Text>
             <strong>{`${other.label} · ${gb(other.bytes)}`}</strong>
           </Text>
-          <Text>{w('이 컴퓨터에 받아 둔 모델이 있습니다. 다시 받지 않고 바로 씁니다.', 'A model downloaded earlier is on this computer. It is used as it is, with no new download.', 'このコンピューターにダウンロード済みのモデルがあります。再ダウンロードせずにそのまま使用します。')}</Text>
+          <Text>{w('이 컴퓨터에 다운로드한 모델이 있습니다. 다시 다운로드하지 않고 바로 씁니다.', 'A model downloaded earlier is on this computer. It is used as it is, with no new download.', 'このコンピューターにダウンロード済みのモデルがあります。再ダウンロードせずにそのまま使用します。')}</Text>
           {caveat}
           <div className="actions">
-            <Button variant="primary" label={w('받아 둔 모델 쓰기', 'Use the downloaded model', 'ダウンロード済みのモデルを使う')} isDisabled={disabled} onClick={() => apply(() => api.localModelUse(other.id), true)} />
+            <Button variant="primary" label={w('다운로드한 모델 사용', 'Use the downloaded model', 'ダウンロード済みのモデルを使う')} isDisabled={disabled} onClick={() => apply(() => api.localModelUse(other.id), true)} />
           </div>
         </>
       )
@@ -453,7 +453,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
         </Text>
         <Text type="supporting">
           {w(
-            `이 컴퓨터의 램(RAM)이 ${memory(v.ramBytes)} 라서, 이 컴퓨터에서 무리 없이 돌아가는 이 모델을 골랐습니다.`,
+            `이 컴퓨터의 램(RAM)이 ${memory(v.ramBytes)} 라서, 이 컴퓨터에서 무리 없이 돌아가는 이 모델을 선택했습니다.`,
             `This computer has ${memory(v.ramBytes)} of memory, so it picked this model, which runs comfortably on it.`,
             `このコンピューターのメモリ（RAM）は ${memory(v.ramBytes)} なので、このコンピューターで無理なく動くこのモデルを選びました。`,
           )}
@@ -461,7 +461,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
         </Text>
         <Text type="supporting">
           {w(
-            '받는 도중에 일시중지했다가 나중에 이어서 받을 수 있고, 앱을 껐다 켜도 이어집니다.',
+            '다운로드 도중에 일시중지했다가 나중에 이어서 다운로드할 수 있고, 앱을 껐다 켜도 이어집니다.',
             'You can pause the download and continue it later, even after quitting the app.',
             'ダウンロードは途中で一時停止して後から再開でき、アプリを終了して再起動しても続きから再開されます。',
           )}
@@ -470,7 +470,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
         <div className="actions">
           <Button
             variant="primary"
-            label={`${w('내장 모델 받기', 'Get the built-in model', '内蔵モデルをダウンロード')} · ${gb(m.bytes)}`}
+            label={`${w('내장 모델 다운로드', 'Get the built-in model', '内蔵モデルのダウンロード')} · ${gb(m.bytes)}`}
             icon={<Icon icon={Download} />}
             isDisabled={disabled}
             onClick={() => download(m.id, m.label)}
@@ -487,7 +487,7 @@ function BuiltInModelCard({ api, action, otherBusy }: { api: AppApi; action: Ret
         </SectionTitle>
         <Text>
           {w(
-            '이 앱이 내장 AI 모델을 이 컴퓨터에 받습니다. 계정은 필요 없고, 대화는 이 컴퓨터 안에서만 처리됩니다.',
+            '이 앱이 내장 AI 모델을 이 컴퓨터에 다운로드합니다. 계정은 필요 없고, 대화는 이 컴퓨터 안에서만 처리됩니다.',
             'The app downloads its built-in AI model to this computer. No account is needed, and your conversations are processed only on this computer.',
             'このアプリが内蔵AIモデルをこのコンピューターにダウンロードします。アカウントは不要で、会話はこのコンピューター内でのみ処理されます。',
           )}

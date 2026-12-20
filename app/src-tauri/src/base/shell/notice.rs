@@ -134,8 +134,8 @@ mod tests {
 
     #[test]
     fn the_text_says_what_and_where() {
-        let what = ("Codex 등록을 고치지 못했습니다.", "Could not update Codex.", "Codex の登録を修正できませんでした。");
-        assert_eq!(body(what, Section::Agents, UiLang::Ko), "Codex 등록을 고치지 못했습니다. 설정 › AI 에이전트에서 확인해 주세요.");
+        let what = ("Codex 등록을 수정하지 못했습니다.", "Could not update Codex.", "Codex の登録を修正できませんでした。");
+        assert_eq!(body(what, Section::Agents, UiLang::Ko), "Codex 등록을 수정하지 못했습니다. 설정 › AI 에이전트에서 확인해 주세요.");
         assert_eq!(body(what, Section::Agents, UiLang::En), "Could not update Codex. Check Settings › AI agents.");
         assert_eq!(body(what, Section::Agents, UiLang::Ja), "Codex の登録を修正できませんでした。設定 › AIエージェントで確認してください。");
         for s in Section::ALL {

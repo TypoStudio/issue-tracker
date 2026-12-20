@@ -182,6 +182,7 @@ pub(crate) async fn add_with(
             account: None,
             socket: None,
             served_model: None,
+            served_body: None,
         })
     } else if let Some(preset) = runners::cli_preset(&input.provider) {
         let variable = credential_variable(preset.r#type).ok_or_else(|| {
@@ -591,7 +592,7 @@ pub async fn remove(ctx: &dyn RuntimeContext, id: &str) -> Result<(), AccountErr
 #[cfg(unix)]
 fn remove_directory(cli: &CliRunner) -> Result<(), AccountError> {
     let refused =
-        || AccountError::DirUnavailable("계정 폴더를 확인할 수 없어 지우지 않았습니다.".into());
+        || AccountError::DirUnavailable("계정 폴더를 확인할 수 없어 삭제하지 않았습니다.".into());
     let Some(dir) = cli.account_dir.as_deref() else {
         return Ok(());
     };
@@ -618,7 +619,7 @@ fn remove_directory(_cli: &CliRunner) -> Result<(), AccountError> {
 /// its record, which says what is sent to that server.
 fn not_app_run(runner: &Runner) -> Result<(), AccountError> {
     if crate::runtime::managed_http::is_managed(runner) {
-        return Err(AccountError::Rejected("앱이 관리하는 에이전트라 여기서 바꾸거나 지울 수 없습니다.".into()));
+        return Err(AccountError::Rejected("앱이 관리하는 에이전트라 여기서 변경하거나 삭제할 수 없습니다.".into()));
     }
     Ok(())
 }
@@ -779,7 +780,7 @@ pub async fn set_models(
     }
     if list.len() > MODELS_MAX {
         return Err(AccountError::Rejected(format!(
-            "모델은 {MODELS_MAX}개까지 고를 수 있습니다."
+            "모델은 {MODELS_MAX}개까지 선택할 수 있습니다."
         )));
     }
     let _write = runners::write_lock().await;
@@ -853,8 +854,16 @@ pub async fn set_defaults_with_model(
             cli.default_mode = mode;
         }
         Runner::Http(http) => {
-            if effort.is_some() || mode.as_deref().is_some_and(|mode| !matches!(mode, "default" | "bypassPermissions")) {
-                return Err(AccountError::Rejected("HTTP 계정은 기본 권한 또는 도구 확인 생략만 지원합니다.".into()));
+            // The modes the tool gate tells apart (`ToolGate::unasked`); the same list as a
+            // conversation's `set-mode` on an HTTP runner takes.
+            if effort.is_some()
+                || mode
+                    .as_deref()
+                    .is_some_and(|mode| !matches!(mode, "default" | "plan" | "acceptEdits" | "autoEdit" | "bypassPermissions"))
+            {
+                return Err(AccountError::Rejected(
+                    "HTTP 계정의 기본 권한은 기본·계획·파일 편집 허용·전체 허용만 쓸 수 있습니다.".into(),
+                ));
             }
             http.account.get_or_insert_with(Default::default).default_mode = mode;
         }

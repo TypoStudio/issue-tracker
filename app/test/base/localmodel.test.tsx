@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { App, type ScreenName } from '../../src/base/App'
-import type { LocalModelStatus } from '../../src/base/platform/dto'
+import type { LocalModelAdapter, LocalModelStatus } from '../../src/base/platform/dto'
 import { createFakeApi, type FakeState } from '../../src/base/platform/fake'
 import { accountView } from '../../src/base/platform/accounts'
 import { errorText } from '../../src/base/ui'
@@ -83,7 +83,7 @@ describe('built-in model settings section', () => {
     expect(f.calls).toContainEqual({ name: 'localModelStop', args: 'gemma-4-e4b' })
     fireEvent.click((await card()).getByRole('button', { name: 'Remove' }))
     await screen.findByText('Remove Gemma 4 E4B?')
-    expect(screen.getByText(/The model file is deleted/)).toBeTruthy()
+    expect(screen.getByText(/The model file \(5\.\d GB\) is deleted from this computer/)).toBeTruthy()
     expect(f.calls.map((c) => c.name)).not.toContain('localModelRemove')
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
     expect(f.calls.map((c) => c.name)).not.toContain('localModelRemove')
@@ -94,7 +94,7 @@ describe('built-in model settings section', () => {
     await screen.findAllByRole('button', { name: /^Download/ })
   })
   it('shows a failure with a way to retry and to remove', async () => {
-    const failed = { kind: 'pinned' as const, id: 'gemma-4-e4b', label: 'Gemma 4 E4B', bytes: 5.1e9, ctx: 32768, tools: 'yes' as const, source: 'pinned', missing: false, engine: 'llama' as const, server: 'failed' as const, failure: 'The server could not start.' }
+    const failed = { kind: 'pinned' as const, id: 'gemma-4-e4b', label: 'Gemma 4 E4B', bytes: 5.1e9, ctx: 32768, tools: 'yes' as const, source: 'pinned', missing: false, engine: 'llama' as const, server: 'failed' as const, failure: 'The server could not start.', removal: 'deletes_file' as const, arch: null, adapters: [] }
     const f = await settings('ready', { phase: { state: 'failed', message: 'The server could not start.' }, added: [failed] })
     await screen.findAllByText('The server could not start.')
     expect((await card()).getByRole('button', { name: 'Remove' })).toBeTruthy()
@@ -196,7 +196,8 @@ const usable = { id: 'f_a', label: 'Llama 3.2 3B', source: 'lmstudio', bytes: 2e
 const tensors = { id: 'f_b', label: 'qwen2.5:7b', source: 'ollama', bytes: 4.7e9, usable: false, reason: 'ollama_tensors', ctx: null, quant: null, engine: 'llama' } as const
 const selected = (kind: 'pinned' | 'found' | 'hub', patch: object = {}) => ({
   kind, id: 'x', label: 'Some model', bytes: 2e9, ctx: 4096, tools: 'unknown' as const, source: 'ollama', missing: false,
-  engine: 'llama' as const, server: 'stopped' as const, failure: null, ...patch,
+  engine: 'llama' as const, server: 'stopped' as const, failure: null,
+  removal: kind === 'found' ? ('found_file' as const) : ('deletes_file' as const), arch: null as string | null, adapters: [] as LocalModelAdapter[], ...patch,
 })
 
 describe('found and hub models', () => {
@@ -310,15 +311,23 @@ describe('found and hub models', () => {
     await waitFor(() => expect(f.calls).toContainEqual({ name: 'localModelDownload', args: 'h_qwen' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
-  it('words the removal by kind', async () => {
+  it('says whether removing deletes the file or only takes it off the list', async () => {
     await open(await settings('ready', { added: [selected('found')] }))
-    fireEvent.click((await card()).getByRole('button', { name: 'Forget' }))
-    await screen.findByText('Forget Some model?')
-    expect(screen.getByText(/the file stays where it is/)).toBeTruthy()
+    fireEvent.click((await card()).getByRole('button', { name: 'Remove' }))
+    await screen.findByText('Remove Some model?')
+    expect(screen.getByText(/already on this computer \(Ollama\), so it is only removed from this list/)).toBeTruthy()
     cleanup()
     await open(await settings('ready', { added: [selected('hub', { source: 'huggingface' })] }))
     fireEvent.click((await card()).getByRole('button', { name: 'Remove' }))
-    await screen.findByText(/The model file is deleted/)
+    await screen.findByText(/The model file \(2\.0 GB\) is deleted from this computer/)
+    cleanup()
+    await open(await settings('ready', { added: [selected('hub', { source: 'huggingface', removal: 'shared_file' })] }))
+    fireEvent.click((await card()).getByRole('button', { name: 'Remove' }))
+    await screen.findByText(/Another Ari app uses this model file, so it is only removed from this list/)
+    cleanup()
+    await open(await settings('ready', { added: [selected('pinned', { removal: 'unsure' })] }))
+    fireEvent.click((await card()).getByRole('button', { name: 'Remove' }))
+    await screen.findByText(/could not be checked, so it is only removed from this list/)
   })
   it('shows the tools badge per value', async () => {
     for (const [tools, text] of [['yes', 'Works with the app’s features'], ['no', 'Chat only'], ['unknown', null]] as const) {
@@ -394,10 +403,10 @@ describe('found and hub models', () => {
     await waitFor(() => expect(f.calls).toContainEqual({ name: 'localModelUse', args: 'gemma-4-e4b' }))
     await waitFor(() => expect(within(screen.getAllByRole('group', { name: 'Gemma 4 E4B' })[0]!).getByText('Default')).toBeTruthy())
   })
-  it('says a missing file is gone and offers to forget it', async () => {
+  it('says a missing file is gone and offers to remove it', async () => {
     await settings('ready', { added: [selected('found', { missing: true })] })
     await screen.findByText(/gone or has changed/)
-    expect((await card()).getByRole('button', { name: 'Forget' })).toBeTruthy()
+    expect((await card()).getByRole('button', { name: 'Remove' })).toBeTruthy()
   })
   it('disables row actions while a trial is starting', async () => {
     await settings('ready', { phase: { state: 'starting' }, added: [selected('pinned', { server: 'starting' })] })
@@ -407,6 +416,54 @@ describe('found and hub models', () => {
     goTab('More models')
     const row = within(await screen.findByRole('group', { name: 'Qwen3 4B' }))
     expect((row.getByRole('button', { name: 'Download' }) as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true')
+  })
+})
+
+describe('LoRA adapters', () => {
+  const lora = (patch: Partial<LocalModelAdapter> = {}): LocalModelAdapter => ({ id: 'gemma-4-e4b.lora-tone-1a2b3c4d', kind: 'hub', label: 'Tone LoRA', bytes: 2e8, source: 'example/tone-lora', missing: false, ...patch })
+  const gemma = (patch: object = {}) => selected('pinned', { id: 'gemma-4-e4b', label: 'Gemma 4 E4B', source: 'pinned', arch: 'gemma4', ...patch })
+  it('lists a LoRA hub entry with a badge and its base model, and adds it to a chosen model by ids', async () => {
+    const f = await open(await settings('ready', { added: [gemma()] }))
+    goTab('More models')
+    const row = within(await screen.findByRole('group', { name: 'Gemma 4 Tone LoRA' }))
+    expect(row.getByText('LoRA')).toBeTruthy()
+    expect(row.getByText('Base model: google/gemma-4-e4b')).toBeTruthy()
+    expect(row.queryByRole('button', { name: 'Download' })).toBeNull()
+    expect((row.getByRole('combobox') as HTMLSelectElement).value).toBe('gemma-4-e4b')
+    fireEvent.click(row.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(f.calls).toContainEqual({ name: 'localModelLoraDownload', args: { model: 'gemma-4-e4b', lora: 'h_lora' } }))
+    await waitFor(() => expect(screen.getAllByText('Tone LoRA', { exact: false }).length).toBeGreaterThan(0))
+  })
+  it('offers no model of another architecture, and says to add a matching one', async () => {
+    await open(await settings('ready', { added: [gemma({ arch: 'llama' })] }))
+    goTab('More models')
+    const row = within(await screen.findByRole('group', { name: 'Gemma 4 Tone LoRA' }))
+    expect(row.queryByRole('combobox')).toBeNull()
+    expect(row.getByText(/Add a matching base model \(gemma4\) first/)).toBeTruthy()
+  })
+  it('lists a model’s adapters and removes one after asking', async () => {
+    const f = await settings('ready', { added: [gemma({ adapters: [lora(), lora({ id: 'gemma-4-e4b.lora-picked', kind: 'found', label: 'mine', source: 'picked', missing: true })] })] })
+    await screen.findByText('Tone LoRA')
+    expect(screen.getByText('example/tone-lora')).toBeTruthy()
+    expect(screen.getByText('File missing')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove LoRA Tone LoRA' }))
+    await screen.findByText(/downloaded LoRA file is deleted/)
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(f.calls).toContainEqual({ name: 'localModelLoraRemove', args: { model: 'gemma-4-e4b', lora: 'gemma-4-e4b.lora-tone-1a2b3c4d' } }))
+  })
+  it('picks a LoRA file for a llama.cpp model only', async () => {
+    const mlx = selected('found', { id: 'f_mlx', label: 'MLX model', engine: 'mlx' })
+    const f = await settings('ready', { added: [gemma(), mlx] })
+    await screen.findAllByText('MLX model')
+    const buttons = screen.getAllByRole('button', { name: 'Pick a LoRA file…' })
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0]!)
+    await waitFor(() => expect(f.calls).toContainEqual({ name: 'localModelLoraPick', args: 'gemma-4-e4b' }))
+    await screen.findByText('my-lora')
+  })
+  it('says a LoRA is downloading', async () => {
+    await settings('ready', { phase: { state: 'downloading', what: 'adapter', received: 1, total: 2 }, added: [gemma()] })
+    await screen.findByText('Downloading the LoRA')
   })
 })
 
