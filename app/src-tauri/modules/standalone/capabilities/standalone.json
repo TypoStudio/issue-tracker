@@ -37,6 +37,7 @@
     "allow-standalone-source-conflict-to-agent",
     "allow-standalone-source-new-issue",
     "allow-standalone-source-set-auto-reflect",
+    "allow-standalone-source-set-work-branch",
     "allow-standalone-source-open-folder",
     "allow-standalone-source-remove"
   ]

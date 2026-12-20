@@ -165,6 +165,7 @@ export function createTauriApi(
     sourceConflictToAgent: () => ipc('standalone_source_conflict_to_agent'),
     sourceNewIssue: () => ipc('standalone_source_new_issue'),
     sourceSetAutoReflect: (on) => ipc('standalone_source_set_auto_reflect', { input: { on } }),
+    sourceSetWorkBranch: (name) => ipc('standalone_source_set_work_branch', { input: { name } }),
     sourceOpenFolder: () => ipc('standalone_source_open_folder'),
     sourceRemove: () => ipc('standalone_source_remove'),
     localModelStatus: () => ipc('localmodel_status'), // New: the localmodel module's; the settings window's.

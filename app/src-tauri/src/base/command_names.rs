@@ -157,6 +157,7 @@ pub const ALL: &[&str] = &[
     "standalone_source_conflict_to_agent",
     "standalone_source_new_issue",
     "standalone_source_set_auto_reflect",
+    "standalone_source_set_work_branch",
     "standalone_source_open_folder",
     "standalone_source_remove",
     "standalone_renew_login",
@@ -239,6 +240,7 @@ pub const STANDALONE_COMMANDS: &[&str] = &[
     "standalone_source_conflict_to_agent",
     "standalone_source_new_issue",
     "standalone_source_set_auto_reflect",
+    "standalone_source_set_work_branch",
     "standalone_source_open_folder",
     "standalone_source_remove",
     "standalone_renew_login",
@@ -369,6 +371,7 @@ pub const STANDALONE_PAGE: &[&str] = &[
     "standalone_source_conflict_to_agent",
     "standalone_source_new_issue",
     "standalone_source_set_auto_reflect",
+    "standalone_source_set_work_branch",
     "standalone_source_open_folder",
     "standalone_source_remove",
 ];

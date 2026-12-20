@@ -104,6 +104,8 @@ export function StandaloneSource({
   const w = useWords()
   const action = useAction()
   const [confirm, setConfirm] = useState<'remove' | 'commitUpdate' | 'revert' | null>(null)
+  // 작업 브랜치 바꾸기 (고급): the name being typed, while its dialog is open.
+  const [branchDraft, setBranchDraft] = useState<string | null>(null)
   const s = v.source
   if (!s?.offered) return null
   const state = s.state
@@ -126,6 +128,7 @@ export function StandaloneSource({
   // The rare ones, kept out of the card's row.
   const more = [
     ...(state?.previous ? [{ label: w('업데이트 되돌리기', 'Undo the update', '更新を取り消す'), icon: <Icon icon={Undo2} />, isDisabled: working, onClick: () => setConfirm('revert') }] : []),
+    ...(state?.installed ? [{ label: w('작업 브랜치 바꾸기', 'Change the work branch', '作業ブランチを変更'), icon: <Icon icon={GitBranch} />, isDisabled: working, onClick: () => setBranchDraft(state.workBranch) }] : []),
     ...(active ? [{ label: w('패키지로 돌아가기', 'Go back to the package', 'パッケージに戻す'), icon: <Icon icon={ArrowLeft} />, isDisabled: working, onClick: () => void apply('sourceUse', () => api.sourceUse(false)) }] : []),
     { type: 'divider' as const },
     { label: removeLabel, icon: <Icon icon={Trash2} />, variant: 'destructive' as const, isDisabled: working, onClick: () => setConfirm('remove') },
@@ -155,6 +158,7 @@ export function StandaloneSource({
               <Icon icon={GitBranch} />
               <Text type="supporting">
                 {w('고친 내용은 원래 소스와 따로 저장됩니다', 'Your changes are kept apart from the original source', '直した内容は元のソースとは別に保存されます')}
+                {state.workBranch ? w(` · 작업 브랜치 ${state.workBranch}`, ` · work branch ${state.workBranch}`, ` · 作業ブランチ ${state.workBranch}`) : ''}
                 {s.uncommitted ? w(` · 아직 저장 전인 파일 ${s.uncommitted}개`, ` · ${s.uncommitted} file(s) not saved yet`, ` · まだ保存していないファイル ${s.uncommitted} 件`) : ''}
               </Text>
             </div>
@@ -234,6 +238,45 @@ export function StandaloneSource({
           </>
         ) : null}
       </div>
+      {branchDraft !== null ? (
+        <Dialog isOpen width={460} aria-label={w('작업 브랜치 바꾸기', 'Change the work branch', '作業ブランチを変更')} onOpenChange={(open) => !open && setBranchDraft(null)}>
+          <Layout
+            header={<DialogHeader title={w('작업 브랜치 바꾸기', 'Change the work branch', '作業ブランチを変更')} onOpenChange={(open) => !open && setBranchDraft(null)} />}
+            content={
+              <LayoutContent>
+                <div className="stack">
+                  <TextInput label={w('작업 브랜치', 'Work branch', '作業ブランチ')} value={branchDraft} onChange={setBranchDraft} width="100%" hasAutoFocus />
+                  <Text type="supporting">
+                    {w(
+                      '소스 폴더를 이 브랜치로 바꾸고(git switch), 달라진 부분을 다시 만듭니다. 없는 이름이면 지금 상태에서 새 브랜치를 만들고, 있는 브랜치로는 아직 저장 전인 파일이 없을 때만 바꿉니다. main·develop 은 쓸 수 없고, 바꾸면 지난 업데이트는 되돌릴 수 없습니다.',
+                      'The source folder switches to this branch (git switch) and what differs is rebuilt. A new name makes a new branch from where the folder is; a branch that exists is switched to only with nothing unsaved. main and develop cannot be used, and the last update can no longer be undone afterwards.',
+                      'ソースフォルダーをこのブランチに切り替え（git switch）、変わった部分を再ビルドします。ない名前なら今の状態から新しいブランチを作り、既存のブランチには保存前のファイルがないときだけ切り替えます。main・develop は使えず、切り替えると前回の更新は取り消せなくなります。',
+                    )}
+                  </Text>
+                </div>
+              </LayoutContent>
+            }
+            footer={
+              <LayoutFooter hasDivider>
+                <div className="actions">
+                  <Button label={w('취소', 'Cancel', 'キャンセル')} variant="ghost" onClick={() => setBranchDraft(null)} />
+                  <Button
+                    label={w('바꾸기', 'Change', '変更')}
+                    icon={<Icon icon={GitBranch} />}
+                    variant="primary"
+                    isDisabled={!branchDraft.trim() || branchDraft.trim() === state?.workBranch}
+                    onClick={() => {
+                      const name = branchDraft.trim()
+                      setBranchDraft(null)
+                      void apply('sourceWorkBranch', () => api.sourceSetWorkBranch(name))
+                    }}
+                  />
+                </div>
+              </LayoutFooter>
+            }
+          />
+        </Dialog>
+      ) : null}
       <AlertDialog
         isOpen={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
@@ -456,6 +499,8 @@ function Wizard({
   const [inspection, setInspection] = useState<SourceInspection | null>(null)
   const [checking, setChecking] = useState(false)
   const [recheck, setRecheck] = useState(0)
+  // 고급: a work branch of the user's own; empty lets the app pick (my/work, or the folder's own).
+  const [workBranch, setWorkBranch] = useState('')
   const check = () => action.run(async () => setReq(await api.sourceCheck()))
   useEffect(() => {
     void check()
@@ -532,7 +577,7 @@ function Wizard({
           isLoading={action.busy}
           onClick={() =>
             void action.run(async () => {
-              await api.sourceBegin({ mode, dir: inspection?.dir ?? dir, github: github === '' ? null : github === 'yes' })
+              await api.sourceBegin({ mode, dir: inspection?.dir ?? dir, github: github === '' ? null : github === 'yes', workBranch: workBranch.trim() || null })
               await refresh()
               setStep('build')
             })
@@ -684,6 +729,21 @@ function Wizard({
                   ) : !dir.trim() ? (
                     <Text type="supporting">{w('폴더를 고르거나 경로를 적어 주세요.', 'Choose a folder or type its path.', 'フォルダーを選ぶか、パスを入力してください。')}</Text>
                   ) : null}
+                  <Fold defaultIsOpen={!!workBranch} trigger={w('고급', 'Advanced', '詳細設定')}>
+                    <TextInput
+                      label={w('작업 브랜치', 'Work branch', '作業ブランチ')}
+                      description={w(
+                        '고친 내용이 저장될 git 브랜치입니다. 비워 두면 앱이 정합니다. 없는 이름이면 새로 만들고, main·develop 은 쓸 수 없습니다.',
+                        'The git branch your changes are saved on. Leave it empty and the app picks one. A new name is made as a new branch; main and develop cannot be used.',
+                        '直した内容を保存する git ブランチです。空欄ならアプリが決めます。ない名前なら新しく作り、main・develop は使えません。',
+                      )}
+                      value={workBranch}
+                      onChange={setWorkBranch}
+                      placeholder={(mode === 'linked' ? inspection?.workBranch : null) ?? 'my/work'}
+                      isOptional
+                      width="100%"
+                    />
+                  </Fold>
                 </>
               ) : null}
               {step === 'build' ? (

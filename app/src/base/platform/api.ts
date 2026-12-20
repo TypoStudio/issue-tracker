@@ -231,7 +231,8 @@ export interface AppApi {
   /** The native folder picker; null when cancelled. */
   sourcePickFolder(): Promise<string | null>
   sourceInspect(mode: 'cloned' | 'linked', dir: string): Promise<SourceInspection>
-  sourceBegin(input: { mode: 'cloned' | 'linked'; dir: string; github: boolean | null }): Promise<StandaloneView>
+  /** `workBranch` (고급) names the work branch; null lets the app pick it. */
+  sourceBegin(input: { mode: 'cloned' | 'linked'; dir: string; github: boolean | null; workBranch?: string | null }): Promise<StandaloneView>
   /** Runs what is left of the install, or rebuilds what a finished one lacks. */
   sourceResume(): Promise<StandaloneView>
   sourceCancel(): Promise<void>
@@ -248,6 +249,8 @@ export interface AppApi {
   /** Opens the new-issue page of the product's own project. */
   sourceNewIssue(): Promise<void>
   sourceSetAutoReflect(on: boolean): Promise<StandaloneView>
+  /** 작업 브랜치 바꾸기 (고급): runs as the source job; the view says how it went. */
+  sourceSetWorkBranch(name: string): Promise<StandaloneView>
   sourceOpenFolder(): Promise<void>
   /** Forgets the source install (the folder stays) and goes back to the package. */
   sourceRemove(): Promise<StandaloneView>

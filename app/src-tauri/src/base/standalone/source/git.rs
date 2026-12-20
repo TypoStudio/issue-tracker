@@ -133,6 +133,30 @@ pub async fn stream_command(mut cmd: tokio::process::Command, log: &(dyn Fn(Stri
     }
 }
 
+/// Why `name` cannot be a work branch, or `None` when it can: git's own rules for a branch name
+/// (`git check-ref-format --branch`), and never a branch the official repository merges into.
+pub fn work_branch_problem(name: &str) -> Option<&'static str> {
+    if name.is_empty() {
+        return Some("empty");
+    }
+    if super::PROTECTED_BRANCHES.contains(&name) {
+        return Some("protected");
+    }
+    let bad_char = |c: char| c.is_control() || c.is_whitespace() || "~^:?*[\\".contains(c);
+    let bad = name.starts_with('-')
+        || name.starts_with('/')
+        || name.ends_with('/')
+        || name.ends_with('.')
+        || name == "@"
+        || name == "HEAD"
+        || name.contains("..")
+        || name.contains("//")
+        || name.contains("@{")
+        || name.chars().any(bad_char)
+        || name.split('/').any(|part| part.starts_with('.') || part.ends_with(".lock"));
+    bad.then_some("invalid")
+}
+
 /// The folder's git directory: `.git` itself, or where a `.git` file (a worktree, a submodule)
 /// points.
 pub fn git_dir(dir: &Path) -> Option<PathBuf> {
@@ -283,6 +307,19 @@ mod tests {
         let remotes = vec![("upstream".to_string(), "x".to_string()), ("upstream-2".to_string(), "y".to_string())];
         assert_eq!(free_remote_name(&remotes, "upstream"), "upstream-3");
         assert_eq!(free_remote_name(&[], "upstream"), "upstream");
+    }
+
+    #[test]
+    fn a_work_branch_name_follows_gits_rules_and_is_never_main_or_develop() {
+        for ok in ["my/work", "feature/x-1", "oldpiano", "작업/브랜치"] {
+            assert_eq!(work_branch_problem(ok), None, "{ok}");
+        }
+        assert_eq!(work_branch_problem(""), Some("empty"));
+        assert_eq!(work_branch_problem("main"), Some("protected"));
+        assert_eq!(work_branch_problem("develop"), Some("protected"));
+        for bad in ["-x", "/x", "x/", "x.", "x.lock", "a..b", "a//b", "a@{b", "a b", "a~1", "a^", "a:b", "a?", "a*", "a[b", "a\\b", ".x", "a/.x", "HEAD", "@"] {
+            assert_eq!(work_branch_problem(bad), Some("invalid"), "{bad}");
+        }
     }
 
     #[test]

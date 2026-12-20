@@ -547,6 +547,7 @@ pub fn run() {
             standalone::source::commands::standalone_source_new_issue,
             #[cfg(feature = "standalone")]
             standalone::source::commands::standalone_source_set_auto_reflect,
+            standalone::source::commands::standalone_source_set_work_branch,
             #[cfg(feature = "standalone")]
             standalone::source::commands::standalone_source_open_folder,
             #[cfg(feature = "standalone")]

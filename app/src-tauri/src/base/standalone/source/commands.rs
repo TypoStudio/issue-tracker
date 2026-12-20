@@ -386,6 +386,34 @@ pub struct BeginInput {
     pub mode: Mode,
     pub dir: String,
     pub github: Option<bool>,
+    /// 고급: the work branch the user named, instead of the one the app would pick.
+    #[serde(default)]
+    pub work_branch: Option<String>,
+}
+
+/// What the page says of a work branch name [`git::work_branch_problem`] refuses.
+fn work_branch_refused(problem: &str) -> IpcError {
+    let message = match problem {
+        "empty" => tr("작업 브랜치 이름을 적어 주세요", "Give the work branch a name", "作業ブランチの名前を入力してください"),
+        "protected" => tr(
+            "main·develop 은 공식 저장소를 따라가는 브랜치라 작업 브랜치로 쓸 수 없습니다",
+            "main and develop follow the official repository, so they cannot be the work branch",
+            "main・develop は公式リポジトリに合わせるブランチのため、作業ブランチにはできません",
+        ),
+        _ => tr("git 브랜치 이름으로 쓸 수 없는 이름입니다", "That is not a name git takes for a branch", "git のブランチ名として使えない名前です"),
+    };
+    IpcError::new("WORK_BRANCH", message.to_string())
+}
+
+fn work_branch_taken(name: &str) -> String {
+    format!(
+        "{} ({name})",
+        tr(
+            "고치던 파일이 있어 이미 있는 브랜치로 바꿀 수 없습니다. 먼저 저장하거나 새 브랜치 이름을 적으세요",
+            "There are files being changed, so it cannot switch to a branch that exists. Save them first, or name a new branch",
+            "編集中のファイルがあるため、既存のブランチには切り替えられません。先に保存するか、新しいブランチ名を入力してください",
+        )
+    )
 }
 
 /// Starts an install: saves what was chosen and runs the steps in the background.
@@ -396,19 +424,36 @@ pub async fn standalone_source_begin(app: AppHandle, input: BeginInput) -> Resul
         return Err(IpcError::new("SOURCE_INSTALLED", tr("이미 소스 설치가 있습니다. 먼저 삭제하거나 연결을 해제하세요", "There is a source install already. Remove or unlink it first", "すでにソースインストールがあります。先に削除するか接続を解除してください").to_string()));
     }
     let dir = expand(&input.dir);
+    let wanted = input.work_branch.as_deref().map(str::trim).filter(|b| !b.is_empty()).map(str::to_string);
+    if let Some(problem) = wanted.as_deref().and_then(git::work_branch_problem) {
+        return Err(work_branch_refused(problem));
+    }
     let check_state = state.clone();
     let check_dir = dir.clone();
-    let inspection = tauri::async_runtime::spawn_blocking(move || match input.mode {
-        Mode::Cloned => inspect_new(&check_dir),
-        Mode::Linked => inspect_linked(git_in(&check_state, &check_dir, None).ok().as_ref(), &check_dir),
+    let check_wanted = wanted.clone();
+    let (inspection, taken) = tauri::async_runtime::spawn_blocking(move || match input.mode {
+        Mode::Cloned => (inspect_new(&check_dir), false),
+        Mode::Linked => {
+            let git = git_in(&check_state, &check_dir, None).ok();
+            let inspection = inspect_linked(git.as_ref(), &check_dir);
+            // `git switch` to a branch that exists cannot carry uncommitted changes; `-c` can.
+            let taken = check_wanted.as_deref().is_some_and(|name| {
+                inspection.branch.as_deref() != Some(name) && inspection.uncommitted > 0 && git.as_ref().is_some_and(|g| g.has_branch(name))
+            });
+            (inspection, taken)
+        }
     })
     .await
     .map_err(|e| IpcError::new("IO", e.to_string()))?;
     if !inspection.ok {
         return Err(IpcError::new("SOURCE_FOLDER", inspection.problem.unwrap_or_default()));
     }
-    let work_branch = match (input.mode, inspection.work_branch) {
-        (Mode::Linked, Some(branch)) => branch,
+    if taken {
+        return Err(IpcError::new("WORK_BRANCH", work_branch_taken(wanted.as_deref().unwrap_or_default())));
+    }
+    let work_branch = match (input.mode, wanted, inspection.work_branch) {
+        (_, Some(branch), _) => branch,
+        (Mode::Linked, None, Some(branch)) => branch,
         _ => WORK_BRANCH.to_string(),
     };
     let source = SourceState {
@@ -943,6 +988,79 @@ async fn update(app: &AppHandle, state: &SharedStandalone, commit_first: bool) -
         restart(app, state).await;
     }
     built
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkBranchInput {
+    pub name: String,
+}
+
+/// 작업 브랜치 바꾸기 (고급): the folder goes to another work branch, an existing one (only from a
+/// clean folder) or a new one made where the folder is (uncommitted changes go along), and what
+/// differs between the two is rebuilt. The update before it can no longer be taken back.
+#[tauri::command]
+pub async fn standalone_source_set_work_branch(app: AppHandle, input: WorkBranchInput) -> Result<StandaloneView, IpcError> {
+    let state = state_of(&app)?;
+    let source = installed_state(&state.layout)?;
+    let name = input.name.trim().to_string();
+    if let Some(problem) = git::work_branch_problem(&name) {
+        return Err(work_branch_refused(problem));
+    }
+    if name == source.work_branch {
+        return Ok(view_of(&state));
+    }
+    let git = git_in(&state, &source.dir, source.node_version.as_deref()).map_err(ipc)?;
+    let claim = state.source.claim("git", Vec::new()).ok_or_else(busy)?;
+    let job_state = state.clone();
+    tauri::async_runtime::spawn(async move {
+        let rt = Arc::clone(&job_state.source);
+        let mut moved = false;
+        let switched = async {
+            if git::operation_in_progress(&source.dir) {
+                return Err(fail(
+                    "GIT_BUSY",
+                    tr("소스 폴더에서 합치기가 진행 중입니다. 끝내거나 되돌린 뒤 바꾸세요", "A merge is under way in the source folder. Finish or abort it first", "ソースフォルダーでマージが進行中です。完了するか取り消してから切り替えてください"),
+                ));
+            }
+            let look = git.look();
+            let before = git.head().unwrap_or_default();
+            if git.has_branch(&name) {
+                if look.uncommitted > 0 {
+                    return Err(fail("SOURCE_UNCOMMITTED", work_branch_taken(&name)));
+                }
+                git.run(&["switch", &name]).map_err(|e| fail("GIT_FAILED", e))?;
+            } else {
+                git.run(&["switch", "-c", &name]).map_err(|e| fail("GIT_FAILED", e))?;
+            }
+            rt.log(format!("git switch {name}"));
+            let after = git.head().unwrap_or_default();
+            let mut now = SourceState::load(&job_state.layout).ok_or_else(|| fail("SOURCE_NOT_INSTALLED", ""))?;
+            now.work_branch = name.clone();
+            now.previous = None;
+            if let Ok((behind, titles)) = git.behind(&now.upstream_remote, UPSTREAM_BRANCH) {
+                now.behind = Some(behind);
+                now.behind_titles = titles;
+            }
+            save(&job_state.layout, &now)?;
+            let changed = git.changed_files(&before, &after);
+            moved = !changed.is_empty();
+            let plan = steps::rebuild_plan(&changed, super::wanted_node_version(&now.dir) != now.node_version);
+            rt.set_steps(plan.clone());
+            run_steps(&job_state, &plan).await
+        }
+        .await;
+        if let Err((code, detail)) = switched {
+            rt.log(format!("✗ {detail}"));
+            rt.fail(&code, detail);
+        }
+        if moved && super::active(&job_state.layout).is_some() && job_state.supervisor.ready().is_some() {
+            restart(&app, &job_state).await;
+        }
+        refresh(&job_state).await;
+        drop(claim);
+    });
+    Ok(view_of(&state))
 }
 
 /// 업데이트 되돌리기: the work branch back to before the last update (only while that update is
