@@ -133,6 +133,28 @@ pub async fn stream_command(mut cmd: tokio::process::Command, log: &(dyn Fn(Stri
     }
 }
 
+/// The folder's git directory: `.git` itself, or where a `.git` file (a worktree, a submodule)
+/// points.
+pub fn git_dir(dir: &Path) -> Option<PathBuf> {
+    let dot = dir.join(".git");
+    if dot.is_dir() {
+        return Some(dot);
+    }
+    let text = std::fs::read_to_string(&dot).ok()?;
+    let target = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let target = Path::new(target);
+    Some(if target.is_absolute() { target.to_path_buf() } else { dir.join(target) })
+}
+
+/// Whether a merge, rebase, cherry-pick or revert is under way in the folder: its files may hold
+/// conflict markers until it is finished or taken back. Read from the git directory, without git.
+pub fn operation_in_progress(dir: &Path) -> bool {
+    let Some(git_dir) = git_dir(dir) else { return false };
+    ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"]
+        .iter()
+        .any(|name| git_dir.join(name).exists())
+}
+
 /// `git remote -v` as (name, url), one per remote.
 pub fn parse_remotes(text: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -261,6 +283,47 @@ mod tests {
         let remotes = vec![("upstream".to_string(), "x".to_string()), ("upstream-2".to_string(), "y".to_string())];
         assert_eq!(free_remote_name(&remotes, "upstream"), "upstream-3");
         assert_eq!(free_remote_name(&[], "upstream"), "upstream");
+    }
+
+    #[test]
+    fn a_conflicted_merge_is_in_progress_until_it_is_committed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(tmp.path()).output().unwrap();
+        if !git(&["--version"]).status.success() {
+            return;
+        }
+        assert!(!operation_in_progress(tmp.path()), "no repository");
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "t@example.com"]);
+        git(&["config", "user.name", "t"]);
+        std::fs::write(tmp.path().join("a"), "1").unwrap();
+        git(&["add", "a"]);
+        git(&["commit", "-q", "-m", "one"]);
+        git(&["switch", "-q", "-c", "work"]);
+        std::fs::write(tmp.path().join("a"), "work").unwrap();
+        git(&["commit", "-q", "-am", "work"]);
+        git(&["switch", "-q", "main"]);
+        std::fs::write(tmp.path().join("a"), "main").unwrap();
+        git(&["commit", "-q", "-am", "main"]);
+        git(&["switch", "-q", "work"]);
+        assert!(!operation_in_progress(tmp.path()));
+        assert!(!git(&["merge", "main"]).status.success(), "the merge conflicts");
+        assert!(operation_in_progress(tmp.path()));
+        std::fs::write(tmp.path().join("a"), "both").unwrap();
+        git(&["commit", "-q", "-am", "merged"]);
+        assert!(!operation_in_progress(tmp.path()));
+
+        // A linked worktree keeps its merge state where its `.git` file points.
+        let wt = tmp.path().join("wt");
+        git(&["worktree", "add", "-q", "-b", "other", wt.to_str().unwrap(), "main~1"]);
+        assert_eq!(git_dir(&wt).map(|d| d.exists()), Some(true));
+        assert!(!operation_in_progress(&wt));
+        std::fs::write(wt.join("a"), "other").unwrap();
+        let in_wt = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&wt).output().unwrap();
+        in_wt(&["commit", "-q", "-am", "other"]);
+        assert!(!in_wt(&["merge", "main"]).status.success());
+        assert!(operation_in_progress(&wt));
+        assert!(!operation_in_progress(tmp.path()), "the main checkout is not the worktree");
     }
 
     #[cfg(unix)]

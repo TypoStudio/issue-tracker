@@ -1117,6 +1117,9 @@ pub async fn watch(app: AppHandle, state: SharedStandalone) {
     // 자동 반영: the code the running server started with, and the last look at it.
     let mut running: Option<(String, reflect::Fingerprint)> = None;
     let mut previous = reflect::Fingerprint::default();
+    // A restart of 자동 반영 that did not come up, with the code it tried: tried again once the code
+    // has changed from that and settled, rather than leaving the server down for good.
+    let mut broken: Option<reflect::Fingerprint> = None;
     loop {
         tokio::time::sleep(REFLECT_EVERY).await;
         let Some(source) = SourceState::load(&state.layout) else {
@@ -1138,6 +1141,31 @@ pub async fn watch(app: AppHandle, state: SharedStandalone) {
         }
 
         let origin = super::super::live_origin(&app);
+        if let Some(tried) = broken {
+            if !(source.active && source.auto_reflect) || origin.is_some() {
+                // Switched off, or started some other way.
+                broken = None;
+            } else if !state.source.busy() {
+                let dir = source.dir.clone();
+                let (now, mid_merge) = tauri::async_runtime::spawn_blocking(move || {
+                    (reflect::fingerprint(&dir, &reflect::SERVER_CODE), git::operation_in_progress(&dir))
+                })
+                .await
+                .unwrap_or_default();
+                if !mid_merge && reflect::settled_change(tried, previous, now) {
+                    eprintln!("[standalone] 서버 코드가 다시 바뀌어 시작해 봅니다 (자동 반영)");
+                    broken = match ensure_started(&app).await {
+                        Ok(_) => None,
+                        Err(e) => {
+                            eprintln!("[standalone] 소스 실행을 다시 시작하지 못했습니다: {e}");
+                            Some(now)
+                        }
+                    };
+                }
+                previous = now;
+                continue;
+            }
+        }
         let reflecting = source.active && source.auto_reflect && origin.is_some() && !state.source.busy();
         if !reflecting {
             *state.source.reflect.lock().expect("source lock") = None;
@@ -1156,7 +1184,11 @@ pub async fn watch(app: AppHandle, state: SharedStandalone) {
             }
         }
         let dir = source.dir.clone();
-        let now = tauri::async_runtime::spawn_blocking(move || reflect::fingerprint(&dir, &reflect::SERVER_CODE)).await.unwrap_or_default();
+        let (now, mid_merge) = tauri::async_runtime::spawn_blocking(move || {
+            (reflect::fingerprint(&dir, &reflect::SERVER_CODE), git::operation_in_progress(&dir))
+        })
+        .await
+        .unwrap_or_default();
         match &running {
             // A new run (a restart, a port change): what it started with is what is there now.
             Some((at, _)) if *at == origin => {}
@@ -1167,9 +1199,15 @@ pub async fn watch(app: AppHandle, state: SharedStandalone) {
             }
         }
         let started_with = running.as_ref().map(|(_, fp)| *fp).unwrap_or_default();
-        if reflect::settled_change(started_with, previous, now) {
+        // A merge, rebase or cherry-pick under way leaves conflict markers in the code: the server
+        // keeps running the code it has until that is finished or taken back.
+        if !mid_merge && reflect::settled_change(started_with, previous, now) {
             eprintln!("[standalone] 서버 코드가 바뀌어 다시 시작합니다 (자동 반영)");
-            restart(&app, &state).await;
+            state.supervisor.stop().await;
+            if let Err(e) = ensure_started(&app).await {
+                eprintln!("[standalone] 소스 실행을 다시 시작하지 못했습니다: {e}");
+                broken = Some(now);
+            }
             running = None;
         }
         previous = now;

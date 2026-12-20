@@ -39,8 +39,10 @@ export function Standalone({ api }: { api: AppApi }) {
   const busy =
     action.busy || !!v?.installing || !!v?.deleting || v?.status.state === 'starting' || v?.status.state === 'stopping'
   const running = v?.status.state === 'running'
-  // A debug build may run the server from a source folder, with or without a package installed.
-  const startable = !!v?.installed || !!v?.devSource
+  // A debug build may run the server from a source folder, and any build from a finished source
+  // install switched on, with or without a package installed (the app's `runnable`).
+  const sourceRun = !!v?.source?.state?.installed && !!v.source.state.active
+  const startable = !!v?.installed || !!v?.devSource || sourceRun
   const spins = (key: string) => action.busy && pressed === key
   const work = v ? workOf(v, w, lang) : null
   const phase = v?.deleting
@@ -86,7 +88,12 @@ export function Standalone({ api }: { api: AppApi }) {
       />
       <ErrorNotice
         error={action.error || cancelAction.error || resource.error || failure}
-        retry={() => void resource.refresh()}
+        // A server that failed or stopped is tried again by starting it; anything else reloads.
+        retry={() =>
+          void (startable && !busy && (v?.status.state === 'failed' || v?.status.state === 'crashed')
+            ? apply('start', api.standaloneStart)
+            : resource.refresh())
+        }
       />
       {link ? (
         <div className="actions">
