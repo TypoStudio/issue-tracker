@@ -4,6 +4,17 @@
 
 <h1 align="center">Simple Issue Tracker</h1>
 
+<p align="center"><b>チームと AI エージェントが並んで働く、セルフホスト型の課題トラッカー。</b></p>
+
+<p align="center">課題、リリース、ドキュメント、カスタマーサポートを一か所にまとめます。内蔵の MCP サーバーを通じて、Claude Code や Codex などのエージェントが課題を読み、更新できます。エージェントが書き込める範囲はトークンで決まり、変更はすべて課題の履歴に残ります。</p>
+
+<p align="center">
+  <a href="#クイックスタート"><b>クイックスタート</b></a> ·
+  <a href="https://github.com/TypoStudio/issue-tracker-desktop/releases/latest"><b>アプリをダウンロード</b></a> ·
+  <a href="https://sitk.app">sitk.app</a> ·
+  <a href="#機能">機能</a>
+</p>
+
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
@@ -11,32 +22,40 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="ライセンス">
-  </a>
-  <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
-  <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20+">
+  <a href="#ライセンス"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="ライセンス: FSL-1.1-ALv2"></a>
   <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP サーバー">
+  <img src="https://img.shields.io/badge/app-macOS%20%7C%20Windows-555" alt="macOS・Windows 向けデスクトップアプリ">
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="Open Source Alternatives に掲載されました" height="20"></a>
 </p>
 
 <p align="center">
-  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="Open Source Alternatives に掲載されました"></a>
+  <img src="guides/images/demo.gif" alt="デスクトップアプリのエージェント、ダッシュボード、課題、クイック検索、タイムライン" width="900">
 </p>
 
-<p align="center">チームと AI エージェントのためのセルフホスト型課題トラッカー。課題、リリース、ドキュメント、カスタマーサポートを一か所にまとめ、MCP エンドポイントを通じてエージェントがその中で作業できます。承認が最優先です。</p>
+## クイックスタート
 
-<p align="center">紹介ページ: <a href="https://sitk.app">sitk.app</a></p>
+**サーバーで、Docker を使って。** クローンもビルドも不要です。イメージは ghcr.io から取得します。
 
-<p align="center">
-  <img src="guides/images/screenshots/01-dashboard.png" alt="Simple Issue Tracker のダッシュボード" width="900">
-</p>
+```bash
+curl -fsSLO https://raw.githubusercontent.com/TypoStudio/issue-tracker/main/docker-compose.prod.yml
+printf 'APP_URL=http://localhost\nPOSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' $(openssl rand -hex 24) $(openssl rand -hex 32) > .env.prod
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+```
 
-コマンド 1 つで自分のマシン上で動かせます。Jira のような使い慣れたワークフローを、煩雑さなしで利用できます。
+http://localhost を開いてサインアップしてください。最初に登録したアカウントがマスターユーザーになり、サンプルプロジェクトとガイドが作成されます。ポート 80 が使用中なら、`.env.prod` に `HTTP_PORT=8080` を追加し、`APP_URL` も `http://localhost:8080` にしてください。独自ドメイン、HTTPS、バックアップについては [本番環境](#本番環境-dockercoolifyrailway) を参照してください。
+
+**サーバーなしで、自分のコンピューターで。** macOS・Windows 向けの [デスクトップアプリをダウンロード](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) し、アプリから **スタンドアロン版** をインストールします（Apple Silicon Mac または Windows x64）。サーバーもサインアップもログインも不要で、課題はこのコンピューターにだけ保存されます。そのあと [AI エージェントを接続](#ai-エージェントを接続する) してください。
+
+**ライセンスの要点:** ソースは公開されていますが、OSI のオープンソースライセンスではなく [FSL-1.1-ALv2](#ライセンス) です。個人でも会社でも、あらゆる目的で使用、セルフホスト、改変できます。ただし、これと競合する製品やサービスとして他者に提供することはできません。各バージョンは、リリースから 2 年後に Apache 2.0 でも利用できるようになります。
+
+## 主な特徴
+
+Jira のような使い慣れたワークフローを、煩雑さなしで利用できます。
 
 - **セルフホスト:** `docker compose up` だけでスタック全体が起動します。DynamoDB または PostgreSQL、S3 または Silo（MinIO 互換）を利用できます。クラウドアカウントは不要です。
 - **絞り込まれたワークフロー:** プロジェクト、課題、サブ課題、リリース、チーム、ガントタイムライン、クエリ DSL 付きの `Cmd+K` クイック検索を備えています。読み取り専用の公開プロジェクトと機密プロジェクトにも対応します。
-- **エージェントネイティブ:** MCP サーバーを内蔵し、ユーザーごとの API トークン、OAuth デバイスフロー、リモート MCP コネクタ向けの OAuth 2.1（PKCE）、Webhook とトリガーを提供します。エージェントによる書き込みは提案として保存され、人が承認します。
+- **エージェントネイティブ:** MCP サーバーを内蔵し、ユーザーごとの API トークン、OAuth デバイスフロー、リモート MCP コネクタ向けの OAuth 2.1（PKCE）、Webhook とトリガーを提供します。エージェント実行による書き込みは人が承認してから反映され、MCP や API からの直接の書き込みはトークンのスコープとプロジェクトのアクセス権の範囲内に限られます。
 - **マルチテナント:** 組織ごとのロール、チーム単位のプロジェクトアクセス、組織ごとに分離された監査ログ、顧客連絡先の個人情報マスキングを備えています。
 - **標準機能が充実:** バージョンとバックリンク付きのドキュメント、カスタマーサポート（アカウント、連絡先、チケット、SLA）、Slack・Google Chat・Chatto・メールへの通知、プラグインテーマとアイコンパック、韓国語・英語・日本語 UI を備えています。
 - **Git 連携とデータ移行:** 7 つの Git サービスの PR、コミット、ブランチを課題にリンクでき、課題、プロジェクト、ドキュメントスペース、組織全体を `.itk` ファイルとしてエクスポート／インポートできます。

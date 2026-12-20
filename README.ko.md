@@ -4,6 +4,17 @@
 
 <h1 align="center">Simple Issue Tracker</h1>
 
+<p align="center"><b>팀과 AI 에이전트가 나란히 일하는 자체 호스팅 이슈 트래커.</b></p>
+
+<p align="center">이슈·배포·문서·고객지원을 한곳에서 다룹니다. 내장 MCP 서버로 Claude Code, Codex 같은 에이전트가 이슈를 읽고 고칩니다. 에이전트가 쓸 수 있는 범위는 토큰으로 정하고, 바뀐 내용은 모두 이슈 기록에 남습니다.</p>
+
+<p align="center">
+  <a href="#빠른-시작"><b>빠른 시작</b></a> ·
+  <a href="https://github.com/TypoStudio/issue-tracker-desktop/releases/latest"><b>앱 다운로드</b></a> ·
+  <a href="https://sitk.app/ko/">sitk.app</a> ·
+  <a href="#주요-기능">주요 기능</a>
+</p>
+
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
@@ -11,28 +22,40 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="License">
-  </a>
-  <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
-  <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20+">
+  <a href="#라이선스"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="라이선스: FSL-1.1-ALv2"></a>
   <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server">
+  <img src="https://img.shields.io/badge/app-macOS%20%7C%20Windows-555" alt="macOS·Windows 데스크톱 앱">
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="20"></a>
 </p>
 
 <p align="center">
-  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives"></a>
+  <img src="guides/images/demo.ko.gif" alt="데스크톱 앱의 에이전트, 대시보드, 이슈관리, 빠른 검색, 타임라인" width="900">
 </p>
 
-<p align="center">팀과 AI 에이전트가 함께 쓰는 자체 호스팅 이슈 트래커. 이슈·배포·문서·고객지원을 한곳에서 다루고, MCP 엔드포인트로 에이전트가 승인 우선 방식으로 안에서 일합니다.</p>
+## 빠른 시작
 
-<p align="center">소개 페이지: <a href="https://sitk.app/ko/">sitk.app</a></p>
+**서버에서, Docker 로.** 저장소를 받거나 빌드하지 않습니다. 이미지는 ghcr.io 에서 받습니다.
 
-명령 한 줄로 내 컴퓨터에서 띄웁니다. Jira 식의 익숙한 흐름은 유지하되 덩치는 키우지 않았습니다.
+```bash
+curl -fsSLO https://raw.githubusercontent.com/TypoStudio/issue-tracker/main/docker-compose.prod.yml
+printf 'APP_URL=http://localhost\nPOSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' $(openssl rand -hex 24) $(openssl rand -hex 32) > .env.prod
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+```
+
+http://localhost 를 열고 가입하세요. 처음 가입한 계정이 마스터가 되고, 예제 프로젝트와 안내 문서가 함께 만들어집니다. 80번 포트를 이미 쓰고 있으면 `.env.prod` 에 `HTTP_PORT=8080` 을 넣고 `APP_URL` 도 `http://localhost:8080` 으로 바꾸세요. 도메인·HTTPS·백업은 [운영 배포](#운영-배포-docker-coolify-railway)에 있습니다.
+
+**서버 없이 내 컴퓨터에서.** macOS·Windows 용 [데스크톱 앱을 받아](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) 앱에서 **단독버전**을 설치하세요(Apple Silicon Mac 또는 Windows x64). 서버도 가입도 로그인도 필요 없고, 이슈는 이 컴퓨터에만 남습니다. 그다음 [AI 에이전트를 연결](#ai-에이전트-연결)하세요.
+
+**라이선스 요약:** 소스는 공개돼 있지만 OSI 오픈소스 라이선스가 아닌 [FSL-1.1-ALv2](#라이선스)입니다. 개인이든 회사든 어떤 목적으로든 쓰고, 직접 설치하고, 고칠 수 있습니다. 다만 이것과 경쟁하는 제품이나 서비스로 남에게 제공할 수는 없습니다. 각 버전은 나온 지 2년이 지나면 Apache 2.0 으로도 쓸 수 있습니다.
+
+## 무엇이 들어 있나
+
+Jira 식의 익숙한 흐름은 유지하되 덩치는 키우지 않았습니다.
 
 - **단독설치:** `docker compose up` 한 번이면 전체 스택이 뜹니다. DynamoDB 또는 PostgreSQL, S3 또는 Silo(MinIO 호환). 클라우드 계정 불필요.
 - **집중된 워크플로:** 프로젝트·이슈·하위 이슈·배포·팀·타임라인, 그리고 검색 DSL 을 갖춘 `Cmd+K` 빠른 검색. 읽기 전용 공개 프로젝트와 비밀 프로젝트.
-- **에이전트 친화:** 내장 MCP 서버, 사용자별 API 토큰, OAuth 디바이스 플로와 원격 MCP 커넥터용 OAuth 2.1(PKCE), 웹훅과 트리거. 에이전트의 쓰기는 사람이 승인하는 제안으로 남습니다.
+- **에이전트 친화:** 내장 MCP 서버, 사용자별 API 토큰, OAuth 디바이스 플로와 원격 MCP 커넥터용 OAuth 2.1(PKCE), 웹훅과 트리거. 에이전트 실행의 쓰기는 사람이 승인해야 반영되고, MCP·API 로 직접 쓰는 것은 토큰 범위와 프로젝트 접근 권한 안에서만 됩니다.
 - **멀티테넌트:** 조직별 권한, 팀 범위 프로젝트 접근, 조직 격리 감사 로그, 고객 담당자 개인정보 마스킹.
 - **기본 탑재:** 버전·백링크가 있는 문서관리, 고객지원(고객사·담당자·티켓·SLA), Slack·Google Chat·Chatto·메일 알림, 플러그인 테마·아이콘 팩, 한국어·영어·일본어 UI.
 - **Git 연동과 데이터 이동:** GitHub·GitLab 등 7개 Git 서비스의 PR·커밋·브랜치를 이슈에 연결하고, `.itk` 파일로 이슈·프로젝트·문서·조직 단위를 내보내고 가져옵니다.

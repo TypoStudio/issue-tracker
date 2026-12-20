@@ -4,6 +4,17 @@
 
 <h1 align="center">Simple Issue Tracker</h1>
 
+<p align="center"><b>A self-hosted issue tracker where your team and its AI agents work side by side.</b></p>
+
+<p align="center">Issues, releases, docs and customer support in one place, with a built-in MCP server so Claude Code, Codex and other agents can read and update your issues. What an agent may write is limited by its token, and every change is kept in the issue history.</p>
+
+<p align="center">
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="https://github.com/TypoStudio/issue-tracker-desktop/releases/latest"><b>Download the app</b></a> ·
+  <a href="https://sitk.app">sitk.app</a> ·
+  <a href="#features">Features</a>
+</p>
+
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
@@ -11,32 +22,40 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="License">
-  </a>
-  <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3">
-  <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20+">
+  <a href="#license"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="License: FSL-1.1-ALv2"></a>
   <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server">
+  <img src="https://img.shields.io/badge/app-macOS%20%7C%20Windows-555" alt="Desktop app for macOS and Windows">
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="20"></a>
 </p>
 
 <p align="center">
-  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives"></a>
+  <img src="guides/images/demo.gif" alt="The desktop app's agent, the dashboard, issues, quick search and the timeline" width="900">
 </p>
 
-<p align="center">A self-hosted issue tracker for teams and their AI agents. Issues, releases, docs, and customer support in one place — with an MCP endpoint so agents work inside it, approval-first.</p>
+## Quick start
 
-<p align="center">Intro page: <a href="https://sitk.app">sitk.app</a></p>
+**On a server, with Docker.** No clone and no build: the images come from ghcr.io.
 
-<p align="center">
-  <img src="guides/images/screenshots/01-dashboard.png" alt="The dashboard of Simple Issue Tracker" width="900">
-</p>
+```bash
+curl -fsSLO https://raw.githubusercontent.com/TypoStudio/issue-tracker/main/docker-compose.prod.yml
+printf 'APP_URL=http://localhost\nPOSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' $(openssl rand -hex 24) $(openssl rand -hex 32) > .env.prod
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+```
 
-Run it on your own machine with one command. Keep the familiar Jira-style workflow without the sprawl.
+Open http://localhost and sign up: the first account becomes the master user and gets a sample project with a guide. If port 80 is taken, add `HTTP_PORT=8080` to `.env.prod` and use `http://localhost:8080` in `APP_URL`. For a real domain, HTTPS and backups, see [Production](#production-docker-coolify-or-railway).
+
+**On your own computer, with no server.** [Download the desktop app](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) for macOS or Windows and install **Standalone** from it (Apple Silicon Mac or Windows x64). No server, sign-up or login, and your issues stay on your computer. Then [connect an AI agent](#connect-an-ai-agent).
+
+**License, in short:** source-available under [FSL-1.1-ALv2](#license), not an OSI open source license. You may use, self-host and change it for any purpose, at home or at work, except offering it to others as a competing product or service. Each version becomes Apache 2.0 two years after its release.
+
+## What's inside
+
+Keep the familiar Jira-style workflow without the sprawl.
 
 - **Self-hosted:** One `docker compose up` brings up the whole stack. DynamoDB or PostgreSQL, S3 or Silo (MinIO-compatible). No cloud account required.
 - **Focused workflow:** Projects, issues, sub-issues, releases, teams, Gantt timeline, and a `Cmd+K` quick search with a query DSL. Read-only public projects and confidential projects.
-- **Agent-native:** Built-in MCP server, per-user API tokens, OAuth device flow plus OAuth 2.1 (PKCE) for remote MCP connectors, webhooks and triggers. Agent writes land as proposals a human approves.
+- **Agent-native:** Built-in MCP server, per-user API tokens, OAuth device flow plus OAuth 2.1 (PKCE) for remote MCP connectors, webhooks and triggers. Agent runs wait for a person to approve their writes; direct MCP and API writes are bounded by token scopes and project access.
 - **Multi-tenant:** Organizations with per-org roles, team-scoped project access, org-isolated audit logs, and personal-data masking for customer contacts.
 - **Batteries included:** Documents with versions and backlinks, customer support (accounts, contacts, tickets, SLA), notifications to Slack, Google Chat, Chatto, and email, plugin themes and icon packs, Korean, English and Japanese UI.
 - **Git integration and data transfer:** Link PRs, commits, and branches from seven Git services to issues, and export or import issues, projects, document spaces, or a whole organization as `.itk` files.
