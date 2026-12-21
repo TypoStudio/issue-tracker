@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="#빠른-시작"><b>빠른 시작</b></a> ·
+  <a href="https://demo.sitk.app/_/GUIDE"><b>라이브 데모</b></a> ·
   <a href="https://github.com/TypoStudio/issue-tracker-desktop/releases/latest"><b>앱 다운로드</b></a> ·
   <a href="https://sitk.app/ko/">sitk.app</a> ·
   <a href="#주요-기능">주요 기능</a>
@@ -657,7 +658,7 @@ ItWidget.mask('.customer-phone, .ssn')        // 마크업을 못 고칠 때 선
   그 컴퓨터에만 저장됩니다.
 - **직접 기능 고치기(소스 설치):** 단독버전 화면의 **기능 수정 가능하게 설치**는 릴리스 패키지 대신 이 저장소의
   체크아웃으로 단독버전을 빌드해 실행합니다. 앱이 저장소를 받아 전용 작업 브랜치를 만들거나, 이미 있는 폴더를
-  연결합니다. IST 프로젝트를 만들어 두고, 그 프로젝트에서 **에이전트 작업** 상태로 옮긴 이슈는 그 체크아웃에서 일하는
+  연결합니다. 작업 브랜치 이름은 앱 0.3.17 부터 **고급**에서 정하고, 설치한 뒤에는 더보기의 **작업 브랜치 바꾸기**로 바꿉니다. IST 프로젝트를 만들어 두고, 그 프로젝트에서 **에이전트 작업** 상태로 옮긴 이슈는 그 체크아웃에서 일하는
   코딩 에이전트에게 넘어갑니다. 작업마다 먼저 데이터를 백업합니다. **소스 업데이트**는 공식 `main` 을 병합하고(고친
   내용은 원래 소스와 따로 저장되고, 업데이트는 되돌릴 수 있습니다), **패키지로 돌아가기**로 릴리스로 돌아갑니다
   (`app/src-tauri/src/base/standalone/source/`, `app/src-tauri/src/tracker/source.rs`)

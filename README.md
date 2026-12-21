@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="https://demo.sitk.app/_/GUIDE"><b>Live demo</b></a> ·
   <a href="https://github.com/TypoStudio/issue-tracker-desktop/releases/latest"><b>Download the app</b></a> ·
   <a href="https://sitk.app">sitk.app</a> ·
   <a href="#features">Features</a>
@@ -756,7 +757,8 @@ a configured server model or the desktop app, the AI entry point is not offered.
   on that computer.
 - **Changing features yourself (source install):** **Install so features can be changed** on the
   Standalone page builds and runs Standalone from a checkout of this repository instead of the released
-  package — cloned for you onto a work branch of its own, or a folder you already have. It sets up the
+  package — cloned for you onto a work branch of its own (named under **Advanced** from app 0.3.17, and
+  changed later with **Change the work branch** under More), or a folder you already have. It sets up the
   IST project; an issue moved to **Agent working** there is handed to a coding agent working in that
   checkout, and the data is backed up before each job. **Update the source** merges the official `main`
   (your changes are kept apart from it, and an update can be undone), and **Go back to the package**
