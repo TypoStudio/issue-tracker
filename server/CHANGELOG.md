@@ -3,6 +3,14 @@
 버전마다 `## <버전>` 하나, 그 아래 `### ko` 와 `### en`. 최신 버전이 위에 온다. `build-package.sh` 가 이 파일에서 최근 몇 개
 버전을 manifest 의 `notes` 에 넣고, 앱은 그대로 글자로 보여 준다. 사용자에게 보이는 글이므로 쓰는 사람의 말로 적는다.
 
+## 0.1.18
+
+### ko
+- 이름에 한글이 들어간 파일을 첨부하면 이름이 깨진 글자로 저장되던 문제를 고쳤습니다. 이슈 첨부와 고객 위젯의 제보 모두 해당됩니다.
+
+### en
+- Attaching a file whose name has Korean (or other non-Latin) characters no longer saves the name as garbled text. This covers issue attachments and customer widget reports.
+
 ## 0.1.17
 
 ### ko
