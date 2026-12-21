@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="#ライセンス"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="ライセンス: FSL-1.1-ALv2"></a>
+  <a href="#ライセンス"><img src="https://img.shields.io/badge/license-AGPL--3.0-555" alt="ライセンス: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP サーバー">
   <img src="https://img.shields.io/badge/app-macOS%20%7C%20Windows-555" alt="macOS・Windows 向けデスクトップアプリ">
@@ -48,7 +48,7 @@ http://localhost を開いてサインアップしてください。最初に登
 
 **サーバーなしで、自分のコンピューターで。** macOS・Windows 向けの [デスクトップアプリをダウンロード](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) し、アプリから **スタンドアロン版** をインストールします（Apple Silicon Mac または Windows x64）。サーバーもサインアップもログインも不要で、課題はこのコンピューターにだけ保存されます。そのあと [AI エージェントを接続](#ai-エージェントを接続する) してください。
 
-**ライセンスの要点:** ソースは公開されていますが、OSI のオープンソースライセンスではなく [FSL-1.1-ALv2](#ライセンス) です。個人でも会社でも、あらゆる目的で使用、セルフホスト、改変できます。ただし、これと競合する製品やサービスとして他者に提供することはできません。各バージョンは、リリースから 2 年後に Apache 2.0 でも利用できるようになります。
+**ライセンスの要点:** [AGPL-3.0](#ライセンス) のオープンソースです。個人でも会社でも、あらゆる目的で使用、セルフホスト、改変、再配布できます。ただし、配布する場合や、改変したバージョンをネットワーク越しに他者へ提供する場合は、そのソースコードを同じライセンスで公開する必要があります。
 
 ## 主な特徴
 
@@ -908,6 +908,8 @@ Simple Issue Tracker がお役に立った場合は、開発を支援してい�
 
 ## ライセンス
 
-Issue Tracker は [Functional Source License, Version 1.1, ALv2 Future License](./LICENSE) (FSL-1.1-ALv2) を採用しています。競合する用途、つまり、これに代わる、または同一もしくは実質的に類似した機能を提供する商用の製品やサービスとして他者に提供する場合を除き、あらゆる目的で使用、複製、改変、再配布できます。各バージョンは、リリースから 2 年後に Apache License 2.0 でも利用できるようになります。
+Issue Tracker は [GNU Affero 一般公衆利用許諾書 バージョン 3](./LICENSE)（AGPL-3.0-only）に基づくフリーでオープンソースのソフトウェアです。あらゆる目的で使用、複製、改変、再配布できます。配布する場合（改変の有無を問わず）や、改変したバージョンをネットワーク越しに他者に利用させる場合は、そのバージョンの完全なソースコードを同じライセンスで提供する必要があります。アプリ 0.3.17、スタンドアロン版 0.1.18、API 1.14.3 までのリリースは Functional Source License（FSL-1.1-ALv2）で公開されており、その条件がそのまま適用されます。
 
 [Ari Base](https://github.com/TypoStudio/ari-base) 由来の部分 — 主に、トラッカー独自のフォルダーを除く `app/`、`packages/`、`protocol/tracker/` を除く `protocol/`、および `scripts/` — には、代わりに [Apache License 2.0](./LICENSE-Ari-Base)（[NOTICE](./NOTICE) を含む）が適用されます。
+
+このライセンスは、Simple Issue Tracker および TypoStudio の名称とロゴに関する権利を付与しません（[NOTICE](./NOTICE)）。

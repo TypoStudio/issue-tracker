@@ -1,3 +1,36 @@
+Simple Issue Tracker
+Copyright (C) 2026 TypoStudio
+
+Simple Issue Tracker is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License, version 3
+(AGPL-3.0-only), as published by the Free Software Foundation. The full
+text is in the file LICENSE. It is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the license for
+details.
+
+The parts that come from Ari Base <https://github.com/TypoStudio/ari-base>
+are covered by the Apache License, Version 2.0 instead. Its text is in the
+file LICENSE-Ari-Base. Those parts are the files this repository shares with
+Ari Base, mainly:
+
+- app/, outside the tracker's own folders (app/src/tracker/,
+  app/test/tracker/ and app/src-tauri/src/tracker/)
+- packages/
+- protocol/, outside protocol/tracker/
+- scripts/
+
+Releases up to app 0.3.17, Standalone 0.1.18 and API 1.14.3 came out under
+the Functional Source License, Version 1.1, ALv2 Future License
+(FSL-1.1-ALv2), and those releases keep those terms.
+
+As section 7(e) of the license allows, it grants no rights to use the names
+"Simple Issue Tracker" and "TypoStudio" or their logos as trademarks.
+
+Software from other authors that ships with a release keeps its own license.
+
+----------------------------------------------------------------------------
+
 Ari Base
 Copyright 2026 TypoStudio
 

@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="#라이선스"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="라이선스: FSL-1.1-ALv2"></a>
+  <a href="#라이선스"><img src="https://img.shields.io/badge/license-AGPL--3.0-555" alt="라이선스: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server">
   <img src="https://img.shields.io/badge/app-macOS%20%7C%20Windows-555" alt="macOS·Windows 데스크톱 앱">
@@ -48,7 +48,7 @@ http://localhost 를 열고 가입하세요. 처음 가입한 계정이 마스�
 
 **서버 없이 내 컴퓨터에서.** macOS·Windows 용 [데스크톱 앱을 받아](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) 앱에서 **단독버전**을 설치하세요(Apple Silicon Mac 또는 Windows x64). 서버도 가입도 로그인도 필요 없고, 이슈는 이 컴퓨터에만 남습니다. 그다음 [AI 에이전트를 연결](#ai-에이전트-연결)하세요.
 
-**라이선스 요약:** 소스는 공개돼 있지만 OSI 오픈소스 라이선스가 아닌 [FSL-1.1-ALv2](#라이선스)입니다. 개인이든 회사든 어떤 목적으로든 쓰고, 직접 설치하고, 고칠 수 있습니다. 다만 이것과 경쟁하는 제품이나 서비스로 남에게 제공할 수는 없습니다. 각 버전은 나온 지 2년이 지나면 Apache 2.0 으로도 쓸 수 있습니다.
+**라이선스 요약:** [AGPL-3.0](#라이선스) 오픈소스입니다. 개인이든 회사든 어떤 목적으로든 쓰고, 직접 설치하고, 고치고, 재배포할 수 있습니다. 다만 배포하거나 수정한 버전을 네트워크로 남에게 서비스하면 그 소스 코드를 같은 라이선스로 공개해야 합니다.
 
 ## 무엇이 들어 있나
 
@@ -831,6 +831,8 @@ Simple Issue Tracker 가 도움이 되었다면 후원으로 개발을 응원해
 
 ## 라이선스
 
-이슈트래커에는 [Functional Source License 1.1, ALv2 Future License](./LICENSE)(FSL-1.1-ALv2)가 적용됩니다. 누구나 사용·복사·수정·재배포할 수 있습니다. 다만 이 소프트웨어를 대체하거나 같거나 거의 같은 기능을 제공하는 상업적 제품·서비스로 남에게 제공하는 것(경쟁 용도)은 허용되지 않습니다. 각 버전은 공개된 날부터 2년이 지나면 Apache License 2.0 으로도 쓸 수 있습니다.
+이슈트래커는 [GNU Affero 일반 공중 사용 허가서 버전 3](./LICENSE)(AGPL-3.0-only)를 따르는 자유·오픈소스 소프트웨어입니다([한국어 안내](./LICENSE.ko.md)). 누구나 어떤 목적으로든 사용·복사·수정·재배포할 수 있습니다. 배포할 때는(수정 여부와 상관없이), 그리고 수정한 버전을 네트워크로 다른 사람에게 서비스할 때는, 그 버전의 전체 소스 코드를 같은 라이선스로 받을 수 있게 해야 합니다. 앱 0.3.17, 단독버전 0.1.18, API 1.14.3 까지의 릴리스는 Functional Source License(FSL-1.1-ALv2)로 나왔으며 그 조건이 그대로 유지됩니다.
 
 [아리베이스](https://github.com/TypoStudio/ari-base)에서 가져온 부분(주로 이슈트래커 자체 폴더를 뺀 `app/`, `packages/`, `protocol/tracker/` 를 뺀 `protocol/`, `scripts/`)에는 [Apache License 2.0](./LICENSE-Ari-Base)이 대신 적용됩니다([한국어 요약](./LICENSE-Ari-Base.ko.md), [NOTICE](./NOTICE)).
+
+라이선스는 Simple Issue Tracker 와 TypoStudio 의 이름과 로고에 대한 권리는 주지 않습니다([NOTICE](./NOTICE)).

@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="#license"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-555" alt="License: FSL-1.1-ALv2"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-AGPL--3.0-555" alt="License: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server">
   <img src="https://img.shields.io/badge/app-macOS%20%7C%20Windows-555" alt="Desktop app for macOS and Windows">
@@ -48,7 +48,7 @@ Open http://localhost and sign up: the first account becomes the master user and
 
 **On your own computer, with no server.** [Download the desktop app](https://github.com/TypoStudio/issue-tracker-desktop/releases/latest) for macOS or Windows and install **Standalone** from it (Apple Silicon Mac or Windows x64). No server, sign-up or login, and your issues stay on your computer. Then [connect an AI agent](#connect-an-ai-agent).
 
-**License, in short:** source-available under [FSL-1.1-ALv2](#license), not an OSI open source license. You may use, self-host and change it for any purpose, at home or at work, except offering it to others as a competing product or service. Each version becomes Apache 2.0 two years after its release.
+**License, in short:** open source under [AGPL-3.0](#license). You may use, self-host, change and redistribute it for any purpose, at home or at work; you must share the source code of what you distribute, or of a changed version you run for others over a network, under the same license.
 
 ## What's inside
 
@@ -939,6 +939,8 @@ If Simple Issue Tracker helps you, you can support its development.
 
 ## License
 
-Issue Tracker uses the [Functional Source License, Version 1.1, ALv2 Future License](./LICENSE) (FSL-1.1-ALv2). You may use, copy, modify and redistribute it for any purpose other than a competing use: making it available to others in a commercial product or service that substitutes for it or offers the same or substantially similar functionality. Each version also becomes available under the Apache License 2.0 two years after it is released.
+Issue Tracker is free and open source software under the [GNU Affero General Public License, version 3](./LICENSE) (AGPL-3.0-only). You may use, copy, modify and redistribute it for any purpose. If you distribute it, changed or not, or run a changed version that other people use over a network, you must offer them its complete source code under the same license. Releases up to app 0.3.17, Standalone 0.1.18 and API 1.14.3 came out under the Functional Source License (FSL-1.1-ALv2) and keep those terms.
 
 The parts that come from [Ari Base](https://github.com/TypoStudio/ari-base) — mainly `app/` outside the tracker's own folders, `packages/`, `protocol/` outside `protocol/tracker/`, and `scripts/` — are covered by the [Apache License 2.0](./LICENSE-Ari-Base) instead, with its [NOTICE](./NOTICE).
+
+The license grants no rights to the Simple Issue Tracker and TypoStudio names and logos ([NOTICE](./NOTICE)).
