@@ -21,6 +21,7 @@
         "external-agents",
         "tracker",
         "guide",
+        "update",
         "chat",
         "agent",
         "ui-boot",

@@ -17,9 +17,10 @@
 //   RUNNER_GUIDE      capabilities/guide.json (with APP_NAV,      guide             local pages
 //                     LOCALMODEL_GUIDE, UI_BOOT)
 //   CONFIRM           capabilities/confirm.json                   confirm           local pages
+//   UPDATE_OFFER      capabilities/update.json (with UI_BOOT)     update            local pages
 //   LOGS              capabilities/logs.json                      logs              local pages
 //   UI_BOOT           capabilities/ui-boot.json                   settings, confirm, logs (and
-//                     agent.json, guide.json, the feature's; modules/servers/…/ui-boot.json: main, server-*)
+//                     agent.json, guide.json, update.json, the feature's; modules/servers/…/ui-boot.json: main, server-*)
 //   AGENT_LOCAL       capabilities/agent-local.json               settings          local pages
 //                     (agent.json, chat.json, the feature's: agent, chat, its windows; modules/servers/…/agent-local.json: main, server-*)
 //   PICKER            modules/servers/…/shell-picker.json         main, server-*    local pages
@@ -127,6 +128,9 @@ pub const ALL: &[&str] = &[
     "setup_open_install_page",
     "runner_guide_install_claude_code",
     "runner_guide_sign_in_claude_code",
+    "update_offer_status",
+    "update_offer_install",
+    "update_offer_close",
     "standalone_status",
     "standalone_install",
     "standalone_delete_data",
@@ -433,6 +437,14 @@ pub const RUNNER_GUIDE: &[&str] = &[
 /// `guide` too, and `window_login::passes_gate` answers them there only while its committed document
 /// is the bundled `guide.html`.
 pub const LOCALMODEL_GUIDE: &[&str] = &["localmodel_status", "localmodel_download", "localmodel_cancel", "localmodel_use"];
+
+/// The update offer's page (`shell::update_offer`): what the last check found, installing it — the
+/// settings window's path, which claims the update (`updater::start_install`) — and closing its own
+/// window. `capabilities/update.json` grants them to window `update` only, and
+/// `window_login::passes_gate` answers them only while that window's committed document is the bundled
+/// `update.html`. Not [`APP_WINDOWS`]: the offer reads and installs the update, and has no way to
+/// the update address, a check, or anything else of the settings window's.
+pub const UPDATE_OFFER: &[&str] = &["update_offer_status", "update_offer_install", "update_offer_close"];
 
 /// Said once by every page of this app's own when it has started (`ui_update`).
 pub const UI_BOOT: &[&str] = &["ui_booted"];

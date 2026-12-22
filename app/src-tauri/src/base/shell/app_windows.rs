@@ -1,6 +1,7 @@
 //! The app's own windows: the app's feature's (`feature`, the one a launch opens), 대화 (agent),
-//! 설정 (settings) and 활동 로그 (logs), the runner guide (`guide`, see `runner_guide`) and the small
-//! chats the feature's page opens (`chat-<subject hash>`, see [`open_chat_window`]). On bundled pages,
+//! 설정 (settings) and 활동 로그 (logs), the runner guide (`guide`, see `runner_guide`), the update
+//! offer (`update`, see `update_offer`) and the small chats the feature's page opens
+//! (`chat-<subject hash>`, see [`open_chat_window`]). On bundled pages,
 //! built at runtime so the app can start with nothing on screen. Asking for one that is open brings it forward; closing one hides it, because
 //! the app outlives its windows (in the Dock, or the tray) and a hidden webview reopens instantly.
 //!
@@ -44,11 +45,22 @@ pub enum AppWindow {
     /// window, one per subject, opened by the feature's window (`open_chat_window`). Closing it closes
     /// it.
     Chat,
+    /// The update offer: a small window of its own that the automatic check puts in front of the
+    /// user when a newer app is published (`shell::update_offer`), in place of the native message
+    /// box it used to be. No page opens it. Closing it closes it.
+    Update,
 }
 
 impl AppWindow {
-    pub const ALL: [AppWindow; 6] =
-        [AppWindow::App, AppWindow::Agent, AppWindow::Settings, AppWindow::Logs, AppWindow::Guide, AppWindow::Chat];
+    pub const ALL: [AppWindow; 7] = [
+        AppWindow::App,
+        AppWindow::Agent,
+        AppWindow::Settings,
+        AppWindow::Logs,
+        AppWindow::Guide,
+        AppWindow::Chat,
+        AppWindow::Update,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -58,6 +70,7 @@ impl AppWindow {
             AppWindow::Logs => crate::LOGS_LABEL,
             AppWindow::Guide => super::runner_guide::LABEL,
             AppWindow::Chat => "chat",
+            AppWindow::Update => super::update_offer::LABEL,
         }
     }
 
@@ -70,14 +83,14 @@ impl AppWindow {
         AppWindow::ALL.into_iter().find(|w| w.label() == label)
     }
 
-    /// The tab group the window is of (macOS). The runner guide and the chat are small windows in
-    /// front of the others, never one of their tabs.
+    /// The tab group the window is of (macOS). The runner guide, the chat and the update offer are
+    /// small windows in front of the others, never one of their tabs.
     #[cfg(target_os = "macos")]
     fn tab_group(self) -> Option<&'static str> {
         match self {
             AppWindow::App => Some(super::tabs::APP),
             AppWindow::Agent | AppWindow::Settings | AppWindow::Logs => Some(super::tabs::AGENT),
-            AppWindow::Guide | AppWindow::Chat => None,
+            AppWindow::Guide | AppWindow::Chat | AppWindow::Update => None,
         }
     }
 
@@ -101,7 +114,7 @@ impl AppWindow {
             AppWindow::Agent => tr("대화", "Conversations", "会話"),
             AppWindow::Settings => tr("설정", "Settings", "設定"),
             AppWindow::Logs => tr("활동 로그", "Activity Log", "アクティビティログ"),
-            AppWindow::Guide | AppWindow::Chat => "",
+            AppWindow::Guide | AppWindow::Chat | AppWindow::Update => "",
         }
     }
 
@@ -120,6 +133,7 @@ impl AppWindow {
             AppWindow::Logs => format!("{PRODUCT} — 활동 로그"),
             AppWindow::Guide => format!("{PRODUCT} — {}", tr("AI 에이전트 준비", "Set up an AI agent", "AIエージェントの準備")),
             AppWindow::Chat => format!("{PRODUCT} — {}", tr("대화", "Chat", "会話")),
+            AppWindow::Update => format!("{PRODUCT} — {}", tr("업데이트", "Update", "アップデート")),
         }
     }
 
@@ -137,6 +151,18 @@ impl AppWindow {
             AppWindow::Guide => ((600.0, 720.0), (480.0, 480.0)),
             // A conversation beside what it is about: narrow and tall.
             AppWindow::Chat => (CHAT_SIZE, (340.0, 380.0)),
+            // A headline, the two versions, a few lines of what changed and two buttons. The changes
+            // scroll inside it, so it never has to grow for a long release.
+            AppWindow::Update => (UPDATE_SIZE, (420.0, 480.0)),
+        }
+    }
+
+    /// How large the user may make the window, logical, where it has a limit. The update offer is a
+    /// message, not a workspace: a little larger for long changes, never a full-screen page.
+    fn max_size(self) -> Option<(f64, f64)> {
+        match self {
+            AppWindow::Update => Some((640.0, 820.0)),
+            _ => None,
         }
     }
 
@@ -150,7 +176,7 @@ impl AppWindow {
     /// The windows that take the app's one zoom level (`shell::zoom`): the feature's, and the agent
     /// module's three — 대화, 설정, 활동 로그 are tabs of one window (macOS), and one tab must not read
     /// at another size than the tab beside it. The runner guide and the chat keep 100%: each is a
-    /// small window sized to what it holds.
+    /// small window sized to what it holds, and so does the update offer.
     pub fn zooms(self) -> bool {
         matches!(self, AppWindow::App | AppWindow::Agent | AppWindow::Settings | AppWindow::Logs)
     }
@@ -158,6 +184,8 @@ impl AppWindow {
 
 /// The chat window's inner size, logical.
 const CHAT_SIZE: (f64, f64) = (420.0, 600.0);
+/// The update offer's inner size, logical.
+const UPDATE_SIZE: (f64, f64) = (480.0, 560.0);
 
 /// What a page is told when it is opened for something: `init` runs before the page's own script
 /// on creation, `event` is dispatched to the page when the window is already open.
@@ -599,7 +627,9 @@ pub fn open_app_tab(app: &AppHandle) {
         .map(|n| f.window_label(n))
         .find(|label| app.get_webview_window(label).is_none());
     match free {
-        Some(label) if on_screen => show(app, AppWindow::App, &label, None, true, None),
+        Some(label) if on_screen => {
+            show(app, AppWindow::App, &label, None, true, None);
+        }
         _ => open(app, AppWindow::App, None),
     }
 }
@@ -607,13 +637,23 @@ pub fn open_app_tab(app: &AppHandle) {
 /// Opens the window `label` of kind `window`, or shows it if it is already there. `front` is the
 /// window that was asked for; without it the window only takes its place as a tab behind (macOS).
 /// `at` is where a window that is built goes, logical; the window system places it otherwise.
-fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>, front: bool, at: Option<(f64, f64)>) {
+///
+/// Answers whether the window is there now: it was already, or it was built. Only the update offer
+/// reads that ([`open_update_offer`]), because it has a way to say the same thing without a window.
+fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>, front: bool, at: Option<(f64, f64)>) -> bool {
     // The app's main windows bring the app forward, as the servers' windows do: one opened from the
     // tray would otherwise land behind whatever the user was in. The settings and log windows open
     // as they always have.
     if window.is_main() {
         super::window_opening(app);
         #[cfg(target_os = "macos")]
+        super::activate_app(app);
+    }
+    // The update offer comes up by itself, usually while the app is only its menu-bar item: without
+    // activating the app it would open behind whatever the user is in and never be seen. It does not
+    // make the app Regular — it is a message from the tray app, not the app's own window.
+    #[cfg(target_os = "macos")]
+    if window == AppWindow::Update && front {
         super::activate_app(app);
     }
     #[cfg(target_os = "macos")]
@@ -651,7 +691,7 @@ fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>,
             let _ = existing.show();
             let _ = existing.set_focus();
         }
-        return;
+        return true;
     }
 
     // A chat window built anew starts from its own call (the initialization script): one left
@@ -673,8 +713,14 @@ fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>,
         .inner_size(width, height)
         .min_inner_size(min_width, min_height)
         .resizable(true);
+    let builder = match window.max_size() {
+        Some((max_width, max_height)) => builder.max_inner_size(max_width, max_height),
+        None => builder,
+    };
     let builder = match at {
         Some((x, y)) => builder.position(x, y),
+        // The update offer is about the whole app, not any window of it: the middle of the screen.
+        None if window == AppWindow::Update => builder.center(),
         None => builder,
     };
     // A tab of the feature reads what its page puts in `document.title`, if the feature says so.
@@ -697,7 +743,7 @@ fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>,
         Ok(built) => built,
         Err(e) => {
             eprintln!("[shell] {label} 창을 열지 못했습니다: {e}");
-            return;
+            return false;
         }
     };
 
@@ -714,7 +760,7 @@ fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>,
         let label = event_label.as_str();
         if let WindowEvent::Destroyed = event {
             if window == AppWindow::Chat { pending_chat().remove(label); chat_grown().remove(label); }
-            if matches!(window, AppWindow::Guide | AppWindow::Chat) || further_tab {
+            if matches!(window, AppWindow::Guide | AppWindow::Chat | AppWindow::Update) || further_tab {
                 super::window_login::forget_window(label);
             }
             return;
@@ -724,7 +770,7 @@ fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>,
         if window == AppWindow::Guide && matches!(event, WindowEvent::CloseRequested { .. }) {
             super::runner_guide::remember_closed(&handle);
         }
-        if matches!(window, AppWindow::Guide | AppWindow::Chat) {
+        if matches!(window, AppWindow::Guide | AppWindow::Chat | AppWindow::Update) {
             return;
         }
         if let WindowEvent::CloseRequested { api, .. } = event {
@@ -757,6 +803,18 @@ fn show(app: &AppHandle, window: AppWindow, label: &str, signal: Option<Signal>,
     if front {
         let _ = built.set_focus();
     }
+    true
+}
+
+/// Opens the update offer (`shell::update_offer`), or brings it forward if it is already open. An
+/// error when the window could not be built, so the caller can say the same in a native message box
+/// instead: an update nobody is told about is never installed.
+pub fn open_update_offer(app: &AppHandle) -> Result<(), String> {
+    if show(app, AppWindow::Update, AppWindow::Update.label(), None, true, None) {
+        Ok(())
+    } else {
+        Err(format!("{} 창을 열지 못했습니다", AppWindow::Update.label()))
+    }
 }
 
 /// What a tab reads for a page's title: one line of at most sixty characters, or `otherwise` when
@@ -777,6 +835,24 @@ fn stays_on_its_page(window: AppWindow, url: &tauri::Url) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The update offer is a small message in front of the others: its own label and page, not a
+    /// tab, not zoomed, never the window that keeps the app in the Dock, and bounded in size both ways.
+    #[test]
+    fn the_update_offer_is_a_small_window_of_its_own() {
+        let update = AppWindow::Update;
+        assert_eq!((update.label(), update.page().as_str()), ("update", "update.html"));
+        assert_eq!(AppWindow::from_label("update"), Some(update));
+        assert!(!update.is_main() && !update.zooms());
+        let ((width, height), (min_width, min_height)) = update.size();
+        let (max_width, max_height) = update.max_size().expect("bounded");
+        assert!(min_width <= width && width <= max_width && min_height <= height && height <= max_height);
+        assert_eq!((width, height), (480.0, 560.0));
+        // The others keep no upper bound.
+        for window in AppWindow::ALL.into_iter().filter(|w| *w != update) {
+            assert_eq!(window.max_size(), None, "{window:?}");
+        }
+    }
 
     /// Each app window keeps its own page: not another bundled page, not the page with a query, not
     /// a remote document, not a blank or `blob:` one.
@@ -809,7 +885,8 @@ mod tests {
         assert_eq!(request("agent", None, None), Ok((AppWindow::Agent, None)));
         assert_eq!(request("settings", None, None), Ok((AppWindow::Settings, None)));
         assert_eq!(request("guide", None, None), Ok((AppWindow::Guide, None)));
-        for bad in ["logs", "confirm", "main", "server-1", "ext-1", "home", "standalone", "", "Guide", "guide.html", "runner-guide", "chat", "Chat", "chat.html"] {
+        // Nor the update offer: only the automatic check opens it (`updater::run_check`).
+        for bad in ["logs", "confirm", "main", "server-1", "ext-1", "home", "standalone", "", "Guide", "guide.html", "runner-guide", "chat", "Chat", "chat.html", "update", "update.html"] {
             assert_eq!(request(bad, None, None), Err(BAD_WINDOW), "{bad:?}");
         }
         for bad in [

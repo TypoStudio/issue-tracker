@@ -359,7 +359,7 @@ fn the_features_server_commands_are_a_server_windows_and_nothing_elses() {
 fn the_settings_windows_take_no_remote_page() {
     with_authority(&[SERVER], |authority| {
         let page = remote("https://issue.example.com/");
-        for window in ["settings", "confirm", "logs", "tracker", "agent", "guide", "chat"] {
+        for window in ["settings", "confirm", "logs", "tracker", "agent", "guide", "chat", "update"] {
             for command in &all_commands() {
                 assert!(!allowed(authority, command, window, &page), "{command} in {window}");
             }
@@ -481,6 +481,7 @@ fn the_capability_files_say_what_the_groups_say() {
     let tracker = include_str!("../capabilities/tracker.json");
     let agent = include_str!("../capabilities/agent.json");
     let guide = include_str!("../capabilities/guide.json");
+    let update = include_str!("../capabilities/update.json");
     let chat = include_str!("../capabilities/chat.json");
     let ui_boot = include_str!("../capabilities/ui-boot.json");
     let agent_local = include_str!("../capabilities/agent-local.json");
@@ -517,6 +518,9 @@ fn the_capability_files_say_what_the_groups_say() {
     // not the agent connection.
     assert_eq!(app_permissions(guide), expected(&[names::RUNNER_GUIDE, names::LOCALMODEL_GUIDE, names::APP_NAV, names::UI_BOOT].concat()));
     assert!(names::LOCALMODEL_GUIDE.iter().all(|c| names::LOCALMODEL_COMMANDS.contains(c)), "a part of the built-in model's commands");
+    // The update offer's: its own and boot — not the settings window's update commands, not
+    // navigation, not the agent connection.
+    assert_eq!(app_permissions(update), expected(&[names::UPDATE_OFFER, names::UI_BOOT].concat()));
 
     #[cfg(feature = "servers")]
     {
@@ -552,6 +556,7 @@ fn the_capability_files_say_what_the_groups_say() {
         (tracker, vec!["tracker", "tracker-*"]),
         (agent, vec!["agent"]),
         (guide, vec!["guide"]),
+        (update, vec!["update"]),
         (chat, vec!["chat", "chat-*"]),
         (confirm, vec!["confirm"]),
         (logs, vec!["logs"]),
@@ -576,7 +581,7 @@ fn the_capability_files_say_what_the_groups_say() {
     // The local files stay local. A `remote` key is the one edit that would put the runtime within
     // reach of the web.
     for file in [
-        default, app_nav, tracker, agent, guide, chat, picker, standalone, standalone_entry, ui_boot, servers_ui_boot,
+        default, app_nav, tracker, agent, guide, update, chat, picker, standalone, standalone_entry, ui_boot, servers_ui_boot,
         agent_local, servers_agent_local, confirm, logs, opener,
     ] {
         let value: serde_json::Value = serde_json::from_str(file).unwrap();
@@ -643,7 +648,7 @@ fn only_the_apps_own_pages_may_report_boot() {
         assert!(!group.contains(&COMMAND));
     }
     with_authority(&[SERVER], |authority| {
-        for window in ["settings", "confirm", "logs", "tracker", "agent", "guide"] {
+        for window in ["settings", "confirm", "logs", "tracker", "agent", "guide", "update"] {
             assert!(allowed(authority, COMMAND, window, &Origin::Local), "{window}");
         }
         #[cfg(feature = "servers")]
@@ -652,7 +657,7 @@ fn only_the_apps_own_pages_may_report_boot() {
         }
         assert!(!allowed(authority, COMMAND, "ext-1", &Origin::Local));
         for url in ["https://issue.example.com/acme", "https://evil.example.net/"] {
-            for window in ["settings", "confirm", "logs", "tracker", "agent", "guide", "chat", "main", "server-1", "ext-1"] {
+            for window in ["settings", "confirm", "logs", "tracker", "agent", "guide", "chat", "update", "main", "server-1", "ext-1"] {
                 assert!(!allowed(authority, COMMAND, window, &remote(url)), "{url} in {window}");
             }
         }
@@ -934,6 +939,7 @@ fn the_groups_cover_every_command() {
             || names::SUBJECT_CHAT.contains(c)
             || names::CHAT_WINDOW.contains(c)
             || names::RUNNER_GUIDE.contains(c)
+            || names::UPDATE_OFFER.contains(c)
             || names::CONNECTED_SERVER.contains(c)
             || names::AGENT_LOCAL.contains(c)
             || names::LOCALMODEL_COMMANDS.contains(c)
@@ -959,6 +965,7 @@ fn the_groups_cover_every_command() {
         names::CHAT_WINDOW,
         names::SUBJECT_CHAT,
         names::RUNNER_GUIDE,
+        names::UPDATE_OFFER,
         names::CONNECTED_SERVER,
         names::AGENT_LOCAL,
         names::LOCALMODEL_COMMANDS,
@@ -981,6 +988,12 @@ fn the_groups_cover_every_command() {
     for command in names::APP_WINDOWS {
         assert!(!names::CONNECTED_SERVER.contains(command), "{command}");
         assert!(!names::PICKER.contains(command), "{command}");
+    }
+    // The update offer installs and restarts the app: never a remote page's, nor the picker's.
+    for command in names::UPDATE_OFFER {
+        for group in [names::CONNECTED_SERVER, names::PICKER, names::APP_WINDOWS, names::UNEXPOSED] {
+            assert!(!group.contains(command), "{command}");
+        }
     }
     // The address book never goes remote: `connect_server` is what hands out IPC.
     for command in [
@@ -1089,7 +1102,7 @@ fn confirm_and_logs_hold_only_their_own_commands_and_boot() {
                 assert!(!allowed(authority, command, window, &Origin::Local), "{window}: {command}");
             }
         }
-        for window in ["main", "server-1", "settings", "confirm", "logs", "tracker", "agent", "guide", "chat", "ext-1"] {
+        for window in ["main", "server-1", "settings", "confirm", "logs", "tracker", "agent", "guide", "chat", "update", "ext-1"] {
             for command in names::UNEXPOSED {
                 assert!(!allowed(authority, command, window, &Origin::Local), "{window}: {command}");
                 assert!(!allowed(authority, command, window, &remote(SERVER)), "{window}: {command}");
@@ -1133,7 +1146,7 @@ fn every_react_ipc_name_is_registered_or_an_explicit_disabled_proposal() {
     called.dedup();
     let mut expected: Vec<_> = [names::PICKER, names::STANDALONE_ENTRY, names::APP_WINDOWS, names::APP_NAV, names::CONFIRM,
         names::LOGS, names::STANDALONE_PAGE, names::UI_BOOT, TRACKER, names::CHAT_NAV, names::CHAT_WINDOW, names::SUBJECT_CHAT, names::RUNNER_GUIDE,
-        names::LOCALMODEL_COMMANDS, names::EXTERNAL_AGENTS].into_iter().flatten().copied().collect();
+        names::UPDATE_OFFER, names::LOCALMODEL_COMMANDS, names::EXTERNAL_AGENTS].into_iter().flatten().copied().collect();
     expected.push("plugin:opener|open_url");
     expected.sort();
     assert_eq!(called, expected, "no unknown invoke and no unneeded native grant");
@@ -1158,7 +1171,7 @@ fn every_react_ipc_name_is_registered_or_an_explicit_disabled_proposal() {
 #[test]
 fn account_progress_listeners_are_only_granted_to_local_settings() {
     with_authority(&[SERVER], |authority| {
-        for window in ["settings", "main", "server-1", "confirm", "logs", "tracker", "agent", "guide", "chat", "standalone", "ext-1"] {
+        for window in ["settings", "main", "server-1", "confirm", "logs", "tracker", "agent", "guide", "chat", "update", "standalone", "ext-1"] {
             for command in ["plugin:event|listen", "plugin:event|unlisten"] {
                 assert_eq!(allowed(authority, command, window, &Origin::Local), window == "settings", "{window}: {command}");
                 assert!(!allowed(authority, command, window, &remote(SERVER)), "{window}: {command}");
@@ -1193,7 +1206,7 @@ fn an_absent_modules_commands_are_neither_registered_nor_granted() {
             ("a loopback server", remote("http://127.0.0.1:20000/")),
             ("the bundle's origin", remote("tauri://localhost/")),
         ];
-        let windows = ["main", "server-1", "settings", "tracker", "agent", "guide", "chat", "logs", "confirm", "ext-1", "standalone", "t-x"];
+        let windows = ["main", "server-1", "settings", "tracker", "agent", "guide", "chat", "update", "logs", "confirm", "ext-1", "standalone", "t-x"];
         for command in &off {
             for window in windows {
                 for (from, origin) in &origins {
@@ -1211,11 +1224,12 @@ fn an_absent_modules_commands_are_neither_registered_nor_granted() {
 #[test]
 fn each_app_window_reaches_exactly_its_pages_commands() {
     let page = [names::APP_NAV, names::AGENT_LOCAL, names::UI_BOOT, names::SUBJECT_CHAT].concat();
-    let cases: [(&str, Vec<&str>); 7] = [
+    let cases: [(&str, Vec<&str>); 8] = [
         ("tracker", [TRACKER, names::UI_BOOT].concat()),
         ("agent", page),
         ("chat", [names::AGENT_LOCAL, names::CHAT_WINDOW, names::UI_BOOT, names::SUBJECT_CHAT].concat()),
         ("guide", [names::RUNNER_GUIDE, names::LOCALMODEL_GUIDE, names::APP_NAV, names::UI_BOOT].concat()),
+        ("update", [names::UPDATE_OFFER, names::UI_BOOT].concat()),
         // The built-in model's commands too, in a build that registers them.
         ("settings", [names::APP_WINDOWS, names::AGENT_LOCAL, names::APP_NAV, names::UI_BOOT, names::LOCALMODEL_COMMANDS, names::EXTERNAL_AGENTS].concat()),
         ("logs", [names::LOGS, names::UI_BOOT].concat()),
@@ -1272,8 +1286,8 @@ fn an_app_windows_bundled_page_reaches_the_agent_commands_only_as_the_committed_
                 assert!(caller_is_local(&resolve(command, window)), "{command} in {window}");
                 assert!(!allowed(authority, command, window, &remote("https://issue.example.com/")), "{command} remote in {window}");
             }
-            // The runner guide and the feature's window hold no agent command.
-            for window in ["guide", "tracker"] {
+            // The runner guide, the update offer and the feature's window hold no agent command.
+            for window in ["guide", "update", "tracker"] {
                 assert!(!allowed(authority, command, window, &Origin::Local), "{command} in {window}");
             }
         }
@@ -1281,7 +1295,7 @@ fn an_app_windows_bundled_page_reaches_the_agent_commands_only_as_the_committed_
         assert!(!allowed(authority, "open_app_window", "tracker", &Origin::Local), "open_app_window in tracker");
         // The way to the chat window is a feature window's in the base; this feature has no line
         // chat, so no window of the app holds it, and the chat window opens no window.
-        for window in ["tracker", "tracker-2", "agent", "settings", "logs", "confirm", "guide", "chat", "main", "server-1", "ext-1"] {
+        for window in ["tracker", "tracker-2", "agent", "settings", "logs", "confirm", "guide", "chat", "update", "main", "server-1", "ext-1"] {
             assert!(!allowed(authority, "open_chat_window", window, &Origin::Local), "open_chat_window in {window}");
         }
         for command in TRACKER.iter().chain(names::APP_NAV).chain(names::CHAT_NAV) {
@@ -1349,7 +1363,7 @@ fn the_chat_window_command_answers_only_the_chat_windows_own_page() {
     with_authority(&[], |authority| {
         for command in names::CHAT_WINDOW {
             assert!(this_build().contains(command), "{command} is registered in every build");
-            for window in ["tracker", "tracker-2", "agent", "settings", "logs", "confirm", "guide", "main", "server-1", "ext-1"] {
+            for window in ["tracker", "tracker-2", "agent", "settings", "logs", "confirm", "guide", "update", "main", "server-1", "ext-1"] {
                 assert!(!allowed(authority, command, window, &Origin::Local), "{command} in {window}");
             }
             assert!(!allowed(authority, command, "chat", &remote("https://evil.example.net/")), "{command} from a remote page");
@@ -1411,7 +1425,7 @@ fn the_runner_guide_commands_answer_only_the_guide_windows_own_page() {
     with_authority(&[], |authority| {
         for command in names::RUNNER_GUIDE {
             assert!(this_build().contains(command), "{command} is registered in every build");
-            for window in ["tracker", "agent", "settings", "logs", "confirm", "main", "server-1", "ext-1"] {
+            for window in ["tracker", "agent", "settings", "logs", "confirm", "update", "main", "server-1", "ext-1"] {
                 assert!(!allowed(authority, command, window, &Origin::Local), "{command} in {window}");
             }
             assert!(!allowed(authority, command, "guide", &remote("https://evil.example.net/")), "{command} from a remote page");
@@ -1465,6 +1479,74 @@ fn the_runner_guide_commands_answer_only_the_guide_windows_own_page() {
             assert!(!passes_gate(command, "guide", &guide), "{command}: the guide window is gone");
         }
     });
+}
+
+/// The update offer's commands (`command_names::UPDATE_OFFER`) are its page's alone, as the runner
+/// guide's are the guide's: granted to window `update` only, and answered only while that window's
+/// committed document is the bundled `update.html` and the caller is local. They install the app and
+/// restart it, so no other window — the settings window included, which has its own — holds them,
+/// and the offer holds none of the settings window's update commands (the address, a check).
+#[test]
+fn the_update_offer_commands_answer_only_the_update_windows_own_page() {
+    use crate::shell::pages::is_picker_url;
+    use crate::shell::update_offer::{LABEL, PAGE};
+    use crate::shell::window_login::{forget_window, record_commit, passes_gate};
+    assert_eq!((LABEL, PAGE), ("update", "/update.html"));
+    let commit = |label: &str, url: &str| {
+        let url = Url::parse(url).unwrap();
+        record_commit(label, &url, is_picker_url(&url));
+    };
+    with_authority(&[SERVER], |authority| {
+        for command in names::UPDATE_OFFER {
+            assert!(this_build().contains(command), "{command} is registered in every build");
+            for window in ["tracker", "agent", "settings", "logs", "confirm", "guide", "chat", "main", "server-1", "ext-1"] {
+                assert!(!allowed(authority, command, window, &Origin::Local), "{command} in {window}");
+                assert!(!allowed(authority, command, window, &remote(SERVER)), "{command} in {window} from a server");
+            }
+            assert!(!allowed(authority, command, "update", &remote("https://evil.example.net/")), "{command} from a remote page");
+        }
+        for command in names::APP_WINDOWS.iter().chain(names::APP_NAV).chain(names::AGENT_LOCAL) {
+            assert!(!allowed(authority, command, "update", &Origin::Local), "{command} in the update offer");
+        }
+        let local = authority
+            .resolve_access("update_offer_install", "update", "update", &Origin::Local)
+            .expect("granted to the update window");
+
+        commit("update", "tauri://localhost/update.html");
+        for command in names::UPDATE_OFFER {
+            assert!(passes_gate(command, "update", &local), "{command}: the update page itself");
+            assert!(!passes_gate(command, "update", &[]), "{command}: nothing resolved");
+        }
+        for url in ["tauri://localhost/settings.html", "tauri://localhost/guide.html", "tauri://localhost/update.html#x", "about:blank", "https://evil.example.net/update.html"] {
+            commit("update", "tauri://localhost/update.html");
+            commit("update", url);
+            for command in names::UPDATE_OFFER {
+                assert!(!passes_gate(command, "update", &local), "{command} on {url}");
+            }
+        }
+        commit("update-probe", "tauri://localhost/update.html");
+        commit("settings", "tauri://localhost/update.html");
+        for command in names::UPDATE_OFFER {
+            assert!(!passes_gate(command, "update-probe", &local), "{command} in another window");
+            assert!(!passes_gate(command, "settings", &local), "{command} in the settings window");
+        }
+        forget_window("update-probe");
+        commit("settings", "tauri://localhost/settings.html");
+        commit("update", "tauri://localhost/update.html");
+        forget_window("update");
+        for command in names::UPDATE_OFFER {
+            assert!(!passes_gate(command, "update", &local), "{command}: the window is gone");
+        }
+    });
+}
+
+/// The update offer's slice of the typed React adapter is exactly its grant.
+#[test]
+fn the_update_offer_calls_exactly_what_it_is_granted() {
+    let called = crate::shell::page_tests::calls_between("updateOfferStatus:", "// The update offer's end.");
+    let mut granted: Vec<&str> = names::UPDATE_OFFER.to_vec();
+    granted.sort();
+    assert_eq!(called, granted);
 }
 
 /// The commands for agents on this computer (`command_names::EXTERNAL_AGENTS`) are the settings

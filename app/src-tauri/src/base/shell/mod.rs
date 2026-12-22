@@ -29,6 +29,7 @@ mod picker_tests;
 pub mod placement;
 pub mod claude_code_setup;
 pub mod runner_guide;
+pub mod update_offer;
 pub mod server_trust;
 #[cfg(feature = "servers")]
 pub mod servers;
@@ -514,7 +515,7 @@ pub(crate) fn tracks_commits(label: &str) -> bool {
     is_shell_window(label)
         || matches!(
             AppWindow::from_label(label),
-            Some(AppWindow::App | AppWindow::Agent | AppWindow::Settings | AppWindow::Guide | AppWindow::Chat)
+            Some(AppWindow::App | AppWindow::Agent | AppWindow::Settings | AppWindow::Guide | AppWindow::Chat | AppWindow::Update)
         )
 }
 

@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "update",
+  "description": "The update offer (shell::update_offer), the window the automatic check opens when a newer app is published, and nothing else: what the last check found, installing that update through the settings window's claiming path, and closing its own window (UPDATE_OFFER) — window_login answers them only while this window's committed document is the bundled update.html; and saying it started (UI_BOOT). Not the update address, a check, the agent connection or app navigation. Local pages only, no core or plugin permission. A test holds this list to exactly those groups.",
+  "windows": [
+    "update"
+  ],
+  "permissions": [
+    "allow-update-offer-status",
+    "allow-update-offer-install",
+    "allow-update-offer-close",
+    "allow-ui-booted"
+  ]
+}

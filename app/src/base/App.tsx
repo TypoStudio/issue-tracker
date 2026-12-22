@@ -15,9 +15,10 @@ import { Standalone } from './screens/Standalone'
 import { Confirm } from './screens/Confirm'
 import { Guide } from './screens/Guide'
 import { Chat } from './screens/Chat'
+import { Update } from './screens/Update'
 import { ErrorNotice, LangProvider, hasModule, pick } from './ui'
 /** The base's own screens. The app's own (a feature's window) comes as `children`. */
-export type ScreenName = 'home' | 'agent' | 'settings' | 'logs' | 'standalone' | 'confirm' | 'guide' | 'chat'
+export type ScreenName = 'home' | 'agent' | 'settings' | 'logs' | 'standalone' | 'confirm' | 'guide' | 'chat' | 'update'
 /** The design system's strings an app screen adds or replaces, by locale (`AgentUiI18nProvider`). */
 export type AstryxStrings = Partial<Record<string, Record<string, string>>>
 // The app bar of the agent module's windows — the conversation and settings windows — moves between
@@ -136,6 +137,8 @@ export function App({
                 <Guide api={api} />
               ) : page === 'chat' ? (
                 <Chat api={api} />
+              ) : page === 'update' ? (
+                <Update api={api} />
               ) : (
                 <Confirm api={api} />
               )}

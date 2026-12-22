@@ -63,12 +63,12 @@ const META_FILE: &str = "ui.json";
 const DIST_PREFIX: &str = "dist/";
 /// The base's pages: the core ones, then `home` with `servers` and `standalone` with that module.
 #[cfg(not(feature = "servers"))]
-const BASE_PAGES: &[&str] = &["/agent.html", "/settings.html", "/logs.html", "/confirm.html", "/guide.html", "/chat.html"];
+const BASE_PAGES: &[&str] = &["/agent.html", "/settings.html", "/logs.html", "/confirm.html", "/guide.html", "/chat.html", "/update.html"];
 #[cfg(all(feature = "servers", not(feature = "standalone")))]
-const BASE_PAGES: &[&str] = &["/agent.html", "/settings.html", "/logs.html", "/confirm.html", "/guide.html", "/chat.html", "/home.html"];
+const BASE_PAGES: &[&str] = &["/agent.html", "/settings.html", "/logs.html", "/confirm.html", "/guide.html", "/chat.html", "/update.html", "/home.html"];
 #[cfg(feature = "standalone")]
 const BASE_PAGES: &[&str] =
-    &["/agent.html", "/settings.html", "/logs.html", "/confirm.html", "/guide.html", "/chat.html", "/home.html", "/standalone.html"];
+    &["/agent.html", "/settings.html", "/logs.html", "/confirm.html", "/guide.html", "/chat.html", "/update.html", "/home.html", "/standalone.html"];
 
 /// The entry points in `vite.config.ts` for this build's modules (`scripts/modules.mjs` `pages`, which
 /// a test holds to this list): the app's feature's page (`feature::AppFeature`), then the base's. A

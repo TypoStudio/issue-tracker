@@ -55,10 +55,10 @@ test('brand.json "launch" and "pickerAgent": the feature and the agent entry by 
 })
 
 test('the pages follow the modules, the app feature\'s (the launch page) first', () => {
-  assert.deepEqual(pages([], 'board'), ['board', 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat'])
-  assert.deepEqual(pages(['servers', 'standalone'], 'board'), ['board', 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'home', 'standalone'])
+  assert.deepEqual(pages([], 'board'), ['board', 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'update'])
+  assert.deepEqual(pages(['servers', 'standalone'], 'board'), ['board', 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'update', 'home', 'standalone'])
   // Without a name, brand.json's.
-  assert.deepEqual(pages([]), [appFeature(join(root, 'brand.json')), 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat'])
+  assert.deepEqual(pages([]), [appFeature(join(root, 'brand.json')), 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'update'])
 })
 
 test('the app feature is brand.json "appFeature": a page name that is none of the base\'s', () => {
@@ -68,7 +68,7 @@ test('the app feature is brand.json "appFeature": a page name that is none of th
   for (const bad of ['', 'Tracker', 'tracker2', 'track_er', '-tracker', 'tracker-', 'a--b', 7]) {
     assert.match(featureProblem(bad), /is not a page name/, String(bad))
   }
-  for (const taken of ['agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'home', 'standalone', 'main', 'servers', 'quit', 'stop-all']) {
+  for (const taken of ['agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'update', 'home', 'standalone', 'main', 'servers', 'quit', 'stop-all']) {
     assert.match(featureProblem(taken), /of the base/, taken)
   }
   assert.match(featureProblem('server-x'), /window pattern of the base/)
@@ -102,7 +102,7 @@ test('renaming the app feature in brand.json renames its page, dev start page an
     { ...before, build: { ...before.build, devUrl: null }, app: { ...before.app, security: { ...before.app.security, capabilities: null } } })
 
   assert.equal(run('scripts/modules.mjs', '--app-feature').trim(), renamed)
-  assert.deepEqual(run('scripts/modules.mjs', '--pages').trim().split('\n'), [renamed, 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat'])
+  assert.deepEqual(run('scripts/modules.mjs', '--pages').trim().split('\n'), [renamed, 'agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'update'])
 
   // A name the base has is refused before anything is written.
   writeFileSync(join(tree, 'brand.json'), JSON.stringify({ ...real, appFeature: 'settings', modules: [], launch: 'feature' }))

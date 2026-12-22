@@ -208,6 +208,11 @@ export function createTauriApi(
     openInstallPage: async (page) => { await ipc('setup_open_install_page', { page }) }, // Rust holds the address.
     installClaudeCode: () => ipc('runner_guide_install_claude_code'), // New: the runner guide window's; what runs is fixed in Rust.
     signInClaudeCode: () => ipc('runner_guide_sign_in_claude_code'), // New: the runner guide window's; a terminal with the CLI's own sign-in.
+    // The update offer's (`shell::update_offer`), and only its window's (`acl_tests` reads this slice).
+    updateOfferStatus: () => ipc('update_offer_status'), // New: the settings window's view of the last check.
+    updateOfferInstall: async () => { await ipc('update_offer_install') }, // New: claims the update, as the settings window does.
+    closeUpdateOffer: async () => { await ipc('update_offer_close') }, // New: closes the update offer's window.
+    // The update offer's end.
     // The settings window's, last in this object (`acl_tests` reads this slice). Rust finds each
     // agent and its settings; the page names the agent only.
     externalAgentsStatus: () => ipc('external_agents_status'),

@@ -28,7 +28,7 @@ export const MODULES = { servers: [], standalone: ['servers'] }
  */
 export const RETIRED = ['localmodel']
 /** The base's pages: always built, after the app feature's page (the window a launch opens). */
-export const BASE_PAGES = ['agent', 'settings', 'logs', 'confirm', 'guide', 'chat']
+export const BASE_PAGES = ['agent', 'settings', 'logs', 'confirm', 'guide', 'chat', 'update']
 /** The pages a module adds. */
 export const MODULE_PAGES = { servers: ['home'], standalone: ['standalone'] }
 /**

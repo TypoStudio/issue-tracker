@@ -489,6 +489,193 @@ dialog .actions {
   background: var(--screen-background);
   border-top: 1px solid var(--screen-border);
 }
+/* What a release changed (releaseChanges.tsx): the reader's section of what changed, as a list — in the update
+   offer's window and the settings window's update card. Body text at the theme's size, a little more
+   leading than a form, and the bullets in the secondary colour so the items lead. */
+.release-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.release-changes p,
+.release-changes ul {
+  margin: 0;
+}
+.release-changes ul {
+  list-style: disc;
+  padding-inline-start: 1.25em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.release-changes ul ul {
+  list-style: circle;
+  margin-top: var(--spacing-2);
+}
+/* Korean wraps between words, not inside one (as the rest of the line would read it). */
+:lang(ko) .release-changes {
+  word-break: keep-all;
+}
+.release-changes li::marker {
+  color: var(--color-text-secondary);
+}
+.release-changes strong {
+  font-weight: var(--font-weight-semibold);
+}
+.release-changes code {
+  font-family: var(--screen-mono);
+  font-size: 0.9em;
+  padding: 0 0.3em;
+  border-radius: var(--radius-inner);
+  background: var(--screen-muted);
+}
+.release-changes-heading {
+  font-weight: var(--font-weight-semibold);
+}
+/* The settings window's update card: the changes under their label, set off from the buttons above. */
+.update-card-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding-top: var(--spacing-4);
+  border-top: 1px solid var(--screen-border);
+}
+/* The update offer's window (screens/Update.tsx), 480 × 560: the app's icon and the headline with
+   the two versions under it, centred; what changed filling the middle, scrolling there when long;
+   and a footer band, as a dialog's, with what installing does and the two buttons. */
+.bundled-app:has(> .update-page) {
+  background: var(--screen-surface);
+}
+.update-page {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--screen-surface);
+}
+.update-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-7) var(--spacing-6) var(--spacing-5);
+  text-align: center;
+}
+.update-icon {
+  width: 56px;
+  height: 56px;
+  -webkit-user-drag: none;
+}
+.update-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
+  margin-top: var(--spacing-1);
+}
+.update-title h1,
+.update-gone h1 {
+  font-size: var(--text-heading-2-size);
+}
+.update-versions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-1);
+}
+.update-version {
+  padding: 2px var(--spacing-2);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--screen-border);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.update-version-new {
+  border-color: transparent;
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+  font-weight: var(--font-weight-semibold);
+}
+.update-changes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-5) var(--spacing-6) 0;
+  border-top: 1px solid var(--screen-border);
+}
+.update-changes > h2 {
+  margin: 0;
+}
+.update-changes-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--spacing-5);
+  font-size: var(--font-size-sm);
+}
+.update-changes-body:focus-visible {
+  outline: 2px solid var(--color-border-emphasized);
+  outline-offset: 2px;
+}
+.update-page > [role='alert'] {
+  flex: none;
+  padding: 0 var(--spacing-6) var(--spacing-4);
+}
+.update-footer {
+  flex: none;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4) var(--spacing-6);
+  border-top: 1px solid var(--screen-border);
+  background: var(--screen-canvas);
+}
+.update-restart {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+.update-restart > :first-child {
+  flex: none;
+  margin-top: 2px;
+}
+.update-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+}
+.update-buttons button {
+  white-space: nowrap;
+}
+/* Nothing to install any more: one quiet message in the middle, and the way out. */
+.update-gone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-3);
+  text-align: center;
+  padding: var(--spacing-6) var(--spacing-7);
+}
+.update-gone > span {
+  max-width: 34ch;
+}
+:lang(ko) .update-page {
+  word-break: keep-all;
+}
 .gallery-controls {
   padding: var(--spacing-4);
   display: flex;

@@ -25,7 +25,7 @@ export interface AppScreen extends Page {
 // The base's pages. The agent window and home hold conversations, and so does the chat window (the
 // small chat an app screen opens), which has no way to the settings window. Settings attaches the
 // same sealed target for account and folder settings, without conversations; logs, standalone,
-// confirm and the runner guide never attach.
+// confirm, the runner guide and the update offer never attach.
 const PAGES: Record<ScreenName, Page> = {
   agent: { agent: true, openSettings: true, folders: true },
   home: { agent: true, openSettings: true },
@@ -35,6 +35,7 @@ const PAGES: Record<ScreenName, Page> = {
   standalone: {},
   confirm: {},
   guide: {},
+  update: {},
 }
 
 /** Mounts one of the base's pages by name, or an app screen (`page`) under its page name. */

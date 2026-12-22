@@ -360,6 +360,7 @@ mod tests {
             crate::LOGS_LABEL,
             crate::runtime::confirm_window::LABEL,
             crate::shell::runner_guide::LABEL,
+            crate::shell::update_offer::LABEL,
             "agent",
             "chat",
             // The `servers` module's windows, pages and tray item, in every build: a fork may turn it on.
@@ -447,7 +448,7 @@ mod tests {
         assert_eq!(label_problem(f.label), None);
         assert!(f.max_windows >= 1);
         for bad in [
-            "", "Board", "board_2", "-board", "agent", "settings", "logs", "confirm", "guide", "chat", "main", "server",
+            "", "Board", "board_2", "-board", "agent", "settings", "logs", "confirm", "guide", "chat", "update", "main", "server",
             "servers", "ext", "home", "standalone", "quit", "version", "jobs-running", "stop-all", "update-check",
             "open-window", "protected-store", "server-x", "ext-board",
         ] {

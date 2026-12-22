@@ -486,6 +486,10 @@ pub fn run() {
             agent_setup::commands::setup_open_install_page,
             shell::runner_guide::runner_guide_install_claude_code,
             shell::runner_guide::runner_guide_sign_in_claude_code,
+            // The update offer's page (`shell::update_offer`). Who may call them: `command_names::UPDATE_OFFER`.
+            shell::update_offer::update_offer_status,
+            shell::update_offer::update_offer_install,
+            shell::update_offer::update_offer_close,
             // IST-86-5. The Standalone server; the last one is a server window's, not the tray's.
             #[cfg(feature = "standalone")]
             standalone::commands::standalone_status,
@@ -1122,6 +1126,7 @@ mod tests {
             (super::SETTINGS_LABEL, include_str!("../capabilities/external-agents.json")),
             ("agent", include_str!("../capabilities/agent.json")),
             ("guide", include_str!("../capabilities/guide.json")),
+            (crate::shell::update_offer::LABEL, include_str!("../capabilities/update.json")),
             (super::LOGS_LABEL, include_str!("../capabilities/logs.json")),
             (crate::runtime::confirm_window::LABEL, include_str!("../capabilities/confirm.json")),
         ] {

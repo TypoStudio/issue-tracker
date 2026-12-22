@@ -317,6 +317,18 @@ export interface AppApi {
    * shows of it after. Rejects with a code: `busy`, `unsupported`, `failed`, `timed_out`.
    */
   installClaudeCode(): Promise<ClaudeCodeView>
+  /**
+   * The update offer's (`shell::update_offer`): what the last check found — the same view as
+   * `getUpdates`, the settings window's.
+   */
+  updateOfferStatus(): Promise<UpdateStatusView>
+  /**
+   * The update offer's 지금 설치: installs the update on offer and restarts into it, through the
+   * settings window's path. Rejects when there is none to install any more.
+   */
+  updateOfferInstall(): Promise<void>
+  /** The update offer's 나중에 and Escape: closes its window. */
+  closeUpdateOffer(): Promise<void>
   /** The runner guide's: opens a terminal window with Claude Code's own sign-in. Rejects `not_found`… */
   signInClaudeCode(): Promise<void>
   /** The settings window's: the setting for agents on this computer, and each agent's status. */

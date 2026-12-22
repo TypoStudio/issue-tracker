@@ -19,8 +19,10 @@ import type {
 } from './api'
 import { BUNDLED_ORIGIN } from './api'
 // `no-runner`: as `ready`, but no runner is set up yet (the first-run guide shows).
+// `update`: an app update is on offer (the update offer's window, the settings window's card).
 export type FakeState =
   | 'ready'
+  | 'update'
   | 'empty'
   | 'no-runner'
   | 'error'
@@ -29,6 +31,27 @@ export type FakeState =
   | 'starting'
   | 'running'
   | 'expired'
+/**
+ * What a release changed, as an app release publishes it (`app/README-release.md`): a title, then one `###`
+ * section per language, each a list whose items lead with a bold name.
+ */
+export const SAMPLE_CHANGES = `## 0.3.18
+
+### ko
+- **기능 수정 가능하게 설치**에서 고친 내용을 저장할 작업 브랜치를 직접 정할 수 있습니다(고급). 설치한 뒤에도 더보기의 **작업 브랜치 바꾸기**로 바꿀 수 있습니다.
+- 소스로 실행 중에 충돌을 해결하는 동안 서버가 꺼진 채 남던 문제를 고쳤습니다.
+- 업데이트 카드에 새 버전 번호, 날짜, 바뀐 내용이 나옵니다.
+
+### en
+- **Install so features can be changed** lets you name the work branch your changes are saved on (Advanced). After installing, **Change work branch** under More changes it.
+- Fixed the server staying stopped while a conflict was being resolved when running from source.
+- The update card shows the new version number, its date and what changed.
+
+### ja
+- **機能を変更できるようにインストール**で、変更を保存する作業ブランチを指定できます（詳細設定）。インストール後も、その他メニューの**作業ブランチを変更**で変更できます。
+- ソースから実行中に競合を解決している間、サーバーが停止したままになる問題を修正しました。
+- アップデートカードに新しいバージョン番号、日付、変更内容が表示されます。
+`
 export function createFakeApi(
   options: {
     lang?: 'ko' | 'en'
@@ -92,16 +115,28 @@ export function createFakeApi(
     folders: [],
     session: { idleTimeoutMin: 30, connectMcp: true, mcpConfigured: true },
   }
-  let updates: UpdateStatusView = {
-    appVersion: '0.0.0',
-    buildId: 'preview',
-    uiBuild: 0,
-    uiDownloaded: false,
-    checking: false,
-    checkedAt: null,
-    app: { state: 'notChecked' },
-    ui: { state: 'notChecked' },
-  }
+  let updates: UpdateStatusView =
+    state === 'update'
+      ? {
+          appVersion: '0.3.17',
+          buildId: 'preview',
+          uiBuild: 6,
+          uiDownloaded: false,
+          checking: false,
+          checkedAt: '2026-12-22T09:30:00Z',
+          app: { state: 'available', version: '0.3.18', changes: SAMPLE_CHANGES, date: '2026-12-20T13:41:02Z', source: 'https://github.com/example/releases/latest/download' },
+          ui: { state: 'latest' },
+        }
+      : {
+          appVersion: '0.0.0',
+          buildId: 'preview',
+          uiBuild: 0,
+          uiDownloaded: false,
+          checking: false,
+          checkedAt: null,
+          app: { state: 'notChecked' },
+          ui: { state: 'notChecked' },
+        }
   let standalone: StandaloneView = {
     installed: ['ready', 'starting', 'running', 'error'].includes(state),
     version: '0.0.0',
@@ -360,7 +395,7 @@ export function createFakeApi(
       updates = {
         ...updates,
         checkedAt: new Date().toISOString(),
-        app: { state: 'available', version: '0.0.1', changes: '## Preview 0.0.1\n\n### ko\n- 검색이 빨라졌습니다.\n\n### en\n- **Faster** search.', date: '2026-12-20T13:41:02Z', source: 'Preview' },
+        app: { state: 'available', version: '0.0.1', changes: SAMPLE_CHANGES, date: '2026-12-20T13:41:02Z', source: 'Preview' },
         ui: { state: 'ready', build: 1 },
       }
     },
@@ -864,6 +899,16 @@ export function createFakeApi(
     },
     closeRunnerGuide: async () => {
       record('closeRunnerGuide')
+    },
+    // As `shell::update_offer`: the settings window's view, and the same claim as its install.
+    updateOfferStatus: async () => copy(updates),
+    updateOfferInstall: async () => {
+      if (updates.app.state !== 'available') throw new Error('설치할 업데이트가 없습니다')
+      record('updateOfferInstall')
+      updates = { ...updates, app: { state: 'installing' } }
+    },
+    closeUpdateOffer: async () => {
+      record('closeUpdateOffer')
     },
     // As `agent_setup` does: what probing found, servers before programs; a server with no model
     // (and no key to ask for) is not offered.

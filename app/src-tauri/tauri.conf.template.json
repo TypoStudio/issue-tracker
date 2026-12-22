@@ -21,6 +21,7 @@
         "external-agents",
         "(brand.json appFeature)",
         "guide",
+        "update",
         "chat",
         "agent",
         "ui-boot",

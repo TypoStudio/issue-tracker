@@ -26,6 +26,11 @@
 //! only when there is an app update to install, because a tray app that interrupts every six hours
 //! to say "최신입니다" is a tray app people quit.
 //!
+//! That window is the update offer (`shell::update_offer`), one of the app's own pages: the reader's
+//! language of the release changes, drawn as a list, and 지금 설치 / 나중에. Only when it cannot be
+//! opened does the offer fall back to a native message box ([`offer_in_a_message_box`]), whose text
+//! is cleaned up the same way ([`changes_for`]) since a message box shows whatever it is given as is.
+//!
 //! Nothing published at the address is an ordinary answer rather than a failure. The release
 //! repository may not exist yet, and a missing one answers 404 like an empty one.
 
@@ -38,6 +43,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
 use crate::runtime::context::AppFile;
+use crate::shell::menu::UiLang;
 use crate::ui_update::UiCheck;
 use crate::runtime::{RuntimeContext, SharedRuntime};
 
@@ -71,7 +77,13 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(900);
 #[cfg(test)]
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(1);
 
-const DIALOG_TITLE: &str = concat!(env!("BRAND_PRODUCT_NAME"), " — 업데이트");
+const PRODUCT: &str = env!("BRAND_PRODUCT_NAME");
+
+/// The native message boxes' title, in the language of the app's other native texts — the same as
+/// the update offer's window title (`app_windows::AppWindow::Update`).
+fn dialog_title(lang: UiLang) -> String {
+    format!("{PRODUCT} — {}", lang.pick("업데이트", "Update", "アップデート"))
+}
 
 /// A newer build, and where it comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,7 +388,7 @@ fn ui_update_of(found: Result<UiCheck, String>) -> UiUpdate {
 fn ask<R: Runtime>(app: &AppHandle<R>, body: String, kind: MessageDialogKind, buttons: MessageDialogButtons) -> bool {
     app.dialog()
         .message(body)
-        .title(DIALOG_TITLE)
+        .title(dialog_title(crate::shell::menu::ui_lang()))
         .kind(kind)
         .buttons(buttons)
         .blocking_show()
@@ -427,11 +439,16 @@ async fn install<R: Runtime>(app: &AppHandle<R>, base: &str) -> Result<(), Strin
     app.restart();
 }
 
+/// How the automatic check puts an app update it found in front of the user ([`offer_app_update`]).
+/// A plain function so [`run_check`] stays generic over the runtime its tests mock: the window that
+/// offers it is the real app's.
+type Offer<R> = fn(AppHandle<R>, UpdateInfo) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+
 /// One check of both the app and the screen bundle. Everything it finds goes in the status store.
 ///
-/// `prompt` is the automatic check's: an app update is offered in a native dialog, since nothing
-/// else is on screen to say so. A check the user asked for leaves that to the settings window.
-async fn run_check<R: Runtime>(app: AppHandle<R>, prompt: bool) {
+/// `offer` is the automatic check's: an app update is put in front of the user, since nothing else
+/// is on screen to say so. A check the user asked for (`None`) leaves that to the settings window.
+async fn run_check<R: Runtime>(app: AppHandle<R>, offer: Option<Offer<R>>) {
     let status = app.state::<UpdateStatusStore>();
     if !status.begin() {
         return;
@@ -444,11 +461,12 @@ async fn run_check<R: Runtime>(app: AppHandle<R>, prompt: bool) {
     }
     status.record_app(app_update_of(&found));
 
-    if let (true, Ok(CheckOutcome::Available(info))) = (prompt, found) {
-        // A dialog can stay up for hours. The check is let go meanwhile, so the menu's 업데이트 확인
-        // can still fetch a screen bundle that replaces a broken one.
+    if let (Some(offer), Ok(CheckOutcome::Available(info))) = (offer, found) {
+        // The fallback message box can stay up for hours. The check is let go meanwhile, so the
+        // menu's 업데이트 확인 can still fetch a screen bundle that replaces a broken one. (The
+        // window returns at once, and the check carries on.)
         status.update(|progress| progress.checking = false);
-        offer_app_update(&app, info).await;
+        offer(app.clone(), info).await;
         if !status.begin() {
             return;
         }
@@ -468,27 +486,134 @@ async fn run_check<R: Runtime>(app: AppHandle<R>, prompt: bool) {
     });
 }
 
-/// The native dialog for an app update. Answering yes installs it, and restarts unless that fails.
-async fn offer_app_update<R: Runtime>(app: &AppHandle<R>, info: UpdateInfo) {
+/// Puts an app update the automatic check found in front of the user: the update offer's window
+/// (`shell::update_offer`), which reads the update from the status store and installs it through
+/// [`start_install`] on request. Or, when that window cannot be opened, a native message box.
+async fn offer_app_update(app: &AppHandle, info: UpdateInfo) {
+    match crate::shell::app_windows::open_update_offer(app) {
+        Ok(()) => {}
+        Err(e) => {
+            eprintln!("[relay] 업데이트 안내 창을 열지 못해 알림 상자로 묻습니다: {e}");
+            offer_in_a_message_box(app, info).await;
+        }
+    }
+}
+
+/// [`offer_app_update`] as [`run_check`] takes it.
+fn offer_boxed(app: AppHandle, info: UpdateInfo) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    Box::pin(async move { offer_app_update(&app, info).await })
+}
+
+/// The release changes as plain text, for a message box: the reader's `### <lang>` section when the
+/// text has one per language (English when theirs is missing), else all of it — the same choice as
+/// the screens' `changesFor` (`app/src/base/releaseChanges.tsx`). A message box draws no Markdown, so
+/// what would show as markup goes: `**` around emphasis, heading lines, and a list item's `- ` or
+/// `* ` becomes a bullet. Runs of blank lines become one.
+pub fn changes_for(text: &str, lang: &str) -> String {
+    // The text before the first heading, then each `### <code>` heading with the lines under it.
+    let mut sections: Vec<(String, Vec<&str>)> = Vec::new();
+    for line in text.lines() {
+        match heading_code(line) {
+            Some(code) => sections.push((code, Vec::new())),
+            None => {
+                if let Some((_, lines)) = sections.last_mut() {
+                    lines.push(line);
+                }
+            }
+        }
+    }
+    let section = |code: &str| sections.iter().find(|(c, _)| c == code).map(|(_, lines)| lines.clone());
+    let chosen = section(lang).or_else(|| section("en")).unwrap_or_else(|| text.lines().collect());
+
+    let mut out: Vec<String> = Vec::new();
+    for line in chosen {
+        let line = line.trim_end();
+        if line.trim_start().starts_with('#') {
+            continue;
+        }
+        let plain = line.replace("**", "");
+        let indent = plain.len() - plain.trim_start().len();
+        let rest = plain.trim_start();
+        let plain = match rest.strip_prefix("- ").or_else(|| rest.strip_prefix("* ")) {
+            Some(item) => format!("{}• {item}", &plain[..indent]),
+            None => plain,
+        };
+        if plain.trim().is_empty() && out.last().is_none_or(|last| last.is_empty()) {
+            continue;
+        }
+        out.push(if plain.trim().is_empty() { String::new() } else { plain });
+    }
+    while out.last().is_some_and(|last| last.is_empty()) {
+        out.pop();
+    }
+    out.join("\n")
+}
+
+/// The language code of a `### <code>` heading line, lowercase; `None` for any other line.
+fn heading_code(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("###")?;
+    if !rest.starts_with([' ', '\t']) {
+        return None;
+    }
+    Some(rest.trim().to_lowercase())
+}
+
+/// The day an update was published, `YYYY-MM-DD`, from the manifest's RFC 3339 `pub_date`.
+fn published_day(date: Option<&str>) -> Option<String> {
+    let date = chrono::DateTime::parse_from_rfc3339(date?).ok()?;
+    Some(date.date_naive().format("%Y-%m-%d").to_string())
+}
+
+/// What the fallback message box says: a one-line headline, the installed and the new version with
+/// the day it was published, what changed in the reader's language ([`changes_for`]) and what
+/// installing does to the agents. Not the update address: where the build comes from is the
+/// settings window's to show, and the signature check is the same wherever that is.
+fn offer_text(info: &UpdateInfo, lang: UiLang) -> String {
+    let headline = match lang {
+        UiLang::Ko => format!("{PRODUCT} 새 버전이 나왔습니다."),
+        UiLang::En => format!("A new version of {PRODUCT} is available."),
+        UiLang::Ja => format!("{PRODUCT} の新しいバージョンがあります。"),
+    };
+    let day = published_day(info.date.as_deref())
+        .map(|day| format!(" · {day}"))
+        .unwrap_or_default();
+    let versions = format!(
+        "{} {} → {} {}{day}",
+        lang.pick("지금", "Installed", "現在"),
+        info.current_version,
+        lang.pick("새 버전", "New", "新しいバージョン"),
+        info.version,
+    );
+    let code = lang.pick("ko", "en", "ja");
+    let changes = info
+        .changes
+        .as_deref()
+        .map(|text| changes_for(text, code))
+        .filter(|changes| !changes.is_empty())
+        .map(|changes| format!("\n\n{}\n{changes}", lang.pick("바뀐 점", "What's new", "変更点")))
+        .unwrap_or_default();
+    let restart = lang.pick(
+        "설치하면 앱이 다시 시작되고, 실행 중인 에이전트 세션은 모두 끝납니다.",
+        "Installing restarts the app and ends any agent sessions that are running.",
+        "インストールするとアプリが再起動し、実行中のエージェントのセッションはすべて終了します。",
+    );
+    format!("{headline}\n{versions}{changes}\n\n{restart}")
+}
+
+/// The update offer as a native message box, for when its window cannot be opened. Answering yes
+/// installs it, and restarts unless that fails.
+async fn offer_in_a_message_box(app: &AppHandle, info: UpdateInfo) {
     let handle = app.clone();
     let wanted = tauri::async_runtime::spawn_blocking(move || {
-        let changes = info
-            .changes
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| format!("\n\n{s}"))
-            .unwrap_or_default();
-        let body = format!(
-            "설치된 버전 {} · {} 로 업데이트할 수 있습니다.\n받는 곳: {}{}\n\n\
-             지금 설치하면 앱이 다시 시작되고 실행 중인 에이전트 세션이 모두 종료됩니다.",
-            info.current_version, info.version, info.source, changes
-        );
+        let lang = crate::shell::menu::ui_lang();
         ask(
             &handle,
-            body,
+            offer_text(&info, lang),
             MessageDialogKind::Info,
-            MessageDialogButtons::OkCancelCustom("지금 설치".into(), "나중에".into()),
+            MessageDialogButtons::OkCancelCustom(
+                lang.pick("지금 설치", "Install now", "今すぐインストール").into(),
+                lang.pick("나중에", "Later", "後で").into(),
+            ),
         )
     })
     .await;
@@ -511,7 +636,14 @@ async fn show_install_error<R: Runtime>(app: &AppHandle<R>, reason: String) {
     let _ = tauri::async_runtime::spawn_blocking(move || {
         ask(
             &handle,
-            format!("업데이트를 설치하지 못했습니다.\n\n{reason}"),
+            format!(
+                "{}\n\n{reason}",
+                crate::shell::menu::ui_lang().pick(
+                    "업데이트를 설치하지 못했습니다.",
+                    "The update could not be installed.",
+                    "アップデートをインストールできませんでした。"
+                )
+            ),
             MessageDialogKind::Error,
             MessageDialogButtons::Ok,
         )
@@ -533,10 +665,11 @@ async fn install_and_record<R: Runtime>(app: &AppHandle<R>, base: &str) -> Resul
 /// Starts a check without a dialog; its result goes to the status store.
 pub fn start_check(app: &AppHandle) {
     let app = app.clone();
-    tauri::async_runtime::spawn(run_check(app, false));
+    tauri::async_runtime::spawn(run_check(app, None));
 }
 
-/// The settings window's 설치 button, for the update the last check found.
+/// The settings window's 설치 button and the update offer's 지금 설치, for the update the last check
+/// found. Whichever asks first claims it; the other is told there is none to install.
 pub fn start_install(app: &AppHandle) -> Result<(), String> {
     if let Some(refusal) = install_refusal(DEV_BUILD) {
         return Err(refusal.to_string());
@@ -591,7 +724,7 @@ pub fn spawn_periodic(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
         loop {
-            run_check(app.clone(), true).await;
+            run_check(app.clone(), Some(offer_boxed)).await;
             tokio::time::sleep(CHECK_EVERY).await;
         }
     });
@@ -605,6 +738,65 @@ mod tests {
     use std::sync::Arc;
     use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// The changes as they are published: a title, then one `###` section per language.
+    const CHANGES: &str = "## 0.3.18\n\n### ko\n- **기능 수정 가능하게 설치**에서 작업 브랜치를 정할 수 있습니다.\n- 서버가 꺼진 채 남던 문제를 고쳤습니다.\n\n\n### en\n- **Install so features can be changed** lets you name the work branch.\n- Fixed a server left stopped.\n";
+
+    #[test]
+    fn the_changes_are_the_readers_section_without_markup() {
+        assert_eq!(
+            changes_for(CHANGES, "ko"),
+            "• 기능 수정 가능하게 설치에서 작업 브랜치를 정할 수 있습니다.\n• 서버가 꺼진 채 남던 문제를 고쳤습니다."
+        );
+        assert_eq!(
+            changes_for(CHANGES, "en"),
+            "• Install so features can be changed lets you name the work branch.\n• Fixed a server left stopped."
+        );
+        // A language the changes do not have reads the English section.
+        assert_eq!(changes_for(CHANGES, "ja"), changes_for(CHANGES, "en"));
+        // Headings are matched whatever their case and spacing.
+        assert_eq!(changes_for("###\tKO \n- 하나\n### EN\n- one", "ko"), "• 하나");
+    }
+
+    #[test]
+    fn changes_without_sections_are_shown_whole_without_their_headings() {
+        assert_eq!(changes_for("## 0.3.18\n\nSome **bold** text.\n\n\n* a\n  - b\n\n", "ko"), "Some bold text.\n\n• a\n  • b");
+        // Sections in neither the reader's language nor English: all of it, headings dropped.
+        assert_eq!(changes_for("### de\n- eins\n### fr\n- un", "ko"), "• eins\n• un");
+        // `####` is not a language section, and `###x` is not a heading the screens read.
+        assert_eq!(changes_for("#### ko\n- a", "ko"), "• a");
+        assert_eq!(heading_code("###ko"), None);
+        assert_eq!(changes_for("", "ko"), "");
+    }
+
+    #[test]
+    fn the_message_box_says_the_versions_and_the_readers_changes_but_not_the_address() {
+        let info = UpdateInfo {
+            source: UPDATE_BASE.to_string(),
+            current_version: "0.3.17".into(),
+            version: "0.3.18".into(),
+            changes: Some(CHANGES.into()),
+            date: Some("2026-12-20T13:41:02Z".into()),
+        };
+        let ko = offer_text(&info, UiLang::Ko);
+        assert!(ko.starts_with(&format!("{PRODUCT} 새 버전이 나왔습니다.\n지금 0.3.17 → 새 버전 0.3.18 · 2026-12-20\n\n바뀐 점\n• 기능")), "{ko}");
+        assert!(ko.ends_with("실행 중인 에이전트 세션은 모두 끝납니다."), "{ko}");
+        let en = offer_text(&info, UiLang::En);
+        assert!(en.contains("Installed 0.3.17 → New 0.3.18 · 2026-12-20"), "{en}");
+        assert!(en.contains("• Fixed a server left stopped."), "{en}");
+        for text in [&ko, &en, &offer_text(&info, UiLang::Ja)] {
+            for gone in ["###", "**", "https://", "받는 곳", "github.com"] {
+                assert!(!text.contains(gone), "{gone} in {text}");
+            }
+        }
+        assert!(!ko.contains("Install so"), "only the reader's language");
+        // No changes and no date: the headline, the versions and what installing does.
+        let bare = offer_text(&UpdateInfo { changes: Some("  ".into()), date: Some("yesterday".into()), ..info }, UiLang::En);
+        assert_eq!(
+            bare,
+            format!("A new version of {PRODUCT} is available.\nInstalled 0.3.17 → New 0.3.18\n\nInstalling restarts the app and ends any agent sessions that are running.")
+        );
+    }
 
     #[test]
     fn the_publish_date_comes_from_the_manifest() {
@@ -856,7 +1048,7 @@ mod tests {
         let app = app_at(&base);
         let status = app.state::<UpdateStatusStore>();
         // The bound is what is under test: two endpoints at `CHECK_TIMEOUT` each, and some slack.
-        tokio::time::timeout(CHECK_TIMEOUT * 5, run_check(app.handle().clone(), false))
+        tokio::time::timeout(CHECK_TIMEOUT * 5, run_check(app.handle().clone(), None))
             .await
             .expect("a stalled connection must not hold the check open");
         let progress = status.read();
@@ -881,7 +1073,7 @@ mod tests {
         .await;
         let app = app_at(&base);
         let status = app.state::<UpdateStatusStore>();
-        run_check(app.handle().clone(), false).await;
+        run_check(app.handle().clone(), None).await;
         assert!(matches!(status.read().app, AppUpdate::Available { .. }), "{:?}", status.read().app);
 
         let source = status.claim_install().unwrap();
@@ -894,7 +1086,7 @@ mod tests {
         assert_eq!(requests.load(Ordering::SeqCst), 3, "{outcome:?}");
         assert!(matches!(status.read().app, AppUpdate::Failed { .. }), "{:?}", status.read().app);
 
-        run_check(app.handle().clone(), false).await;
+        run_check(app.handle().clone(), None).await;
         assert!(status.claim_install().is_some(), "the next check offers it again");
     }
 

@@ -401,6 +401,13 @@ pub fn passes_gate_for(feature: &AppFeature, command: &str, label: &str, acl: &[
         use super::runner_guide::{LABEL, PAGE};
         return label == LABEL && caller_is_local(acl) && on_bundled_page_at(label, PAGE);
     }
+    if crate::command_names::UPDATE_OFFER.contains(&command) {
+        // The same for the update offer's page: it installs the app and restarts it, so a document
+        // other than the offer itself — another bundled page sent into that window, a frame — gets
+        // none of it.
+        use super::update_offer::{LABEL, PAGE};
+        return label == LABEL && caller_is_local(acl) && on_bundled_page_at(label, PAGE);
+    }
     if crate::command_names::LOCALMODEL_COMMANDS.contains(&command) {
         // The same for the settings window's page and the built-in model — and for the setup
         // window's page and the part of it its card uses (`LOCALMODEL_GUIDE`).

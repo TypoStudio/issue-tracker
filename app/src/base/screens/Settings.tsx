@@ -49,6 +49,7 @@ import {
 } from 'lucide-react'
 import type { Account, AddAccount, AppApi, SettingsView } from '../platform/api'
 import { ErrorNotice, Loading, PageHead, SectionTitle, useAction, useResource, useWords } from '../ui'
+import { ReleaseChanges, publishedOn } from '../releaseChanges'
 import { ExternalAgents } from './ExternalAgents'
 import { LocalModel } from './LocalModel'
 
@@ -1175,23 +1176,6 @@ function AddAccountDialog({
     </Dialog>
   )
 }
-/**
- * Release notes as the page shows them: the reader's `### <lang>` section when the notes have one
- * per language (English when theirs is missing), else all of it, with `**` emphasis taken out.
- */
-function notesFor(text: string, lang: string): string {
-  const sections = text.split(/^###[ \t]+/m).slice(1)
-  const section = (code: string) => sections.find((s) => (s.split('\n', 1)[0] ?? '').trim().toLowerCase() === code)
-  const mine = section(lang) ?? section('en')
-  const body = mine ? (mine.includes('\n') ? mine.slice(mine.indexOf('\n') + 1) : '') : text
-  return body.replace(/\*\*/g, '').trim()
-}
-/** The day a release was published, in the reader's language, or null when unknown. */
-function publishedOn(date: string | null | undefined, lang: string): string | null {
-  if (!date) return null
-  const day = new Date(date)
-  return Number.isNaN(day.getTime()) ? null : day.toLocaleDateString(lang)
-}
 function Updates({ api }: { api: AppApi }) {
   const w = useWords()
   const lang = useLang()
@@ -1250,7 +1234,12 @@ function Updates({ api }: { api: AppApi }) {
                 <Button label={w('업데이트 적용', 'Apply update', 'アップデートを適用')} icon={<Icon icon={Download} />} isDisabled={busy} onClick={() => setAsk(true)} />
               )}
             </div>
-            {v.app.state === 'available' && v.app.changes?.trim() && <pre className="exact-text">{notesFor(v.app.changes, lang)}</pre>}
+            {v.app.state === 'available' && v.app.changes?.trim() && (
+              <div className="update-card-changes">
+                <Text weight="semibold">{w('바뀐 점', 'What’s new', '変更点')}</Text>
+                <ReleaseChanges text={v.app.changes} lang={lang} />
+              </div>
+            )}
           </div>
         </Card>
       ) : null}

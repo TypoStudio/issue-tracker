@@ -80,6 +80,7 @@ function Gallery() {
     ['confirm', '확인', 'Confirm'],
     ['guide', 'AI 에이전트 준비', 'AI agent setup'],
     ['chat', '작은 대화창', 'Small chat'],
+    ['update', '업데이트 안내', 'Update offer'],
   ]
   return (
     <>
@@ -97,7 +98,7 @@ function Gallery() {
               label={lang === 'ko' ? '상태' : 'State'}
               value={state}
               onChange={(s) => setState(s as FakeState)}
-              options={['ready', 'empty', 'no-runner', 'error', 'storage-lost', 'installing', 'starting', 'running', 'expired'].map((value) => ({
+              options={['ready', 'update', 'empty', 'no-runner', 'error', 'storage-lost', 'installing', 'starting', 'running', 'expired'].map((value) => ({
                 value,
                 label: value,
               }))}
