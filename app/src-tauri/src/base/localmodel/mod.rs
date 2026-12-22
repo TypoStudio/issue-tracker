@@ -91,6 +91,9 @@ pub struct LocalModel {
     /// Each added model's `general.architecture` (`None`: unreadable), read once from its file: a
     /// LoRA runs only on a model of its own.
     archs: Mutex<HashMap<String, Option<String>>>,
+    /// Each added model's quantisation as its file's header says, read with its architecture:
+    /// for a file whose name does not say it (an Ollama blob).
+    quants: Mutex<HashMap<String, &'static str>>,
 }
 
 /// One model's server.
@@ -182,10 +185,14 @@ pub struct ModelView {
     pub label: &'static str,
     pub bytes: u64,
     pub min_ram_bytes: u64,
+    /// As its file's name says (`Q4_K_M`).
+    pub quant: Option<String>,
     pub license: &'static str,
     pub page: String,
     pub fits: bool,
     pub recommended: bool,
+    /// In the shared model folder already: adding it downloads nothing.
+    pub on_disk: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -210,6 +217,9 @@ pub struct AddedView {
     pub removal: Removal,
     /// Its `general.architecture`, once read (llama.cpp models): which LoRA adapters fit it.
     pub arch: Option<String>,
+    /// Its quantisation (`Q4_K_M`): as its file's name says, else its header once read; `MLX` for
+    /// a model of the MLX engine.
+    pub quant: Option<String>,
     /// The LoRA adapters added to it; each is a model a conversation can pick.
     pub adapters: Vec<AdapterView>,
 }
@@ -327,6 +337,7 @@ impl LocalModel {
             hub: Mutex::default(),
             hub_fetch: tokio::sync::Mutex::new(()),
             archs: Mutex::default(),
+            quants: Mutex::default(),
         }
     }
 
@@ -530,12 +541,30 @@ impl LocalModel {
             },
             removal: removal(s, others),
             arch: self.archs().get(&s.alias).cloned().flatten(),
+            quant: self.quant_of(s),
             adapters: s
                 .adapters
                 .iter()
                 .map(|a| AdapterView { id: a.alias.clone(), kind: a.kind, label: a.label.clone(), bytes: a.bytes, source: a.source.clone(), missing: self.adapter_missing(a) })
                 .collect(),
         }
+    }
+
+    /// [`AddedView::quant`] of `s`.
+    fn quant_of(&self, s: &Selection) -> Option<String> {
+        if s.ollama.is_some() {
+            return Some("MLX".into());
+        }
+        let name = match (s.kind, &s.path, &s.file) {
+            (Kind::Found, Some(path), _) => path.file_name().and_then(|n| n.to_str()).map(str::to_string),
+            (_, _, Some(file)) => Some(file.clone()),
+            _ => None,
+        };
+        name.as_deref().and_then(gguf::quant_in_name).or_else(|| self.quants().get(&s.alias).map(|q| q.to_string()))
+    }
+
+    fn quants(&self) -> MutexGuard<'_, HashMap<String, &'static str>> {
+        self.quants.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn archs(&self) -> MutexGuard<'_, HashMap<String, Option<String>>> {
@@ -555,9 +584,15 @@ impl LocalModel {
             _ => None,
         };
         let read = match path {
-            Some(path) => tokio::task::spawn_blocking(move || header_arch(&path).map(|(_, arch)| arch)).await.ok().flatten(),
+            Some(path) => tokio::task::spawn_blocking(move || header_facts(&path)).await.ok().flatten(),
             None => None,
         };
+        let read = read.and_then(|(arch, quant)| {
+            if let Some(quant) = quant {
+                self.quants().insert(sel.alias.clone(), quant);
+            }
+            arch
+        });
         self.archs().insert(sel.alias.clone(), read.clone());
         read
     }
@@ -629,10 +664,12 @@ impl LocalModel {
                     label: m.label,
                     bytes: m.bytes,
                     min_ram_bytes: m.min_ram,
+                    quant: gguf::quant_in_name(m.file),
                     license: m.license,
                     page: m.page(),
                     fits: machine::fits(m, machine),
                     recommended: recommended == Some(m.id),
+                    on_disk: self.layout.model_on_disk(m),
                 })
                 .collect(),
             selected,
@@ -722,6 +759,7 @@ impl LocalModel {
         let name = target.file.as_deref().ok_or_else(|| InstallError::Failed("파일 이름이 없습니다".into()))?;
         install::model(&client, &file.pin(), &self.layout, name, &self.cancel, &mut self.report(What::Model)).await?;
         self.archs().remove(&target.alias);
+        self.quants().remove(&target.alias);
         self.update(|c| {
             c.add(target.clone());
             c.paused = None;
@@ -893,6 +931,7 @@ impl LocalModel {
             }
         }
         self.archs().remove(&candidate.alias);
+        self.quants().remove(&candidate.alias);
         self.update(|c| c.add(candidate))?;
         write_record(ctx, &self.aliases()).await
     }
@@ -927,6 +966,7 @@ impl LocalModel {
         if result.is_ok() {
             self.servers().remove(alias);
             self.archs().remove(alias);
+            self.quants().remove(alias);
             let _ = std::fs::remove_dir_all(self.layout.slot_dir(sel.engine(), alias));
         }
         drop(block);
@@ -1440,6 +1480,15 @@ fn header_arch(path: &std::path::Path) -> Option<(Option<String>, String)> {
     hub::arch_shaped(&arch).then_some((header.kind, arch))
 }
 
+/// A model file's `general.architecture` (`None` when it has none of that shape) and quantisation
+/// (`None` when unknown), from its header; `None` when the file cannot be read.
+fn header_facts(path: &std::path::Path) -> Option<(Option<String>, Option<&'static str>)> {
+    let (file, _) = gguf::open_regular(path).ok()?;
+    let header = gguf::read_from(file).ok()?;
+    let arch = header.architecture.as_deref().map(str::to_ascii_lowercase).filter(|a| hub::arch_shaped(a));
+    Some((arch, header.quant().filter(|q| *q != "other")))
+}
+
 impl ManagedHttp for LocalModel {
     fn resolve<'a>(&'a self, model: &'a str) -> BoxFuture<'a, Result<Endpoint, String>> {
         Box::pin(async move {
@@ -1458,6 +1507,16 @@ impl ManagedHttp for LocalModel {
             Some((alias, tools)) if alias == sel.alias => tools,
             _ => sel.takes_tools().unwrap_or(false),
         }
+    }
+
+    /// The name the settings card shows: the model's, and an adapter's after it.
+    fn label(&self, model: &str) -> Option<String> {
+        let chosen = self.chosen();
+        let (sel, at) = chosen.resolve(model)?;
+        Some(match at {
+            Some(i) => format!("{} + {}", sel.label, sel.adapters.get(i)?.label),
+            None => sel.label.clone(),
+        })
     }
 }
 
@@ -1634,10 +1693,19 @@ mod tests {
             serde_json::json!({
                 "id": "gemma-4-e4b", "label": "Gemma 4 E4B", "bytes": 5_154_941_280u64, "minRamBytes": 16 * GIB,
                 "license": "Apache-2.0", "page": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf",
-                "fits": true, "recommended": true,
+                "quant": "Q4_0", "fits": true, "recommended": true, "onDisk": false,
             })
         );
         assert_eq!(models.iter().filter(|m| m["fits"] == true).count(), 2);
+        // A listed model another Ari app put in the shared folder, at its size, is on disk; adding it fetches nothing.
+        std::fs::create_dir_all(state.layout.models_dir()).unwrap();
+        let file = std::fs::File::create(state.layout.model_file(&MODELS[0])).unwrap();
+        file.set_len(MODELS[0].bytes - 1).unwrap();
+        assert!(!state.status(&mac(16)).models[0].on_disk, "a file of another size is not it");
+        file.set_len(MODELS[0].bytes).unwrap();
+        let on_disk: Vec<bool> = state.status(&mac(16)).models.iter().map(|m| m.on_disk).collect();
+        assert_eq!(on_disk[0], true);
+        assert!(on_disk[1..].iter().all(|d| !d));
 
         let intel = state.status(&Machine { arm64: false, ..mac(64) });
         assert_eq!(intel.phase, Phase::Unsupported);
@@ -1736,6 +1804,8 @@ mod tests {
             tools: vec![],
             choice: ToolChoice::Auto,
             max_output_tokens: 64,
+            pictures: Vec::new(),
+            result_pictures: Vec::new(),
         };
         let reply = providers::complete(&record, &req, &crate::runtime::cancel::Cancel::new()).await.unwrap();
         assert_eq!(reply.text, "네.");
@@ -2098,7 +2168,7 @@ mod tests {
             status["selected"],
             serde_json::json!({ "kind": "found", "id": alias, "label": "Some-Model-Q4_K_M", "bytes": before.0, "ctx": 8192,
                 "tools": "yes", "source": "picked", "missing": false, "engine": "llama", "server": "running", "failure": null,
-                "arch": null, "adapters": [], "removal": "found_file" })
+                "arch": null, "quant": "Q4_K_M", "adapters": [], "removal": "found_file" })
         );
         assert_eq!(status["added"], serde_json::json!([status["selected"]]));
         assert!(!status.to_string().contains(store.path().to_str().unwrap()), "no path in what a page reads");
@@ -2280,6 +2350,12 @@ mod tests {
         let without = state.resolve(&alias).await.unwrap();
         assert_eq!(without.body.map(serde_json::Value::Object), Some(serde_json::json!({ "lora": [{ "id": 0, "scale": 0.0 }] })));
         assert_eq!(state.takes_tools(&lora_alias), state.takes_tools(&alias));
+        // Shown by the names the settings card shows, never the made-up alias.
+        let model_label = status["selected"]["label"].as_str().unwrap().to_string();
+        let lora_label = added[0]["label"].as_str().unwrap().to_string();
+        assert_eq!(ManagedHttp::label(state.as_ref(), &alias), Some(model_label.clone()));
+        assert_eq!(ManagedHttp::label(state.as_ref(), &lora_alias), Some(format!("{model_label} + {lora_label}")));
+        assert_eq!(ManagedHttp::label(state.as_ref(), "stale-name"), None);
         let seen = std::fs::read_to_string(state.layout.slot_dir(EngineKind::Llama, &alias).join("seen")).unwrap();
         assert!(seen.contains(&format!("--lora {} --lora-init-without-apply", lora.display())), "{seen}");
         assert!(state.server_of(&lora_alias).is_none(), "no server of its own");
@@ -2681,6 +2757,8 @@ mod tests {
             tools,
             choice: ToolChoice::Auto,
             max_output_tokens: 256,
+            pictures: Vec::new(),
+            result_pictures: Vec::new(),
         };
         let reply = providers::complete(&record, &ask(&selected.alias, vec![tool]), &crate::runtime::cancel::Cancel::new()).await.expect("a reply");
         println!("tool turn: text {:?} calls {:?}", reply.text, reply.calls);

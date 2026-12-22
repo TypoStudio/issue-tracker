@@ -246,6 +246,9 @@ pub fn run() {
     // for the settings window's 활동 로그 (RLY-5-16). Started from Finder this process has no
     // terminal, so without it the account of what happened is lost.
     logbuf::install();
+    // Every TLS connection on aws-lc-rs, post-quantum key exchange first (`base::http`), before a
+    // plugin installs a provider of its own.
+    base::http::install_tls_provider();
     // Once, at the top of the log: a bare binary cannot receive a deep link, which makes an
     // `open` link fail in a way that looks like the browser's fault (RLY-5-89). Only for a brand
     // that has deep links.
@@ -477,6 +480,7 @@ pub fn run() {
             // The chat window's page growing its window with its message box. Who may call it: `command_names::CHAT_WINDOW`.
             shell::app_windows::chat_window_grow,
             shell::app_windows::subject_chat,
+            shell::app_windows::conversation_document,
             // The runner guide's page (`shell::runner_guide`). Who may call them: `command_names::RUNNER_GUIDE`.
             shell::runner_guide::runner_guide_close,
             // The setup window's (`agent_setup`), the same page's.

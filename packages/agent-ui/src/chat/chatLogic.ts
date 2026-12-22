@@ -106,8 +106,69 @@ export function toolKindOf(name: string): ToolKind {
   return 'other'
 }
 
+/**
+ * A call is running until its result arrives, and failed when the result says so. The end of the turn
+ * it was made in does not matter: the rule has no "stopped", and so a sub-agent row — which Claude
+ * Code leaves running after the main agent's turn has ended, its steps still arriving — stays
+ * running until the sub-agent's own result is in, with no clock or turn to compare.
+ */
 export const toolStatus = (t: ToolItem): 'running' | 'error' | 'complete' =>
   t.result === undefined ? 'running' : t.resultOk === false ? 'error' : 'complete'
+
+/** A call that started a sub-agent: its row holds what that sub-agent did. */
+export const isSubagent = (it: TimelineItem): it is ToolItem => it.kind === 'tool' && it.subagent === true
+
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+
+/** The sub-agent's task as its call carried it: `prompt`, whole. */
+export function subagentTask(call: ToolItem): string {
+  const i = call.input
+  if (i && typeof i === 'object') return text((i as Record<string, unknown>).prompt)
+  return ''
+}
+
+/** What names a sub-agent in its row: the call's `description`, else the first line of its task. */
+export function subagentSubject(call: ToolItem): string {
+  const i = call.input
+  if (i && typeof i === 'object') {
+    const d = text((i as Record<string, unknown>).description)
+    if (d) return d.replace(/\s+/g, ' ')
+  }
+  const line = subagentTask(call).split('\n').find((l) => l.trim()) ?? ''
+  if (line) return line.replace(/\s+/g, ' ').trim()
+  // The store's own one-line hint, when the call carried no object.
+  return typeof i === 'string' ? toolSubject(i) : ''
+}
+
+/** How many tool calls a sub-agent made, those of the sub-agents it started included. Calls cut at the cap are not counted. */
+export function subagentToolCount(call: ToolItem): number {
+  let n = 0
+  for (const c of call.children ?? []) {
+    if (c.kind !== 'tool') continue
+    n += c.subagent ? subagentToolCount(c) : 1
+  }
+  return n
+}
+
+/**
+ * What a running sub-agent is doing now, in one line: its newest call's name and subject, else the
+ * last line of its newest text. A sub-agent it started is named as one. Null when it has done nothing yet.
+ */
+export function subagentNow(call: ToolItem, subagentLabel: string): string | null {
+  const kids = call.children ?? []
+  for (let i = kids.length - 1; i >= 0; i--) {
+    const c = kids[i]!
+    if (c.kind === 'tool') {
+      const subject = c.subagent ? subagentSubject(c) : toolSubject(c.input)
+      return [c.subagent ? subagentLabel : c.name, subject].filter(Boolean).join(' · ')
+    }
+    if (c.kind === 'assistant' || c.kind === 'thinking') {
+      const line = c.text.split('\n').map((l) => l.trim()).filter(Boolean).pop()
+      if (line) return line.replace(/\s+/g, ' ')
+    }
+  }
+  return null
+}
 
 /** Keys that name what a call acts on, most telling first (agentSessionStore `summaryOf`). */
 const SUBJECT_KEYS = ['command', 'file_path', 'path', 'pattern', 'query', 'url', 'prompt', 'description']
@@ -155,47 +216,86 @@ export function formatToolInput(input: unknown, limit = 20_000): string {
   return out.length > limit ? `${out.slice(0, limit)}…` : out
 }
 
-/** Rows to draw: runs of two or more finished tool calls fold into one group row. */
-export type ChatRow =
-  | { type: 'item'; item: TimelineItem }
-  | { type: 'toolGroup'; key: string; calls: ToolItem[]; failed: number; breakdown: Array<[ToolKind, number]> }
+/**
+ * What the transcript draws. The person's message; the agent's turn — everything from the end of one
+ * message of theirs to the turn's end, under one avatar: its text, its thinking, each run of tool
+ * calls as one list, what went wrong, and how the turn ended; and a line that belongs to neither.
+ */
+export type AgentPart =
+  | { type: 'item'; item: Extract<TimelineItem, { kind: 'assistant' | 'thinking' | 'error' | 'denied' | 'unverified' }> }
+  | { type: 'tools'; key: string; calls: ToolItem[] }
+  /** A sub-agent: its own part of the turn, never a row of a `tools` list. */
+  | { type: 'subagent'; key: string; call: ToolItem }
 
-export const GROUP_MIN = 2
-const KIND_ORDER: ToolKind[] = ['edit', 'run', 'mcp', 'read', 'other']
+export type ChatBlock =
+  | { type: 'user'; key: string; item: Extract<TimelineItem, { kind: 'user' }> }
+  | { type: 'agent'; key: string; parts: AgentPart[]; end?: Extract<TimelineItem, { kind: 'turnEnd' }> }
+  | { type: 'line'; key: string; item: Extract<TimelineItem, { kind: 'notice' | 'elided' }> }
 
-export function buildRows(items: readonly TimelineItem[]): ChatRow[] {
-  const rows: ChatRow[] = []
-  let run: ToolItem[] = []
-  const flush = () => {
-    if (run.length >= GROUP_MIN) {
-      const counts = new Map<ToolKind, number>()
-      for (const c of run) counts.set(toolKindOf(c.name), (counts.get(toolKindOf(c.name)) ?? 0) + 1)
-      rows.push({
-        type: 'toolGroup',
-        key: `g:${run[0]!.key}`, // the first call's key, so the group keeps its key as the run grows
-        calls: run,
-        failed: run.filter((c) => c.resultOk === false).length,
-        breakdown: KIND_ORDER.filter((k) => counts.has(k)).map((k) => [k, counts.get(k)!]),
-      })
-    } else for (const c of run) rows.push({ type: 'item', item: c })
-    run = []
+export function buildBlocks(items: readonly TimelineItem[]): ChatBlock[] {
+  const blocks: ChatBlock[] = []
+  let open: Extract<ChatBlock, { type: 'agent' }> | null = null
+  // Keyed by its first row, so a turn keeps its key (and what is open in it) as it grows.
+  const turn = (key: string) => {
+    if (!open) {
+      open = { type: 'agent', key: `a:${key}`, parts: [] }
+      blocks.push(open)
+    }
+    return open
   }
   for (const it of items) {
-    if (it.kind === 'tool' && it.result !== undefined) run.push(it)
-    else {
-      flush()
-      rows.push({ type: 'item', item: it })
+    switch (it.kind) {
+      case 'user':
+        open = null
+        blocks.push({ type: 'user', key: it.key, item: it })
+        break
+      case 'notice':
+      case 'elided':
+        open = null
+        blocks.push({ type: 'line', key: it.key, item: it })
+        break
+      case 'turnEnd':
+        turn(it.key).end = it
+        open = null
+        break
+      case 'tool': {
+        const parts = turn(it.key).parts
+        // A sub-agent breaks a run of ordinary calls: the calls after it are a list of their own.
+        if (it.subagent) {
+          parts.push({ type: 'subagent', key: `s:${it.key}`, call: it })
+          break
+        }
+        const last = parts[parts.length - 1]
+        if (last?.type === 'tools') last.calls.push(it)
+        else parts.push({ type: 'tools', key: `g:${it.key}`, calls: [it] })
+        break
+      }
+      default:
+        turn(it.key).parts.push({ type: 'item', item: it })
     }
   }
-  flush()
-  return rows
+  return blocks
+}
+
+const KIND_ORDER: ToolKind[] = ['edit', 'run', 'mcp', 'read', 'other']
+
+/** A run of calls in numbers: how many of each kind, in a fixed order, and how many failed. */
+export function toolsSummary(calls: readonly ToolItem[]): { failed: number; breakdown: Array<[ToolKind, number]> } {
+  const counts = new Map<ToolKind, number>()
+  for (const c of calls) counts.set(toolKindOf(c.name), (counts.get(toolKindOf(c.name)) ?? 0) + 1)
+  return { failed: calls.filter((c) => c.resultOk === false).length, breakdown: KIND_ORDER.filter((k) => counts.has(k)).map((k) => [k, counts.get(k)!]) }
 }
 
 /** What the work bar says the agent is doing: the newest unfinished tool, or thinking. */
 export function lastActivity(items: readonly TimelineItem[]): { kind: 'tool'; name: string } | { kind: 'thinking' } | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i]!
-    if (it.kind === 'tool') return it.result === undefined ? { kind: 'tool', name: it.name } : null
+    if (it.kind === 'tool') {
+      if (it.result !== undefined) return null
+      // A sub-agent that is running: what it is doing, when it is doing a call.
+      const inner = it.subagent && it.children?.length ? lastActivity(it.children) : null
+      return inner?.kind === 'tool' ? inner : { kind: 'tool', name: it.name }
+    }
     if (it.kind === 'thinking') return { kind: 'thinking' }
     if (it.kind === 'assistant') return null
   }

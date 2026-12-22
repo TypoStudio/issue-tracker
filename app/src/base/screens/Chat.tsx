@@ -8,13 +8,14 @@
 // The window holds nothing of its own: the conversation is the app's, under that id.
 import { useEffect, useRef, useState } from 'react'
 import { AgentMiniChat, newConversationId, type MiniChatTopic } from '@ari/agent-ui'
-import { AlertDialog } from '@astryxdesign/core/AlertDialog'
 import { Button } from '@astryxdesign/core/Button'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Icon } from '@astryxdesign/core/Icon'
-import { Bot, Plus } from 'lucide-react'
+import { Archive, Bot, FolderSync, MessageSquarePlus, Plus } from 'lucide-react'
 import type { AppApi } from '../platform/api'
+import { IconTile } from '../art'
 import { ErrorNotice, errorText, useAction, useLang, useWords } from '../ui'
+import { NoticeDialog } from '../notice'
 import { changeSubjectFolder } from '../platform/subjectFolder'
 
 const text = (v: unknown): v is string => typeof v === 'string'
@@ -108,6 +109,8 @@ export function Chat({ api }: { api: AppApi }) {
             agent={api.agent}
             topic={topic}
             formatError={(e) => errorText(e, lang)}
+            // A document the agent wrote opens over this window, read from its folder as it is now.
+            onReadArtifact={(artifact) => api.readConversationDocument(topic.id, artifact.path ?? '')}
             // The window grows with the message box, so the transcript keeps its height. A refusal
             // leaves the window as it is: the box scrolls as it would anyway.
             onGrow={(extra) => void api.growChatWindow(extra).catch(() => {})}
@@ -120,14 +123,18 @@ export function Chat({ api }: { api: AppApi }) {
         </>
       ) : (
         <EmptyState
-          icon={<Icon icon={Bot} color="secondary" />}
+          icon={<IconTile icon={Bot} tone="blue" size="lg" />}
           title={w('여기에 대화가 열립니다', 'The conversation opens here', 'ここに会話が表示されます')}
           description={w('화면의 줄에서 에이전트를 부르십시오.', 'Ask the agent from a line on a screen.', '画面上の行からエージェントを呼び出してください。')}
         />
       )}
-      <AlertDialog isOpen={folderChange !== null} onOpenChange={(open) => !open && setFolderChange(null)}
-        title={w('새 대화에서 폴더를 변경하시겠습니까?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
-        description={w('기존 대화는 그대로 보관됩니다.', 'The existing conversation will be kept.', '既存の会話はそのまま保存されます。')}
+      <NoticeDialog isOpen={folderChange !== null} onOpenChange={(open) => !open && setFolderChange(null)}
+        tone="question" icon={FolderSync}
+        title={w('새 대화로 폴더를 변경할까요?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
+        points={[
+          { icon: MessageSquarePlus, text: w('바꾼 폴더에서 새 대화가 시작됩니다.', 'A new conversation starts in the new folder.', '変更後のフォルダで新しい会話が始まります。') },
+          { icon: Archive, text: w('지금까지의 대화는 목록에 그대로 남습니다.', 'The conversation so far stays in the list.', 'これまでの会話は一覧にそのまま残ります。'), mood: 'good' },
+        ]}
         actionLabel={w('계속', 'Continue', '続ける')} cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => { const choice = folderChange; setFolderChange(null); if (choice) changeFolder(choice) }} />
     </main>

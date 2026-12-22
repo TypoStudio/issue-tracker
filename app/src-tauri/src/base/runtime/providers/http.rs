@@ -162,6 +162,7 @@ impl HttpDialect {
                 },
             };
             let Some(bytes) = chunk else { break };
+            sink.alive();
             for Delta::Text(text) in decoder.push(&bytes)? {
                 sink.text(&text);
             }
@@ -259,6 +260,8 @@ mod tests {
             tools: vec![],
             choice: ToolChoice::Auto,
             max_output_tokens: 64,
+            pictures: Vec::new(),
+            result_pictures: Vec::new(),
         }
     }
 

@@ -53,6 +53,11 @@ pub trait ManagedHttp: Send + Sync {
     fn resolve<'a>(&'a self, model: &'a str) -> BoxFuture<'a, Result<Endpoint, String>>;
     /// Whether `model` is offered the app's tools.
     fn takes_tools(&self, model: &str) -> bool;
+    /// The name a person is shown for `model` (the one the module's own screen shows), when the
+    /// record's name for it is not one: an alias made up to be unique.
+    fn label(&self, _model: &str) -> Option<String> {
+        None
+    }
 }
 
 fn sources() -> &'static RwLock<HashMap<&'static str, Arc<dyn ManagedHttp>>> {
@@ -73,6 +78,11 @@ pub fn register(kind: &'static str, source: Arc<dyn ManagedHttp>) {
 /// The source of `kind`, when it is a managed type.
 pub fn source(kind: &str) -> Option<Arc<dyn ManagedHttp>> {
     sources().read().unwrap_or_else(|e| e.into_inner()).get(kind).cloned()
+}
+
+/// The name a person is shown for `model` of a runner of type `kind`: its module's, else none.
+pub fn label(kind: &str, model: &str) -> Option<String> {
+    source(kind).and_then(|s| s.label(model))
 }
 
 /// Whether `runner` is of a managed type: only its module writes, edits or removes its record.
@@ -121,6 +131,9 @@ mod tests {
         }
         fn takes_tools(&self, model: &str) -> bool {
             model == "with-tools"
+        }
+        fn label(&self, model: &str) -> Option<String> {
+            (model == "hf-made-up-alias").then(|| "Qwen4 35B A3B".into())
         }
     }
 
@@ -295,6 +308,17 @@ mod tests {
         assert_eq!(row["hasApiKey"], false);
         let shown = format!("{}{}", runners::masked_list(std::slice::from_ref(&stored)), serde_json::to_string(&runners::redacted(&[stored])).unwrap());
         assert!(!shown.contains(KEY) && !shown.contains("4242"), "{shown}");
+    }
+
+    #[tokio::test]
+    async fn the_projection_names_a_made_up_alias_as_its_module_does() {
+        fake("test-managed-labels", "http://127.0.0.1:4242/v1");
+        let mut stored = record("test-managed-labels");
+        stored.models = vec!["hf-made-up-alias".into(), "plain".into()];
+        let row = runners::masked(&Runner::Http(stored.clone()));
+        assert_eq!(row["modelLabels"], serde_json::json!({ "hf-made-up-alias": "Qwen4 35B A3B" }), "only the names the module gives");
+        stored.models = vec!["plain".into()];
+        assert!(runners::masked(&Runner::Http(stored)).get("modelLabels").is_none(), "absent when none is named");
     }
 
     #[tokio::test]

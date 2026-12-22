@@ -5,6 +5,8 @@ import baseLicenseKorean from '../../../../LICENSE-Ari-Base.ko.md?raw'
 import baseNotice from '../../../../NOTICE?raw'
 import termsOriginal from '../../../../TERMS.md?raw'
 import termsKorean from '../../../../TERMS.ko.md?raw'
+// The app's own icon (the brand's, `src-tauri/icons`), shown in About.
+import appIcon from '../../../src-tauri/icons/128x128@2x.png'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AccountSettings,
@@ -16,7 +18,6 @@ import {
   type DetectedRunnerView,
   type MessageKey,
 } from '@ari/agent-ui'
-import { AlertDialog } from '@astryxdesign/core/AlertDialog'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
@@ -38,18 +39,25 @@ import {
   LifeBuoy,
   LogIn,
   MessagesSquare,
+  PanelTop,
   Pencil,
   Plus,
+  Power,
   Radar,
   RefreshCw,
   Rocket,
   RotateCcw,
+  Save,
   Settings as SettingsIcon,
+  ShieldCheck,
   Trash2,
+  Undo2,
 } from 'lucide-react'
 import type { Account, AddAccount, AppApi, SettingsView } from '../platform/api'
 import { ErrorNotice, Loading, PageHead, SectionTitle, useAction, useResource, useWords } from '../ui'
 import { ReleaseChanges, publishedOn } from '../releaseChanges'
+import { IconRow } from '../art'
+import { NoticeDialog } from '../notice'
 import { ExternalAgents } from './ExternalAgents'
 import { LocalModel } from './LocalModel'
 
@@ -129,22 +137,32 @@ function GeneralForm({ api, initial }: { api: AppApi; initial: SettingsView }) {
       <Card>
         <div className="stack">
           <SectionTitle icon={Rocket}>{w('시작', 'Startup', '起動')}</SectionTitle>
-          <Switch
-            label={w('로그인 시 자동 시작', 'Start at login', 'ログイン時に自動で起動')}
-            value={value.autostart}
-            isDisabled={action.busy}
-            onChange={(v) => void action.run(async () => setValue({ ...value, autostart: await api.setAutostart(v) }))}
-          />
+          <IconRow icon={Power} tone="green">
+            <Switch
+              label={w('로그인 시 자동 시작', 'Start at login', 'ログイン時に自動で起動')}
+              labelPosition="start"
+              labelSpacing="spread"
+              width="100%"
+              value={value.autostart}
+              isDisabled={action.busy}
+              onChange={(v) => void action.run(async () => setValue({ ...value, autostart: await api.setAutostart(v) }))}
+            />
+          </IconRow>
           {/* Only a build with a tray (brand.json `tray`) has somewhere to start in. */}
           {__BRAND__.tray && (
-            <Switch
-              label={w('창을 열지 않고 트레이에서 시작', 'Start in the tray', 'ウィンドウを開かずにトレイで起動')}
-              value={value.startInTray}
-              isDisabled={action.busy}
-              onChange={(v) =>
-                void action.run(async () => setValue({ ...value, startInTray: await api.setStartInTray(v) }))
-              }
-            />
+            <IconRow icon={PanelTop} tone="purple">
+              <Switch
+                label={w('창을 열지 않고 트레이에서 시작', 'Start in the tray', 'ウィンドウを開かずにトレイで起動')}
+                labelPosition="start"
+                labelSpacing="spread"
+                width="100%"
+                value={value.startInTray}
+                isDisabled={action.busy}
+                onChange={(v) =>
+                  void action.run(async () => setValue({ ...value, startInTray: await api.setStartInTray(v) }))
+                }
+              />
+            </IconRow>
           )}
         </div>
       </Card>
@@ -194,10 +212,12 @@ function About({ api, version }: { api: AppApi; version: string }) {
     <Card>
       <div className="stack">
         <SectionTitle icon={Info}>{w('정보', 'About', '情報')}</SectionTitle>
-        <Text>
-          {__BRAND__.productName} · {w('버전', 'Version', 'バージョン')} {version}
-        </Text>
-        <Text type="supporting">{__BRAND__.copyright}</Text>
+        <IconRow art={<img className="app-icon" src={appIcon} alt="" />}>
+          <Text>
+            {__BRAND__.productName} · {w('버전', 'Version', 'バージョン')} {version}
+          </Text>
+          <Text type="supporting">{__BRAND__.copyright}</Text>
+        </IconRow>
         <div className="actions">
           <Button label={w('이용약관', 'Terms of use', '利用規約')} variant="ghost" onClick={() => setShown('terms')} />
           <Button label={w('라이선스', 'License', 'ライセンス')} variant="ghost" onClick={() => setShown('license')} />
@@ -1243,15 +1263,16 @@ function Updates({ api }: { api: AppApi }) {
           </div>
         </Card>
       ) : null}
-      <AlertDialog
+      <NoticeDialog
         isOpen={ask}
         onOpenChange={setAsk}
-        title={w('업데이트를 적용하시겠습니까?', 'Apply the update?', 'アップデートを適用しますか？')}
-        description={w(
-          '업데이트를 적용하려면 앱을 다시 시작합니다. 진행 중인 작업을 먼저 마치십시오.',
-          'The app will restart to apply the update. Finish your work first.',
-          'アップデートを適用するにはアプリを再起動します。進行中の作業を先に終えてください。',
-        )}
+        tone="question"
+        icon={Download}
+        title={w('업데이트를 적용할까요?', 'Apply the update?', 'アップデートを適用しますか？')}
+        points={[
+          { icon: RotateCcw, text: w('앱이 다시 시작됩니다.', 'The app restarts.', 'アプリが再起動します。') },
+          { icon: Save, text: w('하던 작업은 먼저 마쳐 주십시오.', 'Finish what you are doing first.', '進行中の作業を先に終えてください。') },
+        ]}
         actionLabel={w('적용', 'Apply', '適用')}
         cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
@@ -1313,15 +1334,17 @@ function Storage({ api }: { api: AppApi }) {
           )}
         </div>
       </Card>
-      <AlertDialog
+      <NoticeDialog
         isOpen={open}
         onOpenChange={setOpen}
-        title={w('에이전트 저장소를 삭제하시겠습니까?', 'Delete agent storage?', 'エージェントのストレージを削除しますか？')}
-        description={w(
-          '이 작업은 되돌릴 수 없습니다. 앱이 마지막으로 네이티브 확인을 요청합니다.',
-          'This cannot be undone. The app will ask for final native confirmation.',
-          'この操作は元に戻せません。最後にアプリが OS の確認ダイアログを表示します。',
-        )}
+        tone="danger"
+        icon={KeyRound}
+        title={w('에이전트 저장소를 삭제할까요?', 'Delete agent storage?', 'エージェントのストレージを削除しますか？')}
+        points={[
+          { icon: Trash2, text: w('대화, 권한 기록, 저장된 비밀 값이 삭제됩니다.', 'Conversations, permission history and saved secrets are deleted.', '会話、権限の記録、保存されたシークレットが削除されます。'), mood: 'bad' },
+          { icon: Undo2, text: w('되돌릴 수 없습니다.', 'This cannot be undone.', '元に戻せません。'), mood: 'bad' },
+          { icon: ShieldCheck, text: w('마지막으로 시스템 확인 창이 한 번 더 뜹니다.', 'The system asks once more at the end.', '最後にシステムの確認ダイアログがもう一度表示されます。') },
+        ]}
         actionLabel={w('초기화 요청', 'Request reset', '初期化をリクエスト')}
         cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {

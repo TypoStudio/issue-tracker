@@ -83,7 +83,7 @@ impl Default for OneshotConfig {
 }
 
 /// What a turn hands the model.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModelTurn {
     pub deployment_id: String,
     pub conversation_id: String,
@@ -106,6 +106,8 @@ pub struct ModelTurn {
     pub unrestricted_allowed: bool,
     /// [`PromptInput::stop_epoch`].
     pub stop_epoch: u64,
+    /// [`PromptInput::pictures`].
+    pub pictures: Vec<super::pictures::Picture>,
 }
 
 /// One tool call as a turn reports it — the app's own id, the host's tool name, the arguments as
@@ -116,6 +118,10 @@ pub struct ToolCallShown {
     pub name: String,
     pub input: serde_json::Value,
     pub input_truncated: bool,
+    /// The call that started the sub-agent which made this call; `None` for the main agent's own.
+    pub parent: Option<String>,
+    /// This call starts a sub-agent (the tool loop's `run_subagent`).
+    pub subagent: bool,
 }
 
 /// Where a turn's output goes while it runs: the conversation's events. Each call is also the
@@ -123,12 +129,18 @@ pub struct ToolCallShown {
 pub trait TurnOutput: Send + Sync {
     /// Text of the answer, as it arrives.
     fn delta(&self, text: &str);
+    /// Text a sub-agent wrote, under the call that started it (`parent`). Not the answer: an
+    /// output that keeps only the answer takes it as a sign of life.
+    fn subagent_delta(&self, parent: &str, text: &str) {
+        let _ = (parent, text);
+        self.alive();
+    }
     /// A tool call the loop is about to put to the gate.
     fn tool_call(&self, call: &ToolCallShown);
     /// What it answered.
     fn tool_result(&self, tool_use_id: &str, ok: bool, text: &str, truncated: bool);
     /// The runner is working though it has nothing to show yet (a CLI writing output that is shown
-    /// only whole, at the end).
+    /// only whole, at the end; a model streaming its thinking or a tool call's arguments).
     fn alive(&self) {}
 }
 
@@ -172,8 +184,24 @@ pub trait ModelRunner: Send + Sync {
 struct ConversationState {
     /// The turn in flight's, set by `conversation.interrupt` (and stop, remove).
     cancel: Cancel,
+    /// A turn is in flight, or one is queued behind it.
     running: bool,
+    /// Prompts sent while a turn was in flight, run one after another when it ends — what the chat
+    /// promises ("handled after the current turn"). An interrupt cancels them with the turn in
+    /// flight: each then ends `interrupted` with nothing sent.
+    queued: std::collections::VecDeque<Queued>,
 }
+
+/// A prompt waiting for the turn in flight to end.
+struct Queued {
+    input: PromptInput,
+    copies: Option<super::attachments::TurnCopies>,
+    turn_id: String,
+    cancel: Cancel,
+}
+
+/// How many prompts may wait behind the turn in flight; one more is refused.
+pub const QUEUED_PROMPTS: usize = 4;
 
 /// The coordinator. One per app; the key is the `(origin, conversation)` pair.
 pub struct Oneshot {
@@ -185,7 +213,7 @@ pub struct Oneshot {
 }
 
 /// What `conversation.prompt` carries into a one-shot conversation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PromptInput {
     pub command_id: String,
     pub text: String,
@@ -195,6 +223,9 @@ pub struct PromptInput {
     /// The origin's stop epoch (`SessionStore::stop_epoch`) when the prompt was accepted. A
     /// 전체 작업 중단 after that and before the turn runs is seen as a changed epoch: nothing is sent.
     pub stop_epoch: u64,
+    /// The prompt's attached pictures (`runtime::pictures`), for an HTTP model that sees them.
+    /// Empty for every other turn.
+    pub pictures: Vec<super::pictures::Picture>,
 }
 
 impl Oneshot {
@@ -272,10 +303,15 @@ impl Oneshot {
                 .entry(key(deployment_id, conversation_id))
                 .or_default();
             if entry.running {
-                return Err(coded_rejection(
-                    reject::PREEMPTED,
-                    "이 대화의 이전 질문이 아직 끝나지 않았습니다.",
-                ));
+                // Sent while a turn runs: it waits for that turn, as the chat says it will.
+                if entry.queued.len() >= QUEUED_PROMPTS {
+                    return Err(coded_rejection(
+                        reject::PREEMPTED,
+                        "앞선 메시지가 아직 처리되지 않았습니다. 지금 작업이 끝난 뒤 다시 보내 주십시오.",
+                    ));
+                }
+                entry.queued.push_back(Queued { input, copies, turn_id: turn_id.clone(), cancel: Cancel::new() });
+                return Ok(serde_json::json!({ "accepted": true, "turnId": turn_id, "queued": true }));
             }
             entry.running = true;
             // A fresh one per turn: an interrupt of the previous turn must not cancel this one.
@@ -286,18 +322,24 @@ impl Oneshot {
         let me = Arc::clone(self);
         let deployment = deployment_id.to_string();
         let conversation = conversation_id.to_string();
-        let started = turn_id.clone();
+        let mut next = Queued { input, copies, turn_id: turn_id.clone(), cancel };
         tokio::spawn(async move {
-            me.run_turn(&deployment, &conversation, input, &started, cancel)
-                .await;
-            drop(copies);
-            if let Some(entry) = me
-                .state
-                .lock()
-                .expect("oneshot lock")
-                .get_mut(&key(&deployment, &conversation))
-            {
-                entry.running = false;
+            loop {
+                let Queued { input, copies, turn_id, cancel } = next;
+                me.run_turn(&deployment, &conversation, input, &turn_id, cancel).await;
+                drop(copies);
+                let mut state = me.state.lock().expect("oneshot lock");
+                let Some(entry) = state.get_mut(&key(&deployment, &conversation)) else { break };
+                match entry.queued.pop_front() {
+                    Some(queued) => {
+                        entry.cancel = queued.cancel.clone();
+                        next = queued;
+                    }
+                    None => {
+                        entry.running = false;
+                        break;
+                    }
+                }
             }
         });
 
@@ -344,17 +386,20 @@ impl Oneshot {
         deployment_id: &str,
         conversation_id: &str,
     ) -> Result<serde_json::Value, String> {
-        let cancel = self
+        let cancels: Option<Vec<Cancel>> = self
             .state
             .lock()
             .expect("oneshot lock")
             .get(&key(deployment_id, conversation_id))
             .filter(|s| s.running)
-            .map(|s| s.cancel.clone());
-        let Some(cancel) = cancel else {
+            .map(|s| std::iter::once(s.cancel.clone()).chain(s.queued.iter().map(|q| q.cancel.clone())).collect());
+        let Some(cancels) = cancels else {
             return Ok(serde_json::json!({ "interrupted": false }));
         };
-        cancel.cancel();
+        // The prompts queued behind it too: each ends `interrupted` with nothing sent.
+        for cancel in cancels {
+            cancel.cancel();
+        }
         Ok(serde_json::json!({ "interrupted": true }))
     }
 
@@ -416,13 +461,27 @@ impl Oneshot {
             super::conversations::load_start(self.ctx.as_ref(), deployment_id, conversation_id)
                 .unwrap_or_default();
         let workspace_id = start.workspace();
+        // The folder the app's rule names for this conversation, if it names one.
+        let rule = match super::sessions::stored_rule(self.ctx.as_ref(), deployment_id, conversation_id) {
+            Ok(rule) => rule,
+            Err(e) => {
+                self.fail(deployment_id, conversation_id, &input.command_id, reject::STORAGE_UNAVAILABLE, &e.to_string());
+                return ("failed", None);
+            }
+        };
         // Derived now (S-29): a workspace that is unknown, rootless, foreign or no longer allowed —
         // or no workspace, for an origin the default folder is not for — fails the turn before the
         // model is asked anything.
-        let cwd = match super::sandbox::cwd_for(self.ctx.as_ref(), deployment_id, workspace_id.as_deref()).await {
+        let cwd = match &rule.folder {
+            Some(folder) => super::sandbox::rule_folder(self.ctx.as_ref(), folder).map_err(|message| (reject::RUNTIME, message)),
+            None => super::sandbox::cwd_for(self.ctx.as_ref(), deployment_id, workspace_id.as_deref())
+                .await
+                .map_err(|e| (e.code(), e.message())),
+        };
+        let cwd = match cwd {
             Ok(cwd) => cwd.display().to_string(),
-            Err(e) => {
-                self.fail(deployment_id, conversation_id, &input.command_id, e.code(), &e.message());
+            Err((code, message)) => {
+                self.fail(deployment_id, conversation_id, &input.command_id, code, &message);
                 return ("failed", None);
             }
         };
@@ -456,6 +515,7 @@ impl Oneshot {
                         effort: start.effort.clone(),
                         unrestricted_allowed: input.unrestricted_allowed,
                         stop_epoch: input.stop_epoch,
+                        pictures: input.pictures.clone(),
                     },
                     &out,
                     cancel,
@@ -570,23 +630,11 @@ impl TurnOutput for Recorder<'_> {
     }
 
     fn delta(&self, text: &str) {
-        self.activity.touch();
-        if text.is_empty() || self.cancel.is_cancelled() {
-            return;
-        }
-        self.oneshot.record(
-            self.deployment_id,
-            self.conversation_id,
-            InnerEvent::ConversationDelta(ConversationDelta {
-                conversation_id: self.conversation_id.to_string(),
-                generation: 0,
-                seq: 0,
-                emitted_at_ms: 0,
-                turn_id: self.turn_id.to_string(),
-                channel: "assistant".into(),
-                text_delta: text.to_string(),
-            }),
-        );
+        self.text(None, text);
+    }
+
+    fn subagent_delta(&self, parent: &str, text: &str) {
+        self.text(Some(parent), text);
     }
 
     fn tool_call(&self, call: &ToolCallShown) {
@@ -604,7 +652,11 @@ impl TurnOutput for Recorder<'_> {
                 name: call.name.clone(),
                 input: call.input.clone(),
                 input_truncated: call.input_truncated,
-                source: Some(TOOL_SOURCE_HOST.to_string()),
+                // The loop's own `run_subagent` is not a host's tool; every other call went to the
+                // gate.
+                source: (!call.subagent).then(|| TOOL_SOURCE_HOST.to_string()),
+                subagent: call.subagent,
+                parent_tool_use_id: call.parent.clone(),
             }),
         );
     }
@@ -624,6 +676,31 @@ impl TurnOutput for Recorder<'_> {
                 ok,
                 text: text.to_string(),
                 truncated,
+            }),
+        );
+    }
+}
+
+impl Recorder<'_> {
+    /// One piece of text: the answer's (`parent` `None`) or a sub-agent's.
+    fn text(&self, parent: Option<&str>, text: &str) {
+        self.activity.touch();
+        if text.is_empty() || self.cancel.is_cancelled() {
+            return;
+        }
+        self.oneshot.record(
+            self.deployment_id,
+            self.conversation_id,
+            InnerEvent::ConversationDelta(ConversationDelta {
+                conversation_id: self.conversation_id.to_string(),
+                generation: 0,
+                seq: 0,
+                emitted_at_ms: 0,
+                turn_id: self.turn_id.to_string(),
+                channel: "assistant".into(),
+                text_delta: text.to_string(),
+                from_app: false,
+                parent_tool_use_id: parent.map(str::to_string),
             }),
         );
     }
@@ -731,15 +808,26 @@ impl RuntimeModelRunner {
         };
         // The address and key it answers at now, for a server the app runs (`managed_http`) —
         // which may have to start first, so raced with the cancel too.
-        let live = tokio::select! {
+        let mut live = tokio::select! {
             live = super::managed_http::live(runner, model) => live.map_err(|e| TurnFailure::new(reject::MODEL_ERROR, e))?,
             () = cancel.cancelled() => return Ok(TurnDone { usage: None }),
         };
-        let runner: &super::runners::HttpRunner = &live;
         // Raced with the cancel: an interrupt does not wait out a slow probe.
         let support = tokio::select! {
-            support = toolloop::tool_support(runner, model) => support,
+            support = toolloop::tool_support(&live, model) => support,
             () = cancel.cancelled() => toolloop::ToolSupport::None,
+        };
+        let built_in = super::managed_http::source(&live.r#type).is_some();
+        // The built-in model works with tools without thinking first: measured, it finishes the
+        // work sooner and more often so (the maker eval, 2026-12-19). Unless its source says.
+        if built_in && support.offers() {
+            no_thinking(&mut live.to_mut().served_body);
+        }
+        let runner: &super::runners::HttpRunner = &live;
+        // Whether a tool's pictures go to this model: answered from the probe `tool_support` made.
+        let takes_pictures = tokio::select! {
+            takes = super::providers::capability::model_takes_pictures(runner, model) => takes,
+            () = cancel.cancelled() => false,
         };
         let gate = self.tool_access();
         let history = toolloop::history::load(self.ctx.as_ref(), origin, conversation);
@@ -753,12 +841,15 @@ impl RuntimeModelRunner {
         // A conversation in a work folder the person chose, on a model that takes tools, works there
         // with the gate's folder tools (`toolhost::folder`): the coding budget, and a short guide
         // after the app's own parts. The folder is the one `answer` derived for this turn; the
-        // gate derives it again at every list and call. Never the app's default folder.
+        // gate derives it again at every list and call. Never the app's default folder, and never a
+        // conversation the app holds to its own tools (`SessionRule::app_tools_only`): the gate
+        // gives it no folder tools, so it gets neither the guide nor the coding budget.
+        let confined = super::sessions::stored_rule(self.ctx.as_ref(), origin, conversation).map_or(true, |rule| rule.app_tools_only);
         let folder = turn
             .workspace_id
             .as_ref()
             .and(turn.cwd.as_deref())
-            .filter(|_| support.offers())
+            .filter(|_| support.offers() && !confined)
             .map(std::path::Path::new);
         let mut system = system_text(parts.extra_prompt.as_deref(), parts.instructions.as_deref());
         if let Some(folder) = folder {
@@ -775,8 +866,18 @@ impl RuntimeModelRunner {
             system,
             max_output_tokens: toolloop::max_output_tokens(runner),
             offer_tools: support.offers(),
+            pictures: &turn.pictures,
+            takes_pictures,
             window_key: &window_key,
             coding: folder.is_some(),
+            // The built-in model only (`written_calls` — an accepted risk): never another server.
+            reads_written_calls: support.offers() && built_in,
+            // The built-in model's cut, circling or misread step is asked once more: a small local
+            // model trips on these often, and a fresh sample usually goes on.
+            retries_failed_steps: built_in,
+            // A model with tools may start a sub-agent (`run_subagent`) — never in a conversation
+            // held to the app's tools: that rule is the app's tools and nothing else.
+            subagents: support.offers() && !confined,
         };
         let dialect = HttpDialect::of_runner(runner).with_silence(self.silence);
         let mut events = LoopOut { out, ctx: self.ctx.as_ref(), origin, conversation };
@@ -875,10 +976,12 @@ impl RuntimeModelRunner {
                 .cloned()
                 .unwrap_or_default()
         };
-        // Derived at this spawn (S-29), not taken from the turn.
-        let cwd = super::sandbox::cwd_for(self.ctx.as_ref(), &turn.deployment_id, turn.workspace_id.as_deref())
-            .await
-            .map_err(|e| e.message())?
+        // Derived at this spawn (S-29), not taken from the turn: the app's rule's folder, else the
+        // workspace's or the default.
+        let rule = super::sessions::stored_rule(self.ctx.as_ref(), &turn.deployment_id, &turn.conversation_id)
+            .map_err(|e| format!("대화의 실행 규칙을 읽지 못해 실행하지 않았습니다: {e}"))?;
+        let cwd = super::sandbox::conversation_cwd(self.ctx.as_ref(), &turn.deployment_id, turn.workspace_id.as_deref(), &rule)
+            .await?
             .display()
             .to_string();
         // The child's stdout and stderr go to files (`transports::cli`), in a directory of this
@@ -1021,6 +1124,10 @@ impl super::toolloop::LoopEvents for LoopOut<'_> {
         self.out.delta(text);
     }
 
+    fn subagent_delta(&mut self, parent: &str, text: &str) {
+        self.out.subagent_delta(parent, text);
+    }
+
     fn tool_call(&mut self, call: &ToolCallShown) {
         self.out.tool_call(call);
     }
@@ -1029,10 +1136,23 @@ impl super::toolloop::LoopEvents for LoopOut<'_> {
         self.out.tool_result(tool_use_id, outcome.ok, &outcome.text, outcome.truncated);
     }
 
+    fn alive(&mut self) {
+        self.out.alive();
+    }
+
     fn keep(&mut self, messages: &[super::providers::Message]) {
         if let Err(e) = super::toolloop::history::append(self.ctx, self.origin, self.conversation, messages) {
             eprintln!("[relay] model history not stored: {e}");
         }
+    }
+}
+
+/// llama.cpp's switch for a model's thinking, off — unless the request's fields already set it.
+fn no_thinking(body: &mut Option<serde_json::Map<String, serde_json::Value>>) {
+    let fields = body.get_or_insert_with(serde_json::Map::new);
+    let kwargs = fields.entry("chat_template_kwargs").or_insert_with(|| serde_json::json!({}));
+    if let Some(kwargs) = kwargs.as_object_mut() {
+        kwargs.entry("enable_thinking").or_insert(serde_json::Value::Bool(false));
     }
 }
 
@@ -1105,8 +1225,19 @@ impl ModelRunner for RuntimeModelRunner {
                     let super::runners::Runner::Http(http) = &runner else { unreachable!("an HTTP run path") };
                     self.http_turn(&turn, http, out, cancel).await
                 }
-                // A CLI with no resident-session protocol runs one process per turn (RLY-5-102).
+                // A CLI with no resident-session protocol runs one process per turn (RLY-5-102) —
+                // never for a conversation the app holds to its own tools: such a CLI's tools cannot
+                // be shown removed (`sessions::confinable`). Asked at every turn: the runner may have
+                // been edited into a CLI since the start.
                 super::sessions::RunPath::OneShot(super::sessions::OneShotKind::Cli) => {
+                    let rule = super::sessions::stored_rule(self.ctx.as_ref(), &turn.deployment_id, &turn.conversation_id)
+                        .map_err(|e| TurnFailure::new(reject::STORAGE_UNAVAILABLE, format!("대화의 실행 규칙을 읽지 못해 실행하지 않았습니다: {e}")))?;
+                    if rule.app_tools_only {
+                        return Err(TurnFailure::new(
+                            reject::APP_TOOLS_ONLY_UNSUPPORTED,
+                            "이 대화는 앱의 도구만 쓸 수 있는데, 이 에이전트는 자기 도구를 끌 수 없습니다.",
+                        ));
+                    }
                     let runner = launch_form(&runner, turn.unrestricted_allowed)?;
                     let text = self.ask_once(&turn, &runner, out, cancel).await?;
                     out.delta(&text);
@@ -1276,6 +1407,7 @@ mod tests {
             effort: None,
             unrestricted_allowed: true,
             stop_epoch: 0,
+            ..Default::default()
         };
         let out = Collect::default();
         let cancel = Cancel::new();
@@ -1312,7 +1444,7 @@ mod tests {
             Arc::new(RuntimeModelRunner::new(ctx.clone(), super::super::sessions::SessionStore::new())),
             OneshotConfig { model_timeout: std::time::Duration::from_millis(6000) },
         ));
-        oneshot.prompt(SERVER, CONV, PromptInput { command_id: "cmd_t".into(), text: "질문".into(), unrestricted_allowed: true, stop_epoch: 0 }).expect("accepted");
+        oneshot.prompt(SERVER, CONV, PromptInput { command_id: "cmd_t".into(), text: "질문".into(), unrestricted_allowed: true, stop_epoch: 0, ..Default::default() }).expect("accepted");
         assert!(oneshot.wait_for_idle(SERVER, CONV, std::time::Duration::from_secs(20)).await);
         assert!(!still_alive(&pid_file).await, "the timed-out turn's CLI is still running");
         assert!(scratch_holding(&ctx, CANARY).is_empty(), "a timed-out turn left its answer in clear in scratch/");
@@ -1344,6 +1476,7 @@ mod tests {
                     effort: None,
                     unrestricted_allowed: true,
                     stop_epoch: accepted,
+                    ..Default::default()
                 },
                 &Collect::default(),
                 &Cancel::new(),
@@ -1485,6 +1618,7 @@ mod tests {
             // Granted, as the core's mode gate would have: the test is about the spawn, not the ask.
             unrestricted_allowed: true,
             stop_epoch: 0,
+            ..Default::default()
         };
 
         let first = model
@@ -1607,6 +1741,7 @@ mod tests {
                 effort: None,
                 unrestricted_allowed: true,
                 stop_epoch: 0,
+                ..Default::default()
             })
             .await
             .expect_err("an empty answer is not an answer");
@@ -1681,6 +1816,7 @@ mod tests {
                 effort: None,
                 unrestricted_allowed: true,
                 stop_epoch: 0,
+                ..Default::default()
             })
             .await
             .expect("the turn answers");

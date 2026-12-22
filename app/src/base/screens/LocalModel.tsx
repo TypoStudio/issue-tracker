@@ -2,7 +2,6 @@
 // user agrees to by one click, and the models added — as many as the user likes, each picked per
 // conversation, several running at once as memory allows.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertDialog } from '@astryxdesign/core/AlertDialog'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
@@ -12,10 +11,11 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
-import { Cpu, ExternalLink, FolderOpen, Globe, Pause, Play, RotateCcw, Search, Square, Trash2 } from 'lucide-react'
+import { Cpu, Download, ExternalLink, FileCheck, FolderOpen, Globe, HardDrive, Pause, Play, RotateCcw, Search, Square, Trash2 } from 'lucide-react'
 import type { AppApi, LocalModelAdded, LocalModelFound, LocalModelHub, LocalModelStatus } from '../platform/api'
 import type { LocalModelAdapter, LocalModelHubEntry } from '../platform/dto'
 import { ErrorNotice, Loading, SectionTitle, errorText, useAction, useLang, useResource, useWords, type Words } from '../ui'
+import { NoticeDialog } from '../notice'
 
 const SMALL = { fontSize: 'var(--font-size-sm)' } as const
 
@@ -131,7 +131,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       const next = await api.localModelHub(true)
       if (ask === listAsk.current) setHub(next)
     } catch (e) {
-      if (ask === listAsk.current) setHub((h) => ({ query: null, fetchedAt: null, skipped: 0, entries: [], ...h, failure: errorText(e, lang === 'ko') }))
+      if (ask === listAsk.current) setHub((h) => ({ query: null, fetchedAt: null, skipped: 0, entries: [], ...h, failure: errorText(e, lang) }))
     } finally {
       if (ask === listAsk.current) setListLoading(false)
     }
@@ -143,7 +143,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       const next = await api.localModelHub(true, query)
       if (ask === searchAsk.current) setSearched(next)
     } catch (e) {
-      if (ask === searchAsk.current) setSearched({ query, fetchedAt: null, failure: errorText(e, lang === 'ko'), skipped: 0, entries: [] })
+      if (ask === searchAsk.current) setSearched({ query, fetchedAt: null, failure: errorText(e, lang), skipped: 0, entries: [] })
     } finally {
       if (ask === searchAsk.current) setSearchLoading(false)
     }
@@ -249,9 +249,16 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
       onClick={() => download(id)}
     />
   )
-  const getButton = (id: string, primary?: boolean) =>
+  // A model already on this computer (another Ari app, or this one before, downloaded it): added without a download.
+  const addOnDisk = (id: string, primary?: boolean) => (
+    <Button label={w('추가', 'Add', '追加')} size="sm" style={SMALL} variant={primary ? 'primary' : undefined} isDisabled={locked} onClick={() => askDownload(id)} />
+  )
+  const onDiskText = w('이 컴퓨터에 이미 있습니다', 'Downloaded already', 'このコンピューターにすでにあります')
+  const getButton = (id: string, primary?: boolean, onDisk?: boolean) =>
     addedIds.has(id) ? (
       isAdded
+    ) : onDisk ? (
+      addOnDisk(id, primary)
     ) : paused?.id === id ? (
       resume(id, primary)
     ) : (
@@ -309,6 +316,8 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
   }
 
   const usable = !!v && v.supported && phase !== 'unsupported'
+  // The catalog's models already in the shared folder and not added here: shown with what was found, no download needed.
+  const onDiskModels = v ? v.models.filter((m) => m.onDisk && m.fits && !addedIds.has(m.id)) : []
   // The lists to choose from: in the open while nothing is chosen, folded away once a model is.
   const picker = v && (
     <div className="stack">
@@ -322,7 +331,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
         <>
           <Text type="supporting">
             {w('추천은 이 컴퓨터에서 무리 없이 돌아가는 가장 큰 모델입니다. 잘 모르겠으면 추천 모델을 선택하십시오.', 'The recommended one is the largest that runs comfortably on this computer. If you are not sure, pick it.', 'おすすめは、このコンピューターで無理なく動く最大のモデルです。迷ったらおすすめを選んでください。')}
-            {` ${w('다운로드에는 디스크 공간과 몇 분이 걸립니다. 도중에 일시중지했다가 나중에 이어서 다운로드할 수 있고, 앱을 껐다 켜도 이어집니다.', 'Downloading takes disk space and a few minutes. You can pause it and continue later, even after quitting the app.', 'ダウンロードにはディスク容量と数分かかります。途中で一時停止して後から再開でき、アプリを再起動しても続きから再開します。')}`}
+            {` ${w('다운로드에는 디스크 공간과 몇 분이 걸립니다. 도중에 일시정지했다가 나중에 이어서 다운로드할 수 있고, 앱을 껐다 켜도 이어집니다.', 'Downloading takes disk space and a few minutes. You can pause it and continue later, even after quitting the app.', 'ダウンロードにはディスク容量と数分かかります。途中で一時停止して後から再開でき、アプリを再起動しても続きから再開します。')}`}
             {v.freeDiskBytes != null && ` ${w('남은 디스크', 'Free disk', 'ディスクの空き')}: ${gb(v.freeDiskBytes)}`}
           </Text>
           <div className="aui-list">
@@ -331,9 +340,11 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                 key={m.id}
                 name={m.label}
                 badge={m.recommended && m.fits ? <Badge variant="blue" label={w('추천', 'Recommended', 'おすすめ')} /> : null}
+                byline={m.onDisk && !addedIds.has(m.id) ? onDiskText : undefined}
+                hint={m.quant}
                 bytes={m.bytes}
                 remark={!m.fits && w('너무 큼', 'Too large', '大きすぎます')}
-                action={m.fits && getButton(m.id, m.recommended && added.length === 0)}
+                action={m.fits && getButton(m.id, m.recommended && added.length === 0, m.onDisk)}
               />
             ))}
           </div>
@@ -363,8 +374,15 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
               />
             </div>
           </div>
+          {onDiskModels.length > 0 && (
+            <div className="aui-list">
+              {onDiskModels.map((m) => (
+                <Row key={m.id} name={m.label} byline={w('Ari 앱이 다운로드한 모델', 'Downloaded by an Ari app', 'Ari アプリがダウンロードしたモデル')} bytes={m.bytes} action={addOnDisk(m.id)} />
+              ))}
+            </div>
+          )}
           {loadingList === 'found' && <Loading />}
-          {found?.scanned && found.entries.length === 0 && loadingList !== 'found' && (
+          {found?.scanned && found.entries.length === 0 && onDiskModels.length === 0 && loadingList !== 'found' && (
             <Text type="supporting">{w('찾은 모델이 없습니다', 'No models found', 'モデルが見つかりません')}</Text>
           )}
           {found && found.entries.length > 0 && (
@@ -474,19 +492,22 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
               'モデルとエンジンの提供元が定めた利用条件です。ダウンロードする前に確認できます。',
             )}
           </Text>
-          <Text type="supporting">{`llama.cpp — ${v.engine.license}`}</Text>
-          {v.mlxEngine && <Text type="supporting">{`Ollama (MLX) — ${v.mlxEngine.license}`}</Text>}
-          {[...v.models, ...(hub?.entries ?? []), ...(searched?.entries ?? [])]
-            .filter((m, at, all) => all.findIndex((n) => n.id === m.id) === at)
-            .map((m) => (
-            <Button
-              key={m.id}
-              label={`${m.label} — ${m.license}`}
-              variant="ghost"
-              size="sm" style={SMALL}
-              onClick={() => void action.run(() => api.openLink(m.page))}
-            />
-          ))}
+          <div className="license-list">
+            <Text type="supporting">{`llama.cpp — ${v.engine.license}`}</Text>
+            {v.mlxEngine && <Text type="supporting">{`Ollama (MLX) — ${v.mlxEngine.license}`}</Text>}
+            {[...v.models, ...(hub?.entries ?? []), ...(searched?.entries ?? [])]
+              .filter((m, at, all) => all.findIndex((n) => n.id === m.id) === at)
+              .map((m) => (
+              <Button
+                key={m.id}
+                label={`${m.label} — ${m.license}`}
+                variant="ghost"
+                size="sm" style={SMALL}
+                className="license-link"
+                onClick={() => void action.run(() => api.openLink(m.page))}
+              />
+            ))}
+          </div>
         </div>
       </Collapsible>
     </div>
@@ -543,7 +564,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                     {rate != null && ` · ${mbps(rate)}`}
                   </Text>
                   <Button
-                    label={w('일시중지', 'Pause', '一時停止')}
+                    label={w('일시정지', 'Pause', '一時停止')}
                     icon={<Icon icon={Pause} />}
                     size="sm" style={SMALL}
                     onClick={() => void apply(api.localModelCancel)}
@@ -557,7 +578,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                 {progress(paused.received, paused.total)}
                 <div className="lm-block-foot">
                   <Text role="status" type="supporting">
-                    {w('다운로드를 일시중지했습니다', 'Download paused', 'ダウンロードを一時停止しました')} · {w(`${gb(paused.received)} / ${gb(paused.total)} 다운로드됨`, `${gb(paused.received)} / ${gb(paused.total)} received`, `${gb(paused.received)} / ${gb(paused.total)} ダウンロード済み`)}
+                    {w('다운로드를 일시정지했습니다', 'Download paused', 'ダウンロードを一時停止しました')} · {w(`${gb(paused.received)} / ${gb(paused.total)} 다운로드됨`, `${gb(paused.received)} / ${gb(paused.total)} received`, `${gb(paused.received)} / ${gb(paused.total)} ダウンロード済み`)}
                   </Text>
                   <div className="actions">
                     <Button
@@ -594,6 +615,7 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
                         <div className="aui-item-meta">
                           <span>{gb(a.bytes)}</span>
                           <span>{a.engine === 'mlx' ? `${sourceName(a.kind, a.source)} · MLX` : sourceName(a.kind, a.source)}</span>
+                          {quantText(a.quant, w) && <span>{quantText(a.quant, w)}</span>}
                         </div>
                         {a.missing && (
                           <Text role="status">
@@ -687,11 +709,13 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           </>
         ) : null}
       </div>
-      <AlertDialog
+      <NoticeDialog
         isOpen={removing != null}
         onOpenChange={(open) => !open && setRemoving(null)}
-        title={w(`${removing?.label ?? ''} 모델을 삭제하시겠습니까?`, `Remove ${removing?.label ?? ''}?`, `${removing?.label ?? ''} を削除しますか？`)}
-        description={removing ? removalText(removing) : ''}
+        tone={removing?.removal === 'deletes_file' ? 'danger' : 'question'}
+        icon={Cpu}
+        title={w(`${removing?.label ?? ''} 모델을 삭제할까요?`, `Remove ${removing?.label ?? ''}?`, `${removing?.label ?? ''} を削除しますか？`)}
+        points={removing ? [{ icon: removing.removal === 'deletes_file' ? Trash2 : FileCheck, text: removalText(removing), mood: removing.removal === 'deletes_file' ? 'bad' : 'good' }] : []}
         actionLabel={w('삭제', 'Remove', '削除')}
         cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
@@ -700,18 +724,19 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           if (id) void apply(() => api.localModelRemove(id))
         }}
       />
-      <AlertDialog
+      <NoticeDialog
         isOpen={removingLora != null}
         onOpenChange={(open) => !open && setRemovingLora(null)}
-        title={w(`${removingLora?.adapter.label ?? ''} LoRA 를 삭제하시겠습니까?`, `Remove the LoRA ${removingLora?.adapter.label ?? ''}?`, `LoRA ${removingLora?.adapter.label ?? ''} を削除しますか？`)}
-        description={
+        tone="question"
+        icon={Cpu}
+        title={w(`${removingLora?.adapter.label ?? ''} LoRA 를 삭제할까요?`, `Remove the LoRA ${removingLora?.adapter.label ?? ''}?`, `LoRA ${removingLora?.adapter.label ?? ''} を削除しますか？`)}
+        points={
           removingLora?.adapter.kind === 'hub'
-            ? w(
-                '다운로드한 LoRA 파일은 이 컴퓨터에서 삭제합니다. 다른 모델이나 다른 Ari 앱이 쓰고 있으면 파일은 그대로 남습니다.',
-                'The downloaded LoRA file is deleted from this computer, unless another model or Ari app uses it, in which case the file stays.',
-                'ダウンロードした LoRA ファイルはこのコンピューターから削除します。ほかのモデルやほかの Ari アプリが使っている場合、ファイルはそのまま残ります。',
-              )
-            : w('선택한 파일이라 목록에서만 삭제합니다. 파일은 그대로 남습니다.', 'You picked this file, so it is only removed from this list. The file stays.', '選択したファイルなので、一覧からのみ削除します。ファイルはそのまま残ります。')
+            ? [
+                { icon: Trash2, text: w('다운로드한 LoRA 파일을 삭제합니다.', 'The downloaded LoRA file is deleted.', 'ダウンロードした LoRA ファイルを削除します。'), mood: 'bad' },
+                { icon: FileCheck, text: w('다른 모델이나 다른 Ari 앱이 쓰고 있으면 파일은 남습니다.', 'If another model or Ari app uses it, the file stays.', 'ほかのモデルやほかの Ari アプリが使っている場合、ファイルは残ります。'), mood: 'good' },
+              ]
+            : [{ icon: FileCheck, text: w('직접 선택한 파일이라 목록에서만 삭제합니다. 파일은 그대로 남습니다.', 'You picked this file, so it only leaves the list. The file stays.', '自分で選択したファイルなので、一覧からのみ削除します。ファイルはそのまま残ります。'), mood: 'good' }]
         }
         actionLabel={w('삭제', 'Remove', '削除')}
         cancelLabel={w('취소', 'Cancel', 'キャンセル')}
@@ -721,15 +746,16 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           if (r) void apply(() => api.localModelLoraRemove(r.model.id, r.adapter.id))
         }}
       />
-      <AlertDialog
+      <NoticeDialog
         isOpen={discarding}
         onOpenChange={setDiscarding}
-        title={w('일시중지한 다운로드를 삭제하시겠습니까?', 'Discard the paused download?', 'ダウンロード途中のデータを削除しますか？')}
-        description={w(
-          '지금까지 다운로드한 부분을 삭제해 디스크 공간을 비웁니다. 다음에 다운로드하면 처음부터 다시 다운로드합니다.',
-          'What was received so far is deleted, which frees the disk space. Next time, the download starts over.',
-          'これまでにダウンロードした部分を削除して、ディスク容量を空けます。次回のダウンロードは最初からやり直しになります。',
-        )}
+        tone="question"
+        icon={Download}
+        title={w('일시정지한 다운로드를 삭제할까요?', 'Discard the paused download?', 'ダウンロード途中のデータを削除しますか？')}
+        points={[
+          { icon: HardDrive, text: w('지금까지 받은 부분을 삭제해 디스크 공간을 비웁니다.', 'What was downloaded so far is deleted to free disk space.', 'これまでにダウンロードした部分を削除して、ディスク容量を空けます。'), mood: 'good' },
+          { icon: RotateCcw, text: w('다음에는 처음부터 다시 다운로드합니다.', 'Next time, the download starts over.', '次回は最初からダウンロードし直します。') },
+        ]}
         actionLabel={w('삭제', 'Discard', '削除')}
         cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
@@ -737,11 +763,13 @@ export function LocalModel({ api, onChanged }: { api: AppApi; onChanged?: () => 
           void apply(api.localModelDiscard)
         }}
       />
-      <AlertDialog
+      <NoticeDialog
         isOpen={replacing != null}
         onOpenChange={(open) => !open && setReplacing(null)}
-        title={w('다른 모델을 다운로드하시겠습니까?', 'Download another model?', '別のモデルをダウンロードしますか？')}
-        description={w(`일시중지한 ${paused?.label ?? ''} 다운로드는 삭제됩니다.`, `The paused download of ${paused?.label ?? ''} is discarded.`, `ダウンロード途中の ${paused?.label ?? ''} は破棄されます。`)}
+        tone="question"
+        icon={Download}
+        title={w('다른 모델을 다운로드할까요?', 'Download another model?', '別のモデルをダウンロードしますか？')}
+        points={[{ icon: Trash2, text: w(`일시정지한 ${paused?.label ?? ''} 다운로드는 삭제됩니다.`, `The paused download of ${paused?.label ?? ''} is discarded.`, `ダウンロード途中の ${paused?.label ?? ''} は破棄されます。`), mood: 'bad' }]}
         actionLabel={w('다운로드', 'Download', 'ダウンロード')}
         cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
@@ -785,6 +813,17 @@ export function suitedFor(bytes: number, label: string, w: Words) {
   return /cod(e|er)/i.test(label) ? { ...tier, headline: `${tier.headline} · ${w('코드 작업용', 'for coding', 'コード作業向け')}` } : tier
 }
 
+/**
+ * A quantisation as a row shows it: `Q4_K_M · 4비트`. A name that says no bits (`MLX`, `LoRA`,
+ * an unknown one) as it is; nothing for none.
+ */
+function quantText(quant: string | null | undefined, w: Words): string | null {
+  if (!quant || quant === 'LoRA' || quant === 'MLX' || quant === 'other') return null
+  const upper = quant.toUpperCase()
+  const bits = upper === 'MXFP4' ? 4 : upper === 'F32' ? 32 : upper === 'F16' || upper === 'BF16' ? 16 : Number(/^(?:UD-)?[IT]?Q([1-8])(?:_|$)/.exec(upper)?.[1] ?? NaN)
+  return Number.isFinite(bits) ? `${quant} · ${w(`${bits}비트`, `${bits}-bit`, `${bits}ビット`)}` : quant
+}
+
 /** One model in a list: a plain headline (the strong text) and sentence, then its name and size as quiet facts, and one action. */
 function Row({
   name,
@@ -800,7 +839,7 @@ function Row({
   name: string
   badge?: ReactNode
   byline?: string
-  /** Developer detail (the file's quantisation): only in the row's tooltip. */
+  /** The file's quantisation (`Q4_K_M`), shown with its bits. */
   hint?: string | null
   bytes: number
   remark?: ReactNode | false
@@ -810,11 +849,12 @@ function Row({
   detail?: string
 }) {
   const w = useWords()
+  const quant = quantText(hint, w)
   const suited = suitedFor(bytes, name, w)
   const headline = headlineOverride ?? suited.headline
   const detail = detailOverride ?? suited.detail
   return (
-    <div role="group" aria-label={name} title={hint ?? undefined} className={remark ? 'aui-item aui-item-dim' : 'aui-item'}>
+    <div role="group" aria-label={name} className={remark ? 'aui-item aui-item-dim' : 'aui-item'}>
       <div className="aui-item-main">
         <div className="aui-item-title">
           <Text weight="semibold">{remark ? name : headline}</Text>
@@ -827,6 +867,7 @@ function Row({
           <span>
             <span>{w('용량', 'Size', '容量')}</span> <span>{gb(bytes)}</span>
           </span>
+          {quant && <span>{quant}</span>}
         </div>
       </div>
       <div className="aui-item-side">

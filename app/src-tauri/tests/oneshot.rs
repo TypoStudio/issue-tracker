@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use ari_base_lib::runtime::cancel::Cancel;
 use ari_base_lib::runtime::oneshot::{
-    ModelRunner, ModelTurn, Oneshot, OneshotConfig, OneshotFuture, PromptInput, TurnDone, TurnFailure, TurnOutput,
+    ModelRunner, ModelTurn, Oneshot, OneshotConfig, OneshotFuture, PromptInput, TurnDone, TurnFailure, TurnOutput, QUEUED_PROMPTS,
 };
 use ari_base_lib::runtime::outbox::{EventLog, CURSOR_START};
 use ari_base_lib::runtime::permissions::{Gate, PermissionTable, RaisedPermission};
@@ -155,6 +155,7 @@ impl Harness {
                     text: text.into(),
                     unrestricted_allowed: false,
                     stop_epoch: 0,
+                    ..Default::default()
                 },
             )
             .expect("the prompt is accepted");
@@ -236,27 +237,123 @@ async fn a_turn_is_one_model_call_and_records_its_events_in_order() {
     assert_eq!(harness.first("turn.ended")["outcome"], "completed");
 }
 
-/// A second prompt while the first is still answering is refused rather than queued behind it.
+fn input(command: &str, text: &str) -> PromptInput {
+    PromptInput { command_id: command.into(), text: text.into(), unrestricted_allowed: false, stop_epoch: 0, ..Default::default() }
+}
+
+/// A prompt sent while a turn answers waits for that turn and runs next, as the chat promises
+/// ("handled after the current turn") — never refused for being early. Past
+/// [`QUEUED_PROMPTS`] waiting, one more is refused.
 #[tokio::test]
-async fn a_second_prompt_during_a_turn_is_refused() {
+async fn a_prompt_sent_during_a_turn_waits_for_it_and_runs_next() {
     let (release, gate) = tokio::sync::watch::channel(false);
     let harness = Harness::build(
         "https://one.example-2.test",
-        ScriptedModel::holding(&["답"], gate),
+        ScriptedModel::holding(&["첫 답", "둘째 답"], gate),
         OneshotConfig::default(),
     );
     harness.prompt("cmd_1", "첫 질문");
+    let queued = harness.oneshot.prompt(&harness.deployment, CONV, input("cmd_2", "그리고 있냐?")).expect("queued");
+    assert_eq!(queued["queued"], true);
+    for n in 3..=QUEUED_PROMPTS + 1 {
+        harness.oneshot.prompt(&harness.deployment, CONV, input(&format!("cmd_{n}"), "또")).expect("queued");
+    }
     let refused = harness
         .oneshot
-        .prompt(&harness.deployment, CONV, PromptInput { command_id: "cmd_2".into(), text: "둘째".into(), unrestricted_allowed: false, stop_epoch: 0 })
-        .expect_err("a turn is in flight");
+        .prompt(&harness.deployment, CONV, input("cmd_9", "하나 더"))
+        .expect_err("the queue is full");
     assert!(refused.contains("preempted"), "{refused}");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(harness.model.calls(), 1, "the queued prompts wait for the turn in flight");
+
     release.send(true).expect("release");
     assert!(harness.oneshot.wait_for_idle(&harness.deployment, CONV, Duration::from_secs(5)).await);
+    assert_eq!(harness.model.calls(), QUEUED_PROMPTS + 1);
+    assert_eq!(harness.model.seen.lock().expect("seen")[1].prompt, "그리고 있냐?", "in the order they were sent");
+    let turns: Vec<(String, String)> = harness
+        .events()
+        .into_iter()
+        .filter(|(k, _)| k == "turn.started" || k == "turn.ended")
+        .map(|(k, p)| (k, p["commandId"].as_str().unwrap_or_default().to_string()))
+        .collect();
+    assert_eq!(&turns[..4], &[
+        ("turn.started".to_string(), "cmd_1".to_string()),
+        ("turn.ended".to_string(), "cmd_1".to_string()),
+        ("turn.started".to_string(), "cmd_2".to_string()),
+        ("turn.ended".to_string(), "cmd_2".to_string()),
+    ], "one turn after the other, never two at once");
+    assert!(harness.events().iter().filter(|(k, _)| k == "turn.ended").all(|(_, p)| p["outcome"] == "completed"));
+}
+
+/// An interrupt stops the turn in flight and the prompts waiting behind it: each ends
+/// `interrupted`, and the model is not asked again.
+#[tokio::test]
+async fn an_interrupt_also_cancels_the_prompts_queued_behind_the_turn() {
+    let (release, gate) = tokio::sync::watch::channel(false);
+    let harness = Harness::build("https://one.example-2b.test", ScriptedModel::holding(&["답"], gate), OneshotConfig::default());
+    harness.prompt("cmd_1", "첫 질문");
+    harness.oneshot.prompt(&harness.deployment, CONV, input("cmd_2", "둘째")).expect("queued");
+    for _ in 0..500 {
+        if harness.model.calls() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let answer = harness.oneshot.interrupt(&harness.deployment, CONV).await.expect("interrupt");
+    assert_eq!(answer["interrupted"], true);
+    release.send(true).expect("release");
+    assert!(harness.oneshot.wait_for_idle(&harness.deployment, CONV, Duration::from_secs(5)).await);
+    assert_eq!(harness.model.calls(), 1, "the queued prompt was not sent");
+    let ended: Vec<serde_json::Value> = harness.events().into_iter().filter(|(k, _)| k == "turn.ended").map(|(_, p)| p).collect();
+    assert_eq!(ended.len(), 2);
+    assert!(ended.iter().all(|p| p["outcome"] == "interrupted"), "{ended:?}");
+    // A prompt after the interrupt runs as usual.
+    harness.ask("cmd_3", "다시").await;
+    assert_eq!(harness.model.calls(), 2);
+}
+
+/// A model that streams for longer than the model timeout without a word shown (thinking, a long
+/// tool call's arguments) is working, not silent: its signs of life keep the turn going.
+#[tokio::test]
+async fn a_model_streaming_nothing_shown_is_not_timed_out() {
+    struct Thinking;
+    impl ModelRunner for Thinking {
+        fn send<'a>(&'a self, _turn: ModelTurn, out: &'a dyn TurnOutput, _cancel: &'a Cancel) -> OneshotFuture<'a, Result<TurnDone, TurnFailure>> {
+            Box::pin(async move {
+                for _ in 0..30 {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    out.alive();
+                }
+                out.delta("다 생각했습니다.");
+                Ok(TurnDone::default())
+            })
+        }
+    }
+    let ctx = Arc::new(InMemoryRuntimeContext::new());
+    let deployment = "https://one.example-think.test";
+    ctx.register_deployment(deployment);
+    turns::create(
+        ctx.as_ref(),
+        &ConversationRow { deployment_id: deployment.into(), conversation_id: CONV.into(), run_path: "oneshot".into(), revision: 1, generation: 1 },
+    )
+    .expect("create");
+    let oneshot = Arc::new(Oneshot::with_config(
+        Arc::clone(&ctx) as Arc<dyn RuntimeContext>,
+        Arc::new(Thinking) as Arc<dyn ModelRunner>,
+        OneshotConfig { model_timeout: Duration::from_millis(60) },
+    ));
+    oneshot.prompt(deployment, CONV, input("cmd_1", "생각해 봐")).expect("accepted");
+    assert!(oneshot.wait_for_idle(deployment, CONV, Duration::from_secs(5)).await);
+    let events = EventLog::new(Arc::clone(&ctx) as Arc<dyn RuntimeContext>).events_after(deployment, CONV, 1, CURSOR_START).expect("events");
+    let kinds: Vec<&str> = events.iter().map(|e| e.kind.as_str()).collect();
+    assert!(!kinds.contains(&"runtime.error"), "{kinds:?}");
+    let ended = events.iter().find(|e| e.kind == "turn.ended").expect("ended");
+    assert_eq!(ended.payload["outcome"], "completed");
 }
 
 /// S-18. The plaintext copies of a turn's attachments live exactly as long as the turn: there while
-/// the model answers, gone once the turn ended — and a refused prompt's go at once.
+/// the model answers, gone once the turn ended — a queued prompt's until its own turn ends, and a
+/// refused prompt's at once.
 #[tokio::test]
 async fn a_turns_attachment_copies_go_when_the_turn_ends() {
     use ari_base_lib::runtime::attachments;
@@ -285,21 +382,29 @@ async fn a_turns_attachment_copies_go_when_the_turn_ends() {
     .await
     .expect("upload");
     let copies = || attachments::materialize(harness.ctx.as_ref(), &harness.deployment, CONV, std::slice::from_ref(&id)).expect("copies");
-    let input = |command: &str| PromptInput { command_id: command.into(), text: "봐 줘".into(), unrestricted_allowed: false, stop_epoch: 0 };
+    let input = |command: &str| PromptInput { command_id: command.into(), text: "봐 줘".into(), unrestricted_allowed: false, stop_epoch: 0, ..Default::default() };
 
     let kept = copies();
     let copy = kept.paths()[0].clone();
     assert_eq!(std::fs::read(&copy).unwrap(), body);
     harness.oneshot.prompt_keeping(&harness.deployment, CONV, input("cmd_1"), Some(kept)).expect("accepted");
+    let waiting = copies();
+    let waiting_copy = waiting.paths()[0].clone();
+    harness.oneshot.prompt_keeping(&harness.deployment, CONV, input("cmd_2"), Some(waiting)).expect("queued behind the turn");
+    assert!(waiting_copy.exists(), "a queued prompt's copies wait with it");
+    for n in 3..=QUEUED_PROMPTS + 1 {
+        harness.oneshot.prompt_keeping(&harness.deployment, CONV, input(&format!("cmd_{n}")), None).expect("queued");
+    }
     let refused = copies();
     let refused_copy = refused.paths()[0].clone();
-    harness.oneshot.prompt_keeping(&harness.deployment, CONV, input("cmd_2"), Some(refused)).expect_err("a turn is in flight");
+    harness.oneshot.prompt_keeping(&harness.deployment, CONV, input("cmd_9"), Some(refused)).expect_err("the queue is full");
     assert!(!refused_copy.exists(), "a refused prompt's copies");
     assert!(copy.exists(), "the turn is still answering");
 
     release.send(true).expect("release");
     assert!(harness.oneshot.wait_for_idle(&harness.deployment, CONV, Duration::from_secs(5)).await);
     assert!(!copy.exists() && !copy.parent().unwrap().exists(), "the turn is over");
+    assert!(!waiting_copy.exists(), "the queued turn is over too");
 }
 
 #[tokio::test]
@@ -513,6 +618,7 @@ mod http {
                     socket: None,
                     served_model: None,
                     served_body: None,
+                    ..Default::default()
                 })],
             )
             .await
@@ -540,7 +646,7 @@ mod http {
 
         pub fn prompt(&self, command_id: &str, text: &str) {
             self.oneshot
-                .prompt(ORIGIN, CONV, PromptInput { command_id: command_id.into(), text: text.into(), unrestricted_allowed: false, stop_epoch: 0 })
+                .prompt(ORIGIN, CONV, PromptInput { command_id: command_id.into(), text: text.into(), unrestricted_allowed: false, stop_epoch: 0, ..Default::default() })
                 .expect("accepted");
         }
 
@@ -649,6 +755,7 @@ mod http {
             socket: None,
             served_model: None,
             served_body: None,
+            ..Default::default()
         });
         runners::save(http.ctx.as_ref(), std::slice::from_ref(&record)).await.expect("the module's record");
 
@@ -664,6 +771,56 @@ mod http {
         assert_eq!(runners::billing(&stored[0]).map(|b| serde_json::json!(b)), Some(serde_json::json!("local")));
         let shown = runners::masked_list(&stored).to_string();
         assert!(!shown.contains("live-key-123") && !shown.contains(&server.base_url()), "{shown}");
+    }
+
+    /// The built-in model's turn with tools asks it not to think first (llama.cpp's
+    /// `chat_template_kwargs.enable_thinking`), beside the source's own fields; without tools, or
+    /// when the source set it, nothing is added.
+    #[tokio::test]
+    async fn a_managed_runners_turn_with_tools_asks_for_no_thinking() {
+        use ari_base_lib::runtime::managed_http::{self, Endpoint, ManagedHttp};
+        struct Live(String, bool, Option<serde_json::Value>);
+        impl ManagedHttp for Live {
+            fn resolve<'a>(&'a self, _model: &'a str) -> futures::future::BoxFuture<'a, Result<Endpoint, String>> {
+                let body = self.2.clone().and_then(|b| b.as_object().cloned());
+                Box::pin(async move { Ok(Endpoint { base_url: self.0.clone(), api_key: None, socket: None, model: None, body }) })
+            }
+            fn takes_tools(&self, _model: &str) -> bool {
+                self.1
+            }
+        }
+        for (kind, tools, body, thinking) in [
+            ("test-managed-think-1", true, Some(serde_json::json!({ "lora": [{ "id": 0, "scale": 1.0 }] })), Some(serde_json::json!(false))),
+            ("test-managed-think-2", false, None, None),
+            ("test-managed-think-3", true, Some(serde_json::json!({ "chat_template_kwargs": { "enable_thinking": true } })), Some(serde_json::json!(true))),
+        ] {
+            let server = FakeModelServer::start().await;
+            server.push(script::text(Dialect::OpenAiChat { include_usage: false }, &["네."]));
+            managed_http::register(kind, Arc::new(Live(server.base_url(), tools, body.clone())));
+            let http = Http::new(kind, &server).await;
+            let record = Runner::Http(HttpRunner {
+                id: "rnr_http".into(),
+                r#type: kind.into(),
+                name: "local".into(),
+                base_url: managed_http::PLACEHOLDER_BASE_URL.into(),
+                api_key: None,
+                models: vec![],
+                account: None,
+                socket: None,
+                served_model: None,
+                served_body: None,
+                ..Default::default()
+            });
+            runners::save(http.ctx.as_ref(), std::slice::from_ref(&record)).await.expect("the module's record");
+            http.ask("cmd_1", "안녕").await;
+            let sent = server.seen_at("/chat/completions");
+            assert_eq!(sent.len(), 1, "{kind}: {:?}", http.events());
+            let sent = &sent[0].body;
+            assert_eq!(sent["chat_template_kwargs"].get("enable_thinking").cloned(), thinking, "{kind}: {sent}");
+            if kind.ends_with('1') {
+                assert_eq!(sent["lora"], serde_json::json!([{ "id": 0, "scale": 1.0 }]), "{sent}");
+            }
+        }
     }
 
     /// A conversation started with no model picked ("기본 모델") still names one in its request:
@@ -689,6 +846,7 @@ mod http {
                 socket: None,
                 served_model: None,
                 served_body: None,
+                ..Default::default()
             })
         };
 
@@ -795,6 +953,72 @@ mod http {
         assert_eq!(ledger, ("rnr_http".to_string(), 2 * script::OUTPUT_TOKENS as i64));
     }
 
+    /// A sub-agent through the coordinator: the launcher is recorded marked, the sub-agent's call and
+    /// text under it, the launcher's result after them, and the answer apart — and a reload's snapshot
+    /// draws the same: the sub-agent's text in `parts` under its call, not in the turn's `text`.
+    #[tokio::test]
+    async fn an_http_turns_sub_agent_is_recorded_under_the_call_that_started_it() {
+        use ari_base_lib::runtime::toolhost::gate::UncheckedGate;
+        use ari_base_lib::runtime::toolhost::{FakeToolHost, ToolHost};
+        let server = FakeModelServer::start().await;
+        server.push(script::calls(Dialect::Ollama, "", &[("", "run_subagent", r#"{"description":"Add the item","prompt":"Add an item titled Milk."}"#)]));
+        server.push(script::calls(Dialect::Ollama, "", &[("", "add_item", r#"{"title":"Milk"}"#)]));
+        server.push(script::text(Dialect::Ollama, &["Added Milk."]));
+        server.push(script::text(Dialect::Ollama, &["Milk is on the list."]));
+        server.route("/api/show", Reply::status(200, r#"{"capabilities":["completion","tools"]}"#));
+        let http = Http::new("ollama", &server).await;
+        let schema = serde_json::json!({ "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "type": "string" } } });
+        let host = FakeToolHost::new(vec![FakeToolHost::tool("add_item", true, schema)]);
+        http.ctx.set_tool_host(ORIGIN, Some(host.clone() as Arc<dyn ToolHost>));
+        let shared: Arc<dyn RuntimeContext> = Arc::clone(&http.ctx) as Arc<dyn RuntimeContext>;
+        let runner = RuntimeModelRunner::new(Arc::clone(&shared), http.store.clone())
+            .with_tool_access(Arc::new(UncheckedGate::new(Arc::clone(&shared))));
+        let http = Http {
+            oneshot: Arc::new(Oneshot::new(shared, Arc::new(runner) as Arc<dyn ModelRunner>)),
+            ctx: Arc::clone(&http.ctx),
+            store: http.store.clone(),
+        };
+
+        http.ask("cmd_1", "우유 추가해줘").await;
+
+        assert_eq!(host.calls().len(), 1);
+        let types: Vec<String> = http.events().into_iter().map(|(k, _)| k).collect();
+        assert_eq!(
+            types,
+            ["turn.started", "conversation.tool-call", "conversation.tool-call", "conversation.tool-result", "conversation.delta", "conversation.tool-result", "conversation.delta", "turn.ended"],
+        );
+        let calls = http.of("conversation.tool-call");
+        let launcher = &calls[0];
+        assert_eq!(launcher["name"], "run_subagent");
+        assert_eq!(launcher["subagent"], true);
+        assert!(launcher.get("parentToolUseId").is_none() && launcher.get("source").is_none(), "{launcher}");
+        assert_eq!(calls[1]["name"], "add_item");
+        assert_eq!(calls[1]["parentToolUseId"], launcher["toolUseId"]);
+        assert_eq!(calls[1]["source"], "host");
+        assert!(calls[1].get("subagent").is_none(), "absent when false: {}", calls[1]);
+        let deltas = http.of("conversation.delta");
+        assert_eq!(deltas[0]["textDelta"], "Added Milk.");
+        assert_eq!(deltas[0]["parentToolUseId"], launcher["toolUseId"]);
+        assert_eq!(deltas[1]["textDelta"], "Milk is on the list.");
+        assert!(deltas[1].get("parentToolUseId").is_none());
+        let results = http.of("conversation.tool-result");
+        assert_eq!(results[1]["toolUseId"], launcher["toolUseId"]);
+        assert_eq!(results[1]["text"], "Added Milk.");
+        assert_eq!(http.of("turn.ended")[0]["outcome"], "completed");
+
+        let (snapshot, _) = ari_base_lib::runtime::conversations::snapshot(&(Arc::clone(&http.ctx) as Arc<dyn RuntimeContext>), ORIGIN, CONV)
+            .expect("snapshot")
+            .expect("conversation");
+        let snapshot = serde_json::to_value(&snapshot).expect("json");
+        let turn = snapshot["turns"].as_array().expect("turns").iter().find(|t| t["role"] == "assistant").expect("the answer").clone();
+        assert_eq!(turn["text"], "Milk is on the list.", "{turn}");
+        let parts = turn["parts"].as_array().expect("parts");
+        assert_eq!(parts[0]["subagent"], true);
+        assert_eq!(parts[1]["parentToolUseId"], launcher["toolUseId"]);
+        assert_eq!(parts[2], serde_json::json!({ "kind": "text", "text": "Added Milk.", "parentToolUseId": launcher["toolUseId"] }));
+        assert_eq!(parts[3], serde_json::json!({ "kind": "text", "text": "Milk is on the list." }));
+    }
+
     /// A conversation in a work folder the person chose gets the folder tools after the origin's
     /// own, through the real gate, and the coding guide after the app's system text — naming the
     /// folder, never its path. The model reads a file there; the next request carries its lines.
@@ -840,7 +1064,8 @@ mod http {
         let chats: Vec<serde_json::Value> = server.seen().into_iter().filter(|s| s.path == "/api/chat").map(|s| s.body).collect();
         let first = &chats[0];
         let tools: Vec<&str> = first["tools"].as_array().expect("tools").iter().filter_map(|t| t["function"]["name"].as_str()).collect();
-        assert_eq!(tools, ["list_items", "list_files", "search_files", "read_file", "edit_file", "write_file", "run_command"]);
+        // The loop's own sub-agent tool last, after the host's and the gate's.
+        assert_eq!(tools, ["list_items", "list_files", "search_files", "read_file", "edit_file", "write_file", "run_command", "run_subagent"]);
         let request = first.to_string();
         assert!(request.contains("You are working in the folder \\\"proj\\\""), "{request}");
         assert!(!request.contains(&root.display().to_string()), "the folder's path is not sent");
@@ -905,6 +1130,7 @@ mod http {
                 socket: None,
                 served_model: None,
                 served_body: None,
+                ..Default::default()
             })],
         )
         .await
@@ -1260,6 +1486,7 @@ mod unrestricted {
                 socket: None,
                 served_model: None,
                 served_body: None,
+                ..Default::default()
             })],
         )
         .await
@@ -1294,6 +1521,7 @@ mod unrestricted {
                 socket: None,
                 served_model: None,
                 served_body: None,
+                ..Default::default()
             })],
         )
         .await
@@ -1417,6 +1645,7 @@ mod unrestricted {
                     socket: None,
                     served_model: None,
                     served_body: None,
+                    ..Default::default()
                 }),
             ],
         )
@@ -1624,5 +1853,55 @@ mod unrestricted {
             .expect("130 KiB of text fits");
         assert!(server.wait_for_requests(3).await);
         assert_eq!(server.seen_at("/api/chat").len(), 2, "no request for a refused prompt");
+    }
+
+    /// A PNG's signature and header, `w`×`h`: known as one by its bytes.
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        b.extend_from_slice(&w.to_be_bytes());
+        b.extend_from_slice(&h.to_be_bytes());
+        b.extend_from_slice(&[8, 6, 0, 0, 0]);
+        b
+    }
+
+    /// A picture goes to an HTTP model that sees pictures as the dialect's image input (Ollama's
+    /// `images`), with a line naming it in the text and no path; a model that does not see them
+    /// refuses it before any request, with a sentence that says so.
+    #[tokio::test]
+    async fn an_http_model_that_sees_pictures_gets_them_and_another_refuses_them() {
+        use base64::Engine;
+        let picture = png(640, 480);
+
+        let server = FakeModelServer::start().await;
+        let h = core("https://one.example-http-picture.test", TrustKind::Standalone).await;
+        with_http_runner(&h, &server).await;
+        server.route("/api/show", Reply::status(200, r#"{"capabilities":["completion","vision"]}"#));
+        server.push(script::text(Dialect::Ollama, &["보입니다."]));
+        h.send("conversation.start", serde_json::json!({ "runnerId": "rnr_http", "model": "m", "mode": "" })).await.expect("start");
+        attach(&h, "att_eBDSuDrJ2V6vMAmsykyHJA", "화면.png", "image/png", &picture).await;
+        h.send("conversation.prompt", serde_json::json!({ "text": "무엇이 보여?", "attachmentIds": ["att_eBDSuDrJ2V6vMAmsykyHJA"] }))
+            .await
+            .expect("a picture is taken");
+        for _ in 0..500 {
+            if !server.seen_at("/api/chat").is_empty() { break; }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let chat = server.seen_at("/api/chat");
+        assert_eq!(chat.len(), 1);
+        let prompt = chat[0].body["messages"].as_array().unwrap().iter().find(|m| m["role"] == "user").unwrap().clone();
+        assert_eq!(prompt["images"], serde_json::json!([base64::engine::general_purpose::STANDARD.encode(&picture)]));
+        assert_eq!(prompt["content"], "[첨부 그림 1: 화면.png]\n\n무엇이 보여?");
+        let data = h.ctx.dir().display().to_string();
+        assert!(!chat[0].body.to_string().contains(&data), "a local path reached the request");
+
+        // The same picture to a model its server says has no vision.
+        let blind = FakeModelServer::start().await;
+        let h = core("https://one.example-http-blind.test", TrustKind::Standalone).await;
+        with_http_runner(&h, &blind).await;
+        h.send("conversation.start", serde_json::json!({ "runnerId": "rnr_http", "model": "m", "mode": "" })).await.expect("start");
+        attach(&h, "att_eBDSuDrJ2V6vMAmsykyHJA", "화면.png", "image/png", &picture).await;
+        let refused = h.send("conversation.prompt", serde_json::json!({ "text": "무엇이 보여?", "attachmentIds": ["att_eBDSuDrJ2V6vMAmsykyHJA"] })).await;
+        assert_eq!(refused.unwrap_err(), "attachment_unsupported");
+        assert!(blind.seen_at("/api/chat").is_empty(), "no request for a refused prompt");
     }
 }

@@ -254,6 +254,7 @@ impl RuntimeModelRunner {
                 // approval gate all live. A second route past all four is not offered.
                 connect_mcp: Some(false),
                 allow_skip_permissions: false,
+                conversation_id: Some(turn.conversation_id.clone()),
             },
         )
         .await?;

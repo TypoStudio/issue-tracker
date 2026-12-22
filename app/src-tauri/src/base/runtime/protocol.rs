@@ -325,8 +325,14 @@ pub struct TurnSummary {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum TurnPart {
-    /// Consecutive deltas of the turn's own channel, up to the next tool call.
-    Text { text: String },
+    /// Consecutive deltas of the turn's own channel, up to the next tool call — or, with
+    /// `parent_tool_use_id`, consecutive text of one sub-agent, which is never joined to the main
+    /// agent's text or to another sub-agent's and is not part of [`TurnSummary::text`].
+    Text {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_tool_use_id: Option<String>,
+    },
     /// A `conversation.tool-call`, as it was recorded.
     ToolCall {
         tool_use_id: String,
@@ -344,6 +350,12 @@ pub enum TurnPart {
         /// from one of the runner's own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
+        /// The recorded call's `subagent`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        subagent: bool,
+        /// The recorded call's `parentToolUseId`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_tool_use_id: Option<String>,
     },
 }
 
@@ -612,6 +624,12 @@ commands! {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         attachment_ids: Option<Vec<AttachmentId>>,
+        /// What the conversation shows and records as the question in place of `text`, which the
+        /// runner still gets whole: for a turn the app's own code sends (`CommandCore::app_prompt_shown`)
+        /// framed for the model, a plain line for the person. Never read from a page: not on the
+        /// wire at all, so a page's prompt naming it is refused as an unknown field.
+        #[serde(skip)]
+        shown: Option<String>,
     },
     ConversationInterrupt => "conversation.interrupt" {
         turn_id: TurnId,
@@ -987,6 +1005,14 @@ events! {
         turn_id: String,
         channel: String,
         text_delta: String,
+        /// A `user` question the app's own code sent (`CommandCore::app_prompt_shown`), not one a
+        /// person typed: its `textDelta` is the plain line shown for it. Absent otherwise.
+        #[serde(default, skip_serializing_if = "is_false")]
+        from_app: bool,
+        /// Text a sub-agent wrote: the `toolUseId` of the call that started it. Absent for the
+        /// main agent's own text, which is the only text a turn's answer is made of.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_tool_use_id: Option<String>,
     },
     /// One tool the runner called, with the arguments it called it with (RLY-5-66).
     ///
@@ -1010,6 +1036,14 @@ events! {
         /// the host's own tool name on every runner. Absent for a runner's own tool.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
+        /// This call starts a sub-agent: `input` has `description` (a short label) and `prompt`
+        /// (the task), and its result is the sub-agent's final report. Absent otherwise.
+        #[serde(default, skip_serializing_if = "is_false")]
+        subagent: bool,
+        /// A sub-agent made this call: the `toolUseId` of the call that started that sub-agent.
+        /// Absent for the main agent's own calls.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_tool_use_id: Option<String>,
     },
     /// What that call answered (RLY-5-66).
     ///
@@ -1232,6 +1266,13 @@ pub mod reject {
     pub const INSTRUCTIONS_UNSUPPORTED: &str = "instructions_unsupported";
     /// A managed account changed or removed from a page; only the settings window may (§5.3).
     pub const ACCOUNT_NATIVE_ONLY: &str = "account_native_only";
+    /// A conversation the app's feature holds to the app's tools alone (`feature::SessionRule`) on a
+    /// runner whose own tools cannot be shown removed by an allow-list — or one whose launch was
+    /// seen to carry something else of its own, and was ended before any prompt reached it, or a
+    /// Claude Code version not verified for it (`sessions::VERIFIED_CLAUDE_CODE`). Also a mode such
+    /// a conversation cannot take (`bypassPermissions`), and attachments on such a conversation of a
+    /// CLI runner (they would reach it as paths it cannot open).
+    pub const APP_TOOLS_ONLY_UNSUPPORTED: &str = "app_tools_only_unsupported";
 }
 
 #[cfg(test)]

@@ -1392,6 +1392,8 @@ impl QuickChat {
                 turn_id: turn_id.to_string(),
                 channel: "assistant".into(),
                 text_delta: text.to_string(),
+                from_app: false,
+                parent_tool_use_id: None,
             }),
         );
     }

@@ -1870,7 +1870,7 @@ impl RuntimeSessionLauncher {
 
     /// The session's input for this job: the workspace, the trigger's ceiling as its mode, cut off
     /// from the runner's own MCP servers (IST-48), with the server's tools (connect_mcp default).
-    fn input(&self, spec: &LaunchSpec, resume: Option<String>, effort: Option<String>) -> crate::runtime::sessions::StartInput {
+    fn input(&self, spec: &LaunchSpec, conversation_id: &str, resume: Option<String>, effort: Option<String>) -> crate::runtime::sessions::StartInput {
         crate::runtime::sessions::StartInput {
             deployment_id: spec.deployment_id.clone(),
             runner_id: spec.runner_id.clone(),
@@ -1883,6 +1883,7 @@ impl RuntimeSessionLauncher {
             connect_mcp: None,
             // The owner's own rule set the ceiling (IST-23: no second approval of the same person).
             allow_skip_permissions: spec.permission_mode.as_deref() == Some("bypassPermissions"),
+            conversation_id: Some(conversation_id.to_string()),
         }
     }
 
@@ -1948,7 +1949,7 @@ impl RuntimeSessionLauncher {
         let session = match crate::runtime::sessions::start(
             &self.ctx,
             self.sessions(),
-            self.input(spec, Some(native), start.effort.clone()),
+            self.input(spec, &conversation_id, Some(native), start.effort.clone()),
         )
         .await
         {
@@ -2020,7 +2021,7 @@ impl RuntimeSessionLauncher {
             let _ = crate::runtime::conversations::remove(rt, deployment_id, &conversation_id);
             return Err(format!("대화를 기록하지 못했습니다: {e}"));
         }
-        let started = crate::runtime::sessions::start_conversation(&self.ctx, self.sessions(), self.input(spec, None, effort), None).await;
+        let started = crate::runtime::sessions::start_conversation(&self.ctx, self.sessions(), self.input(spec, &conversation_id, None, effort), None).await;
         let session = match started {
             Ok(crate::runtime::sessions::Started::Resident(session)) => session,
             Ok(crate::runtime::sessions::Started::OneShot(_)) => {
@@ -2053,6 +2054,8 @@ fn record_job_prompt(ctx: &crate::runtime::SharedRuntime, spec: &LaunchSpec, con
                 turn_id: format!("job_{}", spec.lease.job_id),
                 channel: "user".into(),
                 text_delta: spec.prompt.clone(),
+                from_app: false,
+                parent_tool_use_id: None,
             }),
         )
         .map(|_| ())

@@ -1430,10 +1430,14 @@ export class LocalRelayTransport implements AgentTransport {
             // merge, so the turn and channel are the right key for it. A tool call does not: each
             // one is a whole row, and sharing a key with the next glued every command of a turn
             // into a single paragraph. The sequence number makes each its own.
+            // A sub-agent's text is a stream of its own, so it never merges into the main agent's.
             streamId:
               event.channel === 'tool'
                 ? `${event.turnId}:tool:${event.seq}`
-                : `${event.turnId}:${event.channel}`,
+                : event.parentToolUseId
+                  ? `${event.turnId}:${event.channel}:${event.parentToolUseId}`
+                  : `${event.turnId}:${event.channel}`,
+            ...(event.parentToolUseId ? { parentToolUseId: event.parentToolUseId } : {}),
           },
           server: this.client.deploymentId,
         })
@@ -1455,6 +1459,8 @@ export class LocalRelayTransport implements AgentTransport {
             truncated: !!event.inputTruncated,
             // P4 — the app's tool host answered it, and `name` is the host's own on every runner.
             ...(event.source === 'host' ? { source: 'host' } : {}),
+            ...(event.subagent ? { subagent: true } : {}),
+            ...(event.parentToolUseId ? { parentToolUseId: event.parentToolUseId } : {}),
           },
           server: this.client.deploymentId,
         })
@@ -1493,8 +1499,10 @@ export class LocalRelayTransport implements AgentTransport {
 
       case 'turn.ended':
         state.revision = event.revision
+        // A failed turn is not an ended conversation: its error is a row of the timeline, and the next
+        // message is sent as any other. Only a fatal `runtime.error` (below) ends it.
         if (!alreadyReflected(state, event)) {
-          state.session.status = event.outcome === 'failed' ? 'failed' : 'idle'
+          state.session.status = 'idle'
         }
         {
           // The context occupancy the bridge reports (README §4.2) — not this turn's input tokens.
@@ -1589,10 +1597,12 @@ export class LocalRelayTransport implements AgentTransport {
 
       case 'runtime.error':
         // Shown rather than swallowed: `native_confirm_required` lands here, and the user has to
-        // read that the target computer is asking for something (README §3.4).
+        // read that the target computer is asking for something (README §3.4). The message is the
+        // sentence the app wrote for the person; the code is for the log, and only stands in when
+        // there is no sentence.
         this.emit('session/event', conversationId, {
           sessionId: conversationId,
-          event: { type: 'raw', text: `${event.code}: ${event.message}` },
+          event: { type: 'raw', text: event.message.trim() || event.code },
           server: this.client.deploymentId,
         })
         if (event.fatal) {
@@ -1782,7 +1792,19 @@ function accountOf(row: RelayMaskedRunner): RunnerAccount {
   }
   const prices = pricesOf(row.prices)
   if (prices) account.prices = prices
+  const labels = labelsOf(row.modelLabels)
+  if (labels) account.modelLabels = labels
   return account
+}
+
+/** A row's `modelLabels`: only string names of a sane length; `undefined` when none is left. */
+function labelsOf(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const labels: Record<string, string> = {}
+  for (const [model, label] of Object.entries(value)) {
+    if (typeof label === 'string' && label.trim() && label.length <= 300) labels[model] = label
+  }
+  return Object.keys(labels).length ? labels : undefined
 }
 
 /**
@@ -2041,7 +2063,14 @@ function turnLines(turn: ConversationTurn): Record<string, unknown>[] {
   }
   return turn.parts.flatMap((part): Record<string, unknown>[] => {
     if (part.kind === 'text') {
-      return part.text.trim() ? [{ type: 'relay', channel, text: part.text, streamId }] : []
+      if (!part.text.trim()) return []
+      // A sub-agent's text is a stream of its own, as it is live.
+      if (part.parentToolUseId) {
+        return [
+          { type: 'relay', channel, text: part.text, streamId: `${streamId}:${part.parentToolUseId}`, parentToolUseId: part.parentToolUseId },
+        ]
+      }
+      return [{ type: 'relay', channel, text: part.text, streamId }]
     }
     const call = {
       type: 'relay',
@@ -2053,6 +2082,8 @@ function turnLines(turn: ConversationTurn): Record<string, unknown>[] {
       // P4 — as a live call carries it, so a host tool's result that arrives after a reload
       // still reaches `onToolFinished` as the host's.
       ...(part.source === 'host' ? { source: 'host' } : {}),
+      ...(part.subagent ? { subagent: true } : {}),
+      ...(part.parentToolUseId ? { parentToolUseId: part.parentToolUseId } : {}),
     }
     // The output is not in the snapshot, but whether there was one is: without it a finished
     // conversation would show every call as still running.

@@ -20,7 +20,7 @@ const ollama = { kind: 'http' as const, type: 'ollama' as const, displayName: 'O
 const GIB = 2 ** 30
 const GET = 'Get the built-in model · 5.5 GB'
 const pinned = (patch: Partial<NonNullable<LocalModelStatus['selected']>> = {}): NonNullable<LocalModelStatus['selected']> => ({
-  kind: 'pinned', id: 'gemma-4-e4b', label: 'Gemma 4 E4B', bytes: 5.1 * GIB, ctx: 32768, tools: 'yes', source: 'pinned', missing: false, engine: 'llama', server: 'stopped', failure: null, removal: 'deletes_file', arch: null, adapters: [], ...patch,
+  kind: 'pinned', id: 'gemma-4-e4b', label: 'Gemma 4 E4B', bytes: 5.1 * GIB, ctx: 32768, tools: 'yes', source: 'pinned', missing: false, engine: 'llama', server: 'stopped', failure: null, removal: 'deletes_file', arch: null, quant: 'Q4_K_M', adapters: [], ...patch,
 })
 
 function show(page: ScreenName, options: { state?: FakeState; lang?: 'ko' | 'en'; before?: (f: Fake) => void } = {}) {
@@ -121,7 +121,9 @@ describe('sign in and use', () => {
   it('says what it needs, offers the one-press install, opens the vendor’s page and looks again', async () => {
     let found: (typeof claude)[] = []
     const f = show('guide', { before: (f) => vi.spyOn(f.api.agent, 'probeRunners').mockImplementation(async () => found) })
-    await screen.findByText(/This needs a paid Claude plan \(Pro or Max\) and Claude Code installed from Anthropic/)
+    const needs = await screen.findByRole('list', { name: 'What it needs' })
+    expect(within(needs).getByText('Needs a paid Claude plan (Pro or Max).')).toBeTruthy()
+    expect(within(needs).getByText('Install Claude Code from Anthropic, the company that makes Claude.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Install Claude Code' })).toBeTruthy()
     expect(document.body.textContent).toContain('claude.ai/install.sh')
     await click('Open the install page')
@@ -264,8 +266,8 @@ describe('run only on my computer', () => {
         f.setLocalModel({
           ramBytes: 4 * GIB,
           models: [
-            { id: 'a', label: 'A', bytes: 3.1 * GIB, minRamBytes: 8 * GIB, fits: false, recommended: false, license: 'MIT', page: 'https://huggingface.co/x/a' },
-            { id: 'b', label: 'B', bytes: 5.1 * GIB, minRamBytes: 16 * GIB, fits: false, recommended: false, license: 'MIT', page: 'https://huggingface.co/x/b' },
+            { id: 'a', label: 'A', bytes: 3.1 * GIB, minRamBytes: 8 * GIB, quant: null, fits: false, recommended: false, license: 'MIT', page: 'https://huggingface.co/x/a' },
+            { id: 'b', label: 'B', bytes: 5.1 * GIB, minRamBytes: 16 * GIB, quant: null, fits: false, recommended: false, license: 'MIT', page: 'https://huggingface.co/x/b' },
           ],
         }),
     })
@@ -305,8 +307,8 @@ describe('run only on my computer', () => {
     await screen.findByRole('progressbar', { name: 'AI 엔진 다운로드 중' })
     act(() => f.setLocalModel({ phase: { state: 'downloading', what: 'model', received: 2 * GIB, total: 5.1 * GIB } }))
     await screen.findByRole('progressbar', { name: 'AI 모델 다운로드 중: Gemma 4 E4B' }, poll)
-    await click('일시중지')
-    await screen.findByText('Gemma 4 E4B 다운로드를 2.1 GB / 5.5 GB 에서 일시중지했습니다. 이어서 다운로드하면 멈춘 곳부터 이어집니다.')
+    await click('일시정지')
+    await screen.findByText('Gemma 4 E4B 다운로드를 2.1 GB / 5.5 GB 에서 일시정지했습니다. 이어서 다운로드하면 멈춘 곳부터 이어집니다.')
     expect(screen.getByRole('button', { name: '이어서 다운로드' })).toBeTruthy()
   })
 

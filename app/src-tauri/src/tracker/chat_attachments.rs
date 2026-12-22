@@ -311,6 +311,8 @@ fn report(ctx: Arc<dyn RuntimeContext>, origin: &str, conversation_id: &str, pen
         input: serde_json::json!({ "issueCode": pending.code, "attachments": pending.attachments }),
         input_truncated: false,
         source: Some(TOOL_SOURCE_HOST.to_string()),
+        subagent: false,
+        parent_tool_use_id: None,
     });
     let result = InnerEvent::ConversationToolResult(ConversationToolResult {
         conversation_id: conversation_id.to_string(),

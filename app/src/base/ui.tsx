@@ -5,6 +5,7 @@ import { Heading } from '@astryxdesign/core/Heading'
 import { Icon, type IconType } from '@astryxdesign/core/Icon'
 import { Spinner } from '@astryxdesign/core/Spinner'
 import { Text } from '@astryxdesign/core/Text'
+import { IconTile, type ArtTone } from './art'
 /** Whether this build carries an optional module (scripts/modules.mjs). */
 export const hasModule = (name: 'servers' | 'standalone') => __MODULES__.includes(name)
 /** The screens' language, set once by `App`. The app's own: the app's screens need no agent package for it. */
@@ -49,6 +50,14 @@ const known: Record<string, ErrorTexts> = {
   runner_required: ['먼저 설정에서 에이전트를 연결하십시오.', 'Set up a runner in Settings first.', '先に設定でエージェントを接続してください。'],
   not_found: ['찾을 수 없습니다. 목록을 새로 고치십시오.', 'It is no longer there. Refresh the list.', '見つかりません。一覧を更新してください。'],
   unavailable: ['저장소를 열 수 없습니다.', 'Storage cannot open.', 'ストレージを開けません。'],
+  // A document read for the panel beside a conversation (`conversation_document`).
+  document_not_found: ['파일이 그 자리에 없습니다.', 'The file is not there.', 'ファイルがその場所にありません。'],
+  document_outside_folder: ['이 대화의 작업 폴더 밖에 있는 파일입니다.', "The file is outside this conversation's work folder.", 'この会話の作業フォルダの外にあるファイルです。'],
+  not_a_document: ['Markdown 이나 텍스트 문서가 아닙니다.', 'It is not a Markdown or text document.', 'Markdown またはテキストの文書ではありません。'],
+  document_not_text: ['텍스트 파일이 아닙니다.', 'It is not a text file.', 'テキストファイルではありません。'],
+  document_unreadable: ['파일을 읽을 수 없습니다.', 'The file cannot be read.', 'ファイルを読み取れません。'],
+  document_no_folder: ['이 대화의 작업 폴더를 지금 쓸 수 없습니다.', "This conversation's work folder cannot be used now.", 'この会話の作業フォルダは現在使用できません。'],
+  document_no_conversation: ['이 대화를 찾을 수 없습니다.', 'The conversation is not there.', 'この会話が見つかりません。'],
   UNSUPPORTED: ['이 컴퓨터에서는 내장 모델을 쓸 수 없습니다.', 'The built-in model cannot run on this computer.', 'このコンピューターでは内蔵モデルを使用できません。'],
   UNKNOWN_MODEL: ['알 수 없는 모델입니다. 목록을 새로 고치십시오.', 'Unknown model. Refresh the list.', '不明なモデルです。一覧を更新してください。'],
   TOO_LARGE: [
@@ -170,11 +179,34 @@ export function PageHead({ title, description, action }: { title: string; descri
     </header>
   )
 }
-/** A card's heading after its icon. */
-export function SectionTitle({ icon, level = 2, id, children }: { icon: IconType; level?: 2 | 3; id?: string; children: ReactNode }) {
+/**
+ * A section's heading with its picture: the icon on a small tile of `tone`'s colour (`art.tsx`) —
+ * `accent` unless the section is about something else (`warning`, `danger`, a hue to tell sections apart).
+ */
+export function SectionTitle({
+  icon,
+  level = 2,
+  id,
+  tone,
+  children,
+}: {
+  icon: IconType
+  level?: 2 | 3
+  id?: string
+  tone?: ArtTone
+  children: ReactNode
+}) {
+  // A plain icon by default — the rows under a title carry the coloured tiles, so the title stays lighter
+  // than them; a tile only when a tone is asked for.
   return (
     <div className="section-title">
-      <Icon icon={icon} color="secondary" />
+      {tone ? (
+        <IconTile icon={icon} tone={tone} size={level === 2 ? 'sm' : 'xs'} />
+      ) : (
+        <span className="section-title-icon" aria-hidden="true">
+          <Icon icon={icon} size={level === 2 ? 'md' : 'sm'} color="inherit" />
+        </span>
+      )}
       <Heading level={level} id={id}>
         {children}
       </Heading>

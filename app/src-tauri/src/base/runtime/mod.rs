@@ -66,6 +66,8 @@ pub mod workspaces;
 // ---- RLY-3-5: 첨부 업로드·미리보기 ----
 /// The `att_` store: uploaded bytes and picked files, referred to by id and never by path.
 pub mod attachments;
+/// Attached pictures sent as a model's image input, never as a path.
+pub mod pictures;
 
 // ---- RLY-5-3: 비정상 종료·재시작·절전 ----
 /// What a crash leaves behind, and what waking from sleep invalidates.
@@ -86,6 +88,7 @@ pub mod instructions;
 pub mod usage;
 /// The tool loop of the HTTP runners and its sealed history (plan P4 §2.3–2.8).
 pub mod toolloop;
+pub(crate) mod written_calls;
 /// Fitting the tool loop's requests into the model's context window.
 pub(crate) mod fit;
 

@@ -395,6 +395,11 @@ export interface RelayMaskedRunner {
   defaultEffort?: string | null
   defaultMode?: string | null
   defaultModel?: string | null
+  /**
+   * The name a person is shown for a model, by model, where the record's name is an alias made up
+   * to be unique (the built-in model's `hf-…`). Absent when every name is shown as it is.
+   */
+  modelLabels?: Record<string, string>
   /** A credential is configured. Never the credential. */
   hasApiKey: boolean
   envCount: number
@@ -647,7 +652,8 @@ export interface ConversationTurn {
 
 /** One entry of `ConversationTurn.parts`. A call carries whether it succeeded, never its output. */
 export type TurnPart =
-  | { kind: 'text'; text: string }
+  // `parentToolUseId`: a sub-agent wrote it — kept as its own part, and not in the turn's `text`.
+  | { kind: 'text'; text: string; parentToolUseId?: string }
   | {
       kind: 'toolCall'
       toolUseId: string
@@ -657,6 +663,10 @@ export type TurnPart =
       ok?: boolean
       /** P4 — the call's `conversation.tool-call.source`: `host` for the app's own tool. */
       source?: 'host'
+      /** The call started a sub-agent (its `input` has `description` and `prompt`). */
+      subagent?: true
+      /** A sub-agent made this call: the `toolUseId` of the call that started that sub-agent. */
+      parentToolUseId?: string
     }
 
 export interface ConversationSnapshotEvent extends EventBase {
@@ -706,6 +716,10 @@ export interface ConversationDeltaEvent extends EventBase {
   turnId: string
   channel: string
   textDelta: string
+  /** A `user` question the app's own code sent: `textDelta` is the plain line shown for it. */
+  fromApp?: boolean
+  /** A sub-agent wrote this (`assistant` or `thought`): the `toolUseId` of the call that started it. */
+  parentToolUseId?: string
 }
 
 /**
@@ -728,6 +742,10 @@ export interface ConversationToolCallEvent extends EventBase {
    * on every runner. Absent for a runner's own tool.
    */
   source?: 'host'
+  /** This call starts a sub-agent. Its `input` has `description` and `prompt`. */
+  subagent?: true
+  /** A sub-agent made this call: the `toolUseId` of the call that started that sub-agent. */
+  parentToolUseId?: string
 }
 
 /** What that call answered (RLY-5-66). `toolUseId` pairs it with its `conversation.tool-call`. */

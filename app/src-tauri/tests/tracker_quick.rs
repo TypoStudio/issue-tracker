@@ -408,9 +408,15 @@ impl Credential for AliceOnly {
 /// Records the quick conversation's start the way the base's `conversation.start` does for a
 /// claimed kind: the principal, the context (`quick`, the org) and the workspace.
 fn start_meta(ctx: &Arc<InMemoryRuntimeContext>, deployment: &str, workspace_id: &str) {
+    let start = quick_start(workspace_id);
+    ari_base_lib::runtime::conversations::save_start(ctx.as_ref(), deployment, CONV, &start).expect("save the start");
+    ari_base_lib::runtime::conversations::save_context(ctx.as_ref(), deployment, CONV, &start).expect("save the context");
+}
+
+fn quick_start(workspace_id: &str) -> ari_base_lib::runtime::conversations::StartMeta {
     let mut meta = serde_json::Map::new();
     meta.insert("orgId".into(), "org_a".into());
-    let start = ari_base_lib::runtime::conversations::StartMeta {
+    ari_base_lib::runtime::conversations::StartMeta {
         workspace_id: workspace_id.to_string(),
         principal: Some("u_alice".into()),
         context: Some(ari_base_lib::runtime::protocol::ConversationContext {
@@ -420,9 +426,7 @@ fn start_meta(ctx: &Arc<InMemoryRuntimeContext>, deployment: &str, workspace_id:
             meta: Some(meta),
         }),
         ..Default::default()
-    };
-    ari_base_lib::runtime::conversations::save_start(ctx.as_ref(), deployment, CONV, &start).expect("save the start");
-    ari_base_lib::runtime::conversations::save_context(ctx.as_ref(), deployment, CONV, &start).expect("save the context");
+    }
 }
 
 /// One browser tab's view of the conversation (RLY-5-2).
@@ -1383,7 +1387,9 @@ async fn no_event_carries_the_login_token_or_a_local_path() {
 
 /// Starts the harness conversation in `workspace_id`, the way `conversation.start` records it.
 fn start_in(harness: &Harness, workspace_id: &str) {
-    start_meta(&harness.ctx, &harness.deployment, workspace_id);
+    // The context is stored once, by the harness; only the start's workspace changes here.
+    ari_base_lib::runtime::conversations::save_start(harness.ctx.as_ref(), &harness.deployment, CONV, &quick_start(workspace_id))
+        .expect("save the start");
 }
 
 /// The quick chat's own folder (`workspace.register-root{key:'quick/<orgId>'}`) is where the runner

@@ -86,6 +86,8 @@ pub const FEATURE: AppFeature = AppFeature {
     in_menus: false,
     commands: command_names::COMMANDS,
     tools: Vec::new,
+    session: None,
+    attachment_text: None,
     migrations: MIGRATIONS,
     protocol: Some(&protocol::PROTOCOL),
     server_trust: SERVER_TRUST,

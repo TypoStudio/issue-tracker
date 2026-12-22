@@ -46,7 +46,7 @@ code,
 .aui-perm-section,
 .aui-perm-error,
 .aui-notice-text,
-.aui-composer-status,
+.aui-artifact-body,
 .aui-toast-text,
 .astryx-markdown,
 .astryx-code-block,
@@ -60,11 +60,6 @@ code,
 :is(.aui-timeline, .aui-perm-section, .aui-notice, .astryx-code-block, .astryx-banner) button {
   -webkit-user-select: none;
   user-select: none;
-}
-/* A tool row is a button when it has detail to open; the command or path in it is content all the same. */
-.aui-timeline button :is(.aui-tool-name, .aui-tool-hint) {
-  -webkit-user-select: text;
-  user-select: text;
 }
 button,
 input {
@@ -120,6 +115,11 @@ h3 {
   align-items: center;
   gap: var(--spacing-2);
   min-width: 0;
+}
+.section-title-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-icon-secondary, currentColor);
 }
 /* The built-in model's card (localmodel): its title over one line of what it is, a tab's sentence
    beside its buttons, and a download's progress as one framed block. */
@@ -198,6 +198,51 @@ dialog .actions {
 }
 .astryx-alert-dialog button[data-autofocus] {
   order: 1;
+}
+/* A fold-out section's opener is a button, not a heading. The design system draws it as a bare row of
+   large bold text across the whole width, which on a white card reads as a label. It gets a secondary
+   button's fill, corners, size and text, hugs its words, and keeps the arrow beside them. */
+.astryx-collapsible-trigger {
+  width: fit-content;
+  max-width: 100%;
+  justify-content: flex-start;
+  gap: var(--spacing-1-5);
+  min-height: var(--size-element-md);
+  padding: var(--spacing-1-5) var(--spacing-3);
+  border-radius: var(--radius-element);
+  background-color: var(--color-neutral);
+  font-size: var(--text-label-size);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--text-label-leading);
+}
+.astryx-collapsible-trigger:not([aria-disabled='true']):hover {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+.astryx-collapsible-trigger:not([aria-disabled='true']):active {
+  background-image: linear-gradient(var(--color-overlay-pressed), var(--color-overlay-pressed));
+}
+.astryx-collapsible-content {
+  padding-block-start: var(--spacing-2);
+}
+/* Licenses: one line each, all from the same left edge. A model's line opens its page, so it is a
+   button, but drawn as text that underlines on hover rather than as a centred full-width bar. */
+.license-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+.license-list > .license-link {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  max-width: 100%;
+  line-height: var(--text-supporting-leading);
+  background-image: none;
+}
+.license-list > .license-link:hover {
+  text-decoration: underline;
 }
 /* One environment variable: its name, its value, and the button that removes it. */
 .env-row {
@@ -369,10 +414,27 @@ dialog .actions {
   gap: var(--spacing-3);
 }
 .setup-offer {
+  padding: var(--spacing-3);
+  border: 1px solid var(--screen-border);
+  border-radius: var(--radius-container);
+}
+/* Small lines of advice, each after its icon (the guide's built-in model card). */
+.hint-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-3);
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+.hint > svg {
+  flex: none;
+  margin-top: 2px;
 }
 .guide-page .claude-code-setup {
   padding-top: var(--spacing-4);
@@ -474,6 +536,12 @@ dialog .actions {
   gap: var(--spacing-4);
   padding: var(--spacing-6);
 }
+.confirm-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+}
+.confirm-head > .screen-head { flex: 1; min-width: 0; }
 .confirm-page .screen-head h1 {
   font-size: var(--text-heading-2-size);
   white-space: pre-wrap;
@@ -731,4 +799,170 @@ details > summary {
 }
 .diagnostic-list dd {
   margin: 0;
+}
+/* Popups that warn or tell (`notice.tsx`): a picture first, a short title, then short points with an
+   icon each. The picture is the tone's soft colour with the icon in its strong colour, the tone's own
+   mark in a small circle at the corner. */
+.notice-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-3);
+  text-align: center;
+  padding-top: var(--spacing-2);
+}
+.notice-body > .notice-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  width: 100%;
+}
+.notice-body > *:not(.notice-art):not(h2):not(.notice-text) {
+  width: 100%;
+  text-align: start;
+}
+.notice-art {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  --notice-soft: var(--color-info-muted);
+  --notice-strong: var(--color-icon-info);
+}
+.notice-art[data-tone='warning'] { --notice-soft: var(--color-warning-muted); --notice-strong: var(--color-icon-warning); }
+.notice-art[data-tone='danger'] { --notice-soft: var(--color-error-muted); --notice-strong: var(--color-icon-error); }
+.notice-art[data-tone='success'] { --notice-soft: var(--color-success-muted); --notice-strong: var(--color-icon-success); }
+.notice-art[data-tone='question'] { --notice-soft: var(--color-accent-muted); --notice-strong: var(--color-icon-accent); }
+.notice-art-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--notice-soft);
+  color: var(--notice-strong);
+}
+.notice-art-tile svg { width: 32px; height: 32px; }
+.notice-art[data-size='sm'] .notice-art-tile { width: 44px; height: 44px; border-radius: 14px; }
+.notice-art[data-size='sm'] .notice-art-tile svg { width: 22px; height: 22px; }
+.notice-art-mark {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--notice-strong);
+  color: var(--color-background-surface, #fff);
+  box-shadow: 0 0 0 3px var(--color-background-surface, #fff);
+}
+.notice-art-mark svg { width: 15px; height: 15px; }
+.notice-points {
+  list-style: none;
+  margin: 0;
+  padding: var(--spacing-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2-5, 10px);
+  text-align: start;
+  border-radius: var(--radius-container);
+  background: var(--color-neutral);
+}
+.notice-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2-5, 10px);
+}
+.notice-point-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--color-background-surface, #fff);
+  color: var(--color-icon-secondary, currentColor);
+}
+.notice-points li[data-mood='good'] .notice-point-icon { color: var(--color-icon-success); }
+.notice-points li[data-mood='bad'] .notice-point-icon { color: var(--color-icon-error); }
+.notice-points li > :last-child { padding-top: 2px; }
+.notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  width: 100%;
+}
+/* Small pictures (`art.tsx`): an icon on a soft tile of a colour, and a row that puts one before its
+   words. The tile's colour is the tone's muted background, the icon the tone's strong colour. */
+.icon-tile {
+  --tile-soft: var(--color-neutral);
+  --tile-strong: var(--color-icon-secondary, currentColor);
+  --tile-size: 32px;
+  --tile-icon: 18px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tile-size);
+  height: var(--tile-size);
+  border-radius: calc(var(--tile-size) * 0.3);
+  background: var(--tile-soft);
+  color: var(--tile-strong);
+}
+.icon-tile[data-size='xs'] { --tile-size: 24px; --tile-icon: 14px; }
+.icon-tile[data-size='md'] { --tile-size: 40px; --tile-icon: 22px; }
+.icon-tile[data-size='lg'] { --tile-size: 56px; --tile-icon: 30px; }
+.icon-tile > svg,
+.icon-tile > .aui-vendor-icon { width: var(--tile-icon); height: var(--tile-icon); }
+.icon-tile[data-tone='accent'] { --tile-soft: var(--color-accent-muted); --tile-strong: var(--color-icon-accent); }
+.icon-tile[data-tone='info'] { --tile-soft: var(--color-info-muted); --tile-strong: var(--color-icon-info); }
+.icon-tile[data-tone='success'] { --tile-soft: var(--color-success-muted); --tile-strong: var(--color-icon-success); }
+.icon-tile[data-tone='warning'] { --tile-soft: var(--color-warning-muted); --tile-strong: var(--color-icon-warning); }
+.icon-tile[data-tone='danger'] { --tile-soft: var(--color-error-muted); --tile-strong: var(--color-icon-error); }
+.icon-tile[data-tone='blue'] { --tile-soft: var(--color-background-blue); --tile-strong: var(--color-icon-blue); }
+.icon-tile[data-tone='teal'] { --tile-soft: var(--color-background-teal); --tile-strong: var(--color-icon-teal); }
+.icon-tile[data-tone='green'] { --tile-soft: var(--color-background-green); --tile-strong: var(--color-icon-green); }
+.icon-tile[data-tone='purple'] { --tile-soft: var(--color-background-purple); --tile-strong: var(--color-icon-purple); }
+.icon-tile[data-tone='orange'] { --tile-soft: var(--color-background-orange); --tile-strong: var(--color-icon-orange); }
+.icon-tile[data-tone='pink'] { --tile-soft: var(--color-background-pink); --tile-strong: var(--color-icon-pink); }
+.icon-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.icon-row[data-align='start'] { align-items: flex-start; }
+.icon-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5, 2px);
+}
+.icon-row-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+/* A window's opening picture: a large tile over the title, centred (the guide windows). */
+.art-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-3);
+  text-align: center;
+}
+.art-hero-actions { justify-content: center; }
+/* The app's own icon in Settings › About. */
+.app-icon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
 }

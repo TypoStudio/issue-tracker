@@ -9,17 +9,19 @@ import {
   TargetStatusChip,
   useStoreSnapshot,
   type AttachmentChipView,
+  type ChatArtifact,
   type ChatSessionView,
   type ConversationContext,
   type WorkspaceFolderView,
 } from '@ari/agent-ui'
 import { Button } from '@astryxdesign/core/Button'
-import { AlertDialog } from '@astryxdesign/core/AlertDialog'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
-import { Icon } from '@astryxdesign/core/Icon'
-import { MessagesSquare } from 'lucide-react'
+import { Spinner } from '@astryxdesign/core/Spinner'
+import { Archive, FolderSync, MessageSquarePlus, MessagesSquare } from 'lucide-react'
 import type { AppApi } from '../platform/api'
+import { IconTile } from '../art'
 import { ErrorNotice, errorText, useAction, useLang, useResource, useWords } from '../ui'
+import { NoticeDialog } from '../notice'
 import { RunnerGuide, useNoRunner } from './RunnerGuide'
 import { changeSubjectFolder } from '../platform/subjectFolder'
 
@@ -267,7 +269,7 @@ export function Agent({ api }: { api: AppApi }) {
         ) : (
           <div className="conversation-empty">
             <EmptyState
-              icon={<Icon icon={MessagesSquare} color="secondary" />}
+              icon={<IconTile icon={MessagesSquare} tone="blue" size="lg" />}
               title={w('무엇을 함께 하시겠습니까?', 'What would you like to work on?', '何をお手伝いしましょうか？')}
               description={w(
                 '새 대화를 시작하거나 목록에서 대화를 여십시오.',
@@ -278,9 +280,13 @@ export function Agent({ api }: { api: AppApi }) {
           </div>
         )}
       </section>
-      <AlertDialog isOpen={folderChange !== null} onOpenChange={(open) => !open && setFolderChange(null)}
-        title={w('새 대화에서 폴더를 변경하시겠습니까?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
-        description={w('기존 대화는 그대로 보관됩니다.', 'The existing conversation will be kept.', '既存の会話はそのまま保存されます。')}
+      <NoticeDialog isOpen={folderChange !== null} onOpenChange={(open) => !open && setFolderChange(null)}
+        tone="question" icon={FolderSync}
+        title={w('새 대화로 폴더를 변경할까요?', 'Change the folder in a new conversation?', '新しい会話でフォルダを変更しますか？')}
+        points={[
+          { icon: MessageSquarePlus, text: w('바꾼 폴더에서 새 대화가 시작됩니다.', 'A new conversation starts in the new folder.', '変更後のフォルダで新しい会話が始まります。') },
+          { icon: Archive, text: w('지금까지의 대화는 목록에 그대로 남습니다.', 'The conversation so far stays in the list.', 'これまでの会話は一覧にそのまま残ります。'), mood: 'good' },
+        ]}
         actionLabel={w('계속', 'Continue', '続ける')} cancelLabel={w('취소', 'Cancel', 'キャンセル')}
         onAction={() => {
           const pending = folderChange
@@ -427,6 +433,9 @@ function Conversation({
   const target = useStoreSnapshot(api.agent.target)
   const [draft, setDraft] = useState('')
   const [startError, setStartError] = useState<unknown>(null)
+  const lang = useLang()
+  // A document the agent wrote, for the panel beside the conversation: read from its folder as it is now.
+  const readDocument = useCallback((artifact: ChatArtifact) => api.readConversationDocument(id, artifact.path ?? ''), [api, id])
   const [attachments, setAttachments] = useState<Array<AttachmentChipView & { handle?: string }>>([])
   const serial = useRef(0)
   const upload = (files: File[]) => {
@@ -484,7 +493,7 @@ function Conversation({
   if (!view)
     return (
       <div className="conversation-empty">
-        <EmptyState title={w('대화를 불러오는 중입니다', 'Loading conversation', '会話を読み込んでいます')} />
+        <EmptyState icon={<Spinner />} title={w('대화를 불러오는 중입니다', 'Loading conversation', '会話を読み込んでいます')} />
       </div>
     )
   return (
@@ -498,6 +507,8 @@ function Conversation({
         runners={[...runners]}
         target={target}
         showTitle
+        onReadArtifact={readDocument}
+        formatError={(e) => errorText(e, lang)}
         draft={draft}
         onDraftChange={setDraft}
         canAttach

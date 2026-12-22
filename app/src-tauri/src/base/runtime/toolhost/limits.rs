@@ -32,6 +32,8 @@ pub(crate) const INVALID_IN_A_ROW: u32 = 3;
 /// model is repeating a call that cannot work, so the turn closes instead of running to its twelve
 /// steps.
 pub(crate) const SAME_FAILURE_IN_A_ROW: u32 = 3;
+/// Sub-agents (the loop's `run_subagent`) one turn may start; a call beyond them is refused.
+pub(crate) const SUBAGENTS_PER_TURN: u32 = 6;
 
 pub(crate) const ARGUMENT_BYTES: usize = 64 * 1024;
 pub(crate) const ARGUMENT_DEPTH: usize = 32;
@@ -86,6 +88,8 @@ pub(crate) enum Refusal {
     /// A call made after the turn's budget was spent; the loop still answers it so that every
     /// call has a result.
     BudgetSpent,
+    /// A `run_subagent` call after the turn's [`SUBAGENTS_PER_TURN`].
+    TooManySubagents,
 }
 
 impl Refusal {
@@ -113,6 +117,9 @@ impl Refusal {
             Refusal::TimedOut => "The tool did not answer in time.".into(),
             Refusal::Cancelled => "Cancelled.".into(),
             Refusal::BudgetSpent => "Not run: this turn has no tool calls left.".into(),
+            Refusal::TooManySubagents => {
+                format!("Not run: this turn has started {SUBAGENTS_PER_TURN} sub-agents, the most it may. Do the rest of the work yourself.")
+            }
         }
     }
 
@@ -125,7 +132,7 @@ impl Refusal {
     }
 
     pub(crate) fn outcome(&self) -> ToolOutcome {
-        ToolOutcome { ok: false, text: self.text(), truncated: false }
+        ToolOutcome { ok: false, text: self.text(), truncated: false, pictures: Vec::new() }
     }
 }
 
@@ -168,7 +175,7 @@ pub(crate) fn clip(text: &str, bytes: usize) -> (String, bool) {
 /// Gate step 9: what the model receives of a host's answer.
 pub(crate) fn bound_result(ok: bool, text: &str) -> ToolOutcome {
     let (text, truncated) = clip(text, RESULT_BYTES);
-    ToolOutcome { ok, text, truncated }
+    ToolOutcome { ok, text, truncated, pictures: Vec::new() }
 }
 
 /// Why a turn's budget is spent. Once it is, the loop makes one closing request without tools.
@@ -306,6 +313,12 @@ pub(crate) struct TurnClock {
 impl TurnClock {
     pub(crate) fn start(now: Instant) -> Self {
         Self { used: Duration::ZERO, running_since: Some(now), last_byte: None }
+    }
+
+    /// A clock that has already counted `used` — a sub-agent's, which spends the time its turn has
+    /// left, and the turn's own again once the sub-agent is done.
+    pub(crate) fn continued(now: Instant, used: Duration) -> Self {
+        Self { used, running_since: Some(now), last_byte: None }
     }
 
     /// A prompt was raised: the time until [`TurnClock::resume`] does not count.
@@ -463,7 +476,7 @@ mod tests {
     #[test]
     fn a_result_is_cut_to_64_kib_on_a_character_boundary() {
         let small = bound_result(true, "ok");
-        assert_eq!(small, ToolOutcome { ok: true, text: "ok".into(), truncated: false });
+        assert_eq!(small, ToolOutcome { ok: true, text: "ok".into(), truncated: false, pictures: Vec::new() });
         let big = bound_result(true, &"가".repeat(40_000)); // 120,000 bytes
         assert!(big.truncated && big.text.len() <= RESULT_BYTES && big.text.len() > RESULT_BYTES - 3);
         assert!(big.text.chars().all(|c| c == '가'));

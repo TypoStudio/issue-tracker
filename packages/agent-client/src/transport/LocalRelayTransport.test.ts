@@ -18,6 +18,7 @@ import {
 import type { AgentSession, SessionStreamEvent } from './AgentTransport'
 import { FakeTarget } from '../stores/fakeTarget'
 import { SessionStore, type ToolFinished } from '../stores/sessionStore'
+import { fold, itemsOf, normalizeEvent, type SessionItem } from '../stores/timeline'
 
 async function transportOver(device: DeviceDouble): Promise<LocalRelayTransport> {
   return new LocalRelayTransport(new RelayClient(device.pairing, device.clientDeps()))
@@ -464,6 +465,46 @@ describe('LocalRelayTransport', () => {
     expect(updates.at(-1)).toMatchObject({ status: 'idle' })
   })
 
+  // A turn that failed (the model timed out, its answer was cut) is a row of the timeline, not an
+  // ended conversation: the chat must not say "이 세션은 끝났습니다" when the next message just works.
+  it('leaves the conversation idle after a failed turn, and ends it only on a fatal error', async () => {
+    const device = await DeviceDouble.create()
+    const transport = await transportOver(device)
+    const conversationId = 'conv_failed_turn_check'
+    const base = { conversationId, generation: 1, emittedAtMs: 1789000130400 }
+    const stream = [
+      { ...base, seq: 0, type: 'turn.started', turnId: 'turn_1', commandId: 'cmd_1', role: 'assistant', revision: 2 },
+      { ...base, seq: 1, type: 'runtime.error', code: 'model_error', message: '모델이 제한 시간 안에 응답하지 않았습니다.', fatal: false, commandId: 'cmd_1' },
+      { ...base, seq: 2, type: 'turn.ended', turnId: 'turn_1', commandId: 'cmd_1', outcome: 'failed', revision: 3 },
+    ]
+    let served = false
+    device.stub(`GET /v1/conversations/${conversationId}/events`, async () => {
+      if (served) return { body: await device.sealEventPage(conversationId, [], 2, 1) }
+      served = true
+      return { body: await device.sealEventPage(conversationId, stream, 2, 1) }
+    })
+    const events: SessionStreamEvent[] = []
+    const updates: AgentSession[] = []
+    const stopEvents = await transport.subscribe('session/event', conversationId, (e) => {
+      if (e) events.push(e)
+    })
+    const stopUpdates = await transport.subscribe('session/update', conversationId, (s) => {
+      if (s) updates.push(s)
+    })
+    for (let tick = 0; tick < 300 && events.length < 2; tick++) {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+    }
+    stopEvents()
+    stopUpdates()
+    await transport.dispose()
+
+    expect(events.map((e) => e.event)).toMatchObject([
+      { type: 'raw', text: expect.stringContaining('모델이 제한 시간 안에 응답하지 않았습니다.') },
+      { type: 'result', is_error: true, subtype: 'failed', turnId: 'turn_1' },
+    ])
+    expect(updates.at(-1)).toMatchObject({ status: 'idle' })
+  })
+
   // How long an answer took, by the app's clock: from the question being recorded (just before
   // the turn it starts) to the turn's end. A turn with no question seen is timed from its own start.
   it('times each answer from its question to the end of its turn', async () => {
@@ -761,6 +802,30 @@ describe('LocalRelayTransport', () => {
     expect(device.received[0]!.path).toBe(`/v1/conversations/${conversationId}/commands`)
   })
 
+  // A runtime error shows the app's sentence, not its code: a held session the app ended said
+  // "app_tools_only_unsupported: …" to a person who does not read codes.
+  it('shows a runtime error as the sentence the app wrote', async () => {
+    const device = await DeviceDouble.create()
+    const transport = await transportOver(device)
+    const seen: unknown[] = []
+    await transport.subscribe('session/event', CONVERSATION_ID, (event) => seen.push(event))
+    for (const [seq, message] of [[1, '대화를 멈췄습니다. 다른 에이전트를 고르십시오.'], [2, '  ']] as const) {
+      transport.apply(CONVERSATION_ID, {
+        type: 'runtime.error',
+        conversationId: CONVERSATION_ID,
+        generation: 0,
+        seq,
+        emittedAtMs: seq,
+        code: 'app_tools_only_unsupported',
+        message,
+        fatal: false,
+      } as never)
+    }
+    const texts = seen.map((e) => (e as { event: { type: string; text: string } }).event).filter((e) => e.type === 'raw').map((e) => e.text)
+    expect(texts).toEqual(['대화를 멈췄습니다. 다른 에이전트를 고르십시오.', 'app_tools_only_unsupported'])
+    await transport.dispose()
+  })
+
   // RLY-5-61. The question is recorded so a reload can show it, but it must not be *streamed* into
   // the tab that asked — that tab drew its own bubble when it sent, and `normalizeEvent` renders a
   // `user` channel as one too, so forwarding it would show the question twice.
@@ -849,6 +914,78 @@ describe('LocalRelayTransport', () => {
       ok: true,
       text: ' M web/src/stores/agentSessionStore.ts',
     })
+  })
+
+  // A sub-agent is one row holding what it did. Live, its calls and text carry the id of the call
+  // that started it; after a reload the snapshot's parts carry the same ids. Both roads must fold
+  // into the same rows.
+  it('gives a sub-agent the same rows live and from a snapshot', async () => {
+    const device = await DeviceDouble.create()
+    const transport = await transportOver(device)
+    const seen: { event: Record<string, unknown> }[] = []
+    await transport.subscribe('session/event', CONVERSATION_ID, (event) =>
+      seen.push(event as { event: Record<string, unknown> }),
+    )
+    let seq = 0
+    const base = () => ({ conversationId: CONVERSATION_ID, generation: 0, seq: ++seq, emittedAtMs: seq, turnId: 't1' })
+    const launcher = { description: 'Read two files', prompt: 'Read a.txt and b.txt.' }
+    transport.apply(CONVERSATION_ID, { ...base(), type: 'conversation.tool-call', toolUseId: 'A', name: 'Agent', input: launcher, subagent: true } as never)
+    transport.apply(CONVERSATION_ID, { ...base(), type: 'conversation.tool-call', toolUseId: 'R1', name: 'Read', input: { file_path: 'a.txt' }, parentToolUseId: 'A' } as never)
+    transport.apply(CONVERSATION_ID, { ...base(), type: 'conversation.tool-result', toolUseId: 'R1', ok: true, text: 'alpha' } as never)
+    transport.apply(CONVERSATION_ID, { ...base(), type: 'conversation.delta', channel: 'assistant', textDelta: 'Working in the background.' } as never)
+    transport.apply(CONVERSATION_ID, { ...base(), type: 'conversation.delta', channel: 'assistant', textDelta: 'Both ', parentToolUseId: 'A' } as never)
+    transport.apply(CONVERSATION_ID, { ...base(), type: 'conversation.delta', channel: 'assistant', textDelta: 'read.', parentToolUseId: 'A' } as never)
+    transport.apply(CONVERSATION_ID, { ...base(), type: 'conversation.tool-result', toolUseId: 'A', ok: true, text: 'Both read.' } as never)
+
+    // The sub-agent's text is a stream of its own: it does not merge into the main agent's.
+    const streams = seen.map((e) => e.event.streamId).filter(Boolean)
+    expect(streams).toEqual(['t1:assistant', 't1:assistant:A', 't1:assistant:A'])
+    expect(seen[0]!.event).toMatchObject({ subagent: true })
+    expect(seen[1]!.event).toMatchObject({ parentToolUseId: 'A' })
+
+    const key = (() => { let n = 0; return () => `k${++n}` })()
+    const live = fold([], seen.flatMap((e) => normalizeEvent(e.event)), key)
+
+    const { inner } = JSON.parse(
+      readFileSync(new URL('../../../../protocol/fixtures/conversation.snapshot.json', import.meta.url), 'utf8'),
+    ) as { inner: Record<string, unknown> }
+    const conversationId = inner['conversationId'] as string
+    const snapshot = {
+      ...inner,
+      turns: [
+        {
+          turnId: 't1',
+          role: 'assistant',
+          startedAtMs: 1,
+          endedAtMs: 9,
+          text: 'Working in the background.',
+          parts: [
+            { kind: 'toolCall', toolUseId: 'A', name: 'Agent', input: launcher, ok: true, subagent: true },
+            { kind: 'toolCall', toolUseId: 'R1', name: 'Read', input: { file_path: 'a.txt' }, ok: true, parentToolUseId: 'A' },
+            { kind: 'text', text: 'Working in the background.' },
+            { kind: 'text', text: 'Both read.', parentToolUseId: 'A' },
+          ],
+        },
+      ],
+    }
+    device.stub(`GET /v1/conversations/${conversationId}`, async () => ({
+      body: await device.sealSnapshot(conversationId, snapshot, inner['seq'] as number),
+    }))
+    const text = await transport.readSessionTranscript(conversationId, 0)
+    await transport.dispose()
+    const reloaded = fold([], itemsOf(text), key)
+
+    // What the snapshot does not keep (call output) aside, the two have one shape.
+    const shape = (rows: readonly SessionItem[]): unknown[] =>
+      rows
+        .filter((r) => r.kind !== 'result')
+        .map((r) => ({ kind: r.kind, toolUseId: r.toolUseId, subagent: r.subagent, text: r.text, children: r.children && shape(r.children) }))
+    const strip = (rows: unknown[]): unknown[] => JSON.parse(JSON.stringify(rows))
+    const wanted = (rows: unknown[]) => rows as { text: string }[]
+    expect(strip(shape(reloaded))).toEqual(strip(shape(live)))
+    expect(wanted(shape(live)).map((r) => r.text)).toEqual(['Read two files', 'Working in the background.'])
+    expect(live[0]!.children!.map((c) => c.kind)).toEqual(['tool', 'assistant'])
+    expect(live[0]!.children![1]!.text).toBe('Both read.')
   })
 
   // IST-69. After a reload the restored transcript already holds everything up to the snapshot's
@@ -1873,11 +2010,11 @@ describe('LocalRelayTransport runners and settings', () => {
             runners: [
               { runnerId: 'rnr_a', kind: 'cli', type: 'claude', name: 'C', models: [], hasApiKey: false, envCount: 0,
                 billing: 'subscription', managed: true, signedIn: false, limited: true, tools: 'always', oneshot: 'restricted', ask: true,
-                prices: { m1: { inPerMTok: 1, outPerMTok: 2.5 }, m2: { inPerMTok: 0, outPerMTok: 0 } } },
+                prices: { m1: { inPerMTok: 1, outPerMTok: 2.5 }, m2: { inPerMTok: 0, outPerMTok: 0 } }, modelLabels: { 'hf-x-1': 'Qwen4 35B', m2: 5 } },
               // A value the contract does not name is dropped rather than passed on. A price map with
               // one unreadable entry is dropped whole: a page writes the whole map back.
               { runnerId: 'rnr_b', kind: 'http', type: 'ollama', name: 'O', models: [], hasApiKey: false, envCount: 0,
-                billing: 'free', tools: 'sometimes', ask: 'yes', prices: { m1: { inPerMTok: 1, outPerMTok: 2 }, m2: { inPerMTok: -1 } } },
+                billing: 'free', tools: 'sometimes', ask: 'yes', prices: { m1: { inPerMTok: 1, outPerMTok: 2 }, m2: { inPerMTok: -1 } }, modelLabels: { m1: 7, m2: '' } },
               // A P3 app: none of them.
               { runnerId: 'rnr_c', kind: 'http', type: 'ollama', name: 'P3', models: [], hasApiKey: false, envCount: 0 },
             ],
@@ -1899,7 +2036,8 @@ describe('LocalRelayTransport runners and settings', () => {
     const [a, b, c] = await transport.listRunners()
     expect(a).toMatchObject({ billing: 'subscription', managed: true, signedIn: false, limited: true, tools: 'always', oneshot: 'restricted', ask: true })
     expect(a!.prices).toEqual({ m1: { inPerMTok: 1, outPerMTok: 2.5 }, m2: { inPerMTok: 0, outPerMTok: 0 } })
-    for (const key of ['billing', 'tools', 'ask', 'managed', 'signedIn', 'limited', 'oneshot', 'prices']) {
+    expect(a!.modelLabels).toEqual({ 'hf-x-1': 'Qwen4 35B' })
+    for (const key of ['billing', 'tools', 'ask', 'managed', 'signedIn', 'limited', 'oneshot', 'prices', 'modelLabels']) {
       expect(b).not.toHaveProperty(key)
       expect(c).not.toHaveProperty(key)
     }

@@ -1,6 +1,7 @@
 server/
 web/
 README.md
+README.ko.md
 CLAUDE.md
 AGENTS.md
 # The product's own license. Upstream's files are kept as LICENSE-Ari-Base and LICENSE-Ari-Base.ko.md:
